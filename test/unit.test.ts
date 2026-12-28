@@ -12,7 +12,7 @@ import { COMMANDS } from '../src/shared/commands'
 import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
 import { rank } from '../src/shared/fuzzy'
 import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
-import { bucketOf, dispatchedId, parseSessions, waitingText } from '../src/shared/sessions'
+import { bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
@@ -23,6 +23,15 @@ const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', st
 const agent = { prompt: 'x', name: '', model: '', effort: '', permissionMode: '' }
 
 describe('sessions', () => {
+  it('knows the project an agent works in', () => {
+    expect(projectOf('/w/shop/.claude/worktrees/price')).toBe('/w/shop')
+    expect(projectOf('C:\\w\\shop\\.claude\\worktrees\\price')).toBe('C:\\w\\shop')
+    expect(inFolder('/w/shop/api', '/w/shop', false)).toBe(true)
+    expect(inFolder('/w/shop', '/w/shop/', false)).toBe(true)
+    expect(inFolder('/w/shop-api', '/w/shop', false)).toBe(false)
+    expect(inFolder('/w/Shop', '/w/shop', false)).toBe(false)
+    expect(inFolder('c:\\W\\shop\\api', 'C:\\w\\shop', true)).toBe(true)
+  })
   it('puts each documented state in a group', () => {
     expect(bucketOf(s({ state: 'blocked' }))).toBe('needs')
     expect(bucketOf(s({ state: 'working', status: 'waiting' }))).toBe('needs')

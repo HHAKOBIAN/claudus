@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { bucketOf, displayName, keyOf, waitingText } from '../../../shared/sessions'
+import { bucketOf, displayName, keyOf, projectOf, waitingText } from '../../../shared/sessions'
 import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
 import { newChat } from '../chat'
 import { extensions } from '../settings'
-import { closePane, forgetFolder, openFolder, openSubagent, pickFolder, select, state } from '../store'
+import { closePane, forgetFolder, inProject, openFolder, openSubagent, pickFolder, project, select, state } from '../store'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
@@ -14,14 +14,23 @@ const ABOUT: Record<Bucket, string> = {
 }
 const find = ref('')
 const matches = (s: Session): boolean => `${displayName(s)} ${s.cwd}`.toLowerCase().includes(find.value.trim().toLowerCase())
-const showEnded = ref(false)
-const groups = computed(() =>
-  (Object.keys(TITLES) as Bucket[])
-    .map((b) => ({ bucket: b, list: state.sessions.filter((s) => bucketOf(s) === b && matches(s)) }))
-    .filter((g) => g.list.length)
-)
-const isOpen = (b: Bucket, list: Session[]): boolean => b !== 'ended' || showEnded.value || !!find.value || list.some((s) => keyOf(s) === state.selected)
-const extras = computed(() => state.panes.filter((p) => !p.agent))
+type Part = 'here' | 'others'
+const showEnded = ref<Record<Part, boolean>>({ here: false, others: false })
+function part(id: Part, title: string, mine: (cwd: string) => boolean) {
+  const list = state.sessions.filter((s) => mine(s.cwd) && matches(s))
+  return {
+    id, title,
+    extras: state.panes.filter((p) => !p.agent && mine(p.root)),
+    groups: (Object.keys(TITLES) as Bucket[]).map((b) => ({ bucket: b, list: list.filter((s) => bucketOf(s) === b) })).filter((g) => g.list.length)
+  }
+}
+/** The agents of the open project come first, those of all other projects under them. */
+const parts = computed(() => {
+  if (!project.value) return [part('here', '', () => true)]
+  const others = part('others', 'Other projects', (cwd) => !inProject(cwd))
+  return [part('here', base(project.value), inProject), ...(others.groups.length || others.extras.length ? [others] : [])]
+})
+const isOpen = (id: Part, b: Bucket, list: Session[]): boolean => b !== 'ended' || showEnded.value[id] || !!find.value || list.some((s) => keyOf(s) === state.selected)
 const asks = computed(() => extensions.value.filter((e) => e.error || e.asks.length).length)
 
 const minutes = (t: number): number => Math.max(0, Math.floor((now.value - t) / 60000))
@@ -29,10 +38,12 @@ function age(t: number): string {
   const m = minutes(t)
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
 }
-function place(s: Session): string {
-  const parts = s.cwd.split(/[\\/]/).filter(Boolean)
-  const i = parts.lastIndexOf('worktrees')
-  return i > 1 && parts[i - 1] === '.claude' ? `${parts[i - 2]} / ${parts.slice(i + 1).join('/')}` : (parts.at(-1) ?? s.cwd)
+const worktree = (s: Session): string => s.cwd.slice(projectOf(s.cwd).length).split(/[\\/]/).slice(3).join('/')
+const place = (s: Session): string => [base(projectOf(s.cwd)), worktree(s)].filter(Boolean).join(' / ')
+/** The project's name is above its own agents already, so those only say where in it they work. */
+function where(s: Session, id: Part): string {
+  const at = id === 'here' && projectOf(s.cwd) === project.value ? worktree(s) : place(s)
+  return s.kind === 'interactive' ? [at, 'in another window'].filter(Boolean).join(', ') : at
 }
 // ---- Subagents, as a tree under the chat they work for ----
 /** Opened or closed by hand. Until then the tree is open while a subagent works. */
@@ -76,40 +87,46 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
     </div>
     <div class="scroll">
       <p v-if="state.error" class="note">{{ state.error }}</p>
-      <p v-else-if="state.loaded && !state.sessions.length && !extras.length" class="note">No chats running. Start one, or open a folder to see its earlier chats.</p>
+      <p v-else-if="state.loaded && !state.sessions.length && !state.panes.some((p) => !p.agent) && !project" class="note">No chats running. Start one, or open a folder to see its earlier chats.</p>
 
-      <div v-for="p in extras" :key="p.id" class="row" :class="{ on: state.activeExtra === p.id }">
-        <button class="main" @click="state.activeExtra = p.id">
-          <span class="dot" /><span class="body"><span class="ellipsis name">{{ p.title }}</span><span class="ellipsis dim">{{ base(p.root) }}</span></span>
-        </button>
-        <button class="icon-btn act" aria-label="Close" title="Close" @click="closePane(p.id)"><Icon name="close" /></button>
+      <div v-for="part in parts" :key="part.id" class="part" :role="part.title ? 'group' : undefined" :aria-label="part.title || undefined">
+        <h2 v-if="part.title" :title="part.id === 'here' ? project! : 'Agents that work in other folders'"><Icon v-if="part.id === 'here'" name="files" /><span class="ellipsis">{{ part.title }}</span></h2>
+        <p v-if="part.id === 'here' && part.title && !find && !part.groups.length && !part.extras.length" class="note">No agents here yet. Send a message to start one.</p>
+
+        <div v-for="p in part.extras" :key="p.id" class="row" :class="{ on: state.activeExtra === p.id }">
+          <button class="main" @click="state.activeExtra = p.id">
+            <span class="dot" /><span class="body"><span class="ellipsis name">{{ p.title }}</span><span class="ellipsis dim">{{ base(p.root) }}</span></span>
+          </button>
+          <button class="icon-btn act" aria-label="Close" title="Close" @click="closePane(p.id)"><Icon name="close" /></button>
+        </div>
+
+        <section v-for="g in part.groups" :key="g.bucket">
+          <h3 v-if="g.bucket !== 'ended'" :class="g.bucket" :title="ABOUT[g.bucket]">{{ TITLES[g.bucket] }} <span>{{ g.list.length }}</span></h3>
+          <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
+          <template v-if="isOpen(part.id, g.bucket, g.list)">
+            <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
+              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))">
+                <span class="dot" :class="g.bucket" />
+                <span class="body">
+                  <span class="ellipsis name">{{ displayName(s) }}</span>
+                  <span v-if="g.bucket === 'needs'" class="ellipsis why">{{ waitingText(s) }}</span>
+                  <span v-if="where(s, part.id) && (g.bucket !== 'needs' || part.id === 'others')" class="ellipsis dim">{{ where(s, part.id) }}</span>
+                </span>
+                <span class="age dim">{{ age(s.startedAt) }}</span>
+              </button>
+              <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
+              <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
+                <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
+                  <button :class="{ on: state.selected === keyOf(s) && state.subagent === sub.id, done: !sub.working }" :title="[sub.name, sub.type, sub.working ? 'Working' : 'Finished'].filter(Boolean).join('\n')" @click="openSubagent(keyOf(s), sub.id)"><span class="dot" :class="sub.working ? 'working' : 'ready'" /><span class="ellipsis">{{ sub.name }}</span></button>
+                </li>
+                <li v-if="tree(s).more"><button class="dim" @click="everyOne[keyOf(s)] = true">Show {{ tree(s).more }} more</button></li>
+              </ul>
+            </div>
+          </template>
+        </section>
       </div>
 
-      <section v-for="g in groups" :key="g.bucket">
-        <h3 v-if="g.bucket !== 'ended'" :class="g.bucket" :title="ABOUT[g.bucket]">{{ TITLES[g.bucket] }} <span>{{ g.list.length }}</span></h3>
-        <h3 v-else><button :aria-expanded="isOpen(g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded = !showEnded">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(g.bucket, g.list) }" /></button></h3>
-        <template v-if="isOpen(g.bucket, g.list)">
-          <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
-            <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))">
-              <span class="dot" :class="g.bucket" />
-              <span class="body">
-                <span class="ellipsis name">{{ displayName(s) }}</span>
-                <span class="ellipsis" :class="g.bucket === 'needs' ? 'why' : 'dim'">{{ g.bucket === 'needs' ? waitingText(s) : s.kind === 'interactive' ? `${place(s)}, in another window` : place(s) }}</span>
-              </span>
-              <span class="age dim">{{ age(s.startedAt) }}</span>
-            </button>
-            <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
-            <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
-              <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
-                <button :class="{ on: state.subagent === sub.id, done: !sub.working }" :title="[sub.name, sub.type, sub.working ? 'Working' : 'Finished'].filter(Boolean).join('\n')" @click="openSubagent(keyOf(s), sub.id)"><span class="dot" :class="sub.working ? 'working' : 'ready'" /><span class="ellipsis">{{ sub.name }}</span></button>
-              </li>
-              <li v-if="tree(s).more"><button class="dim" @click="everyOne[keyOf(s)] = true">Show {{ tree(s).more }} more</button></li>
-            </ul>
-          </div>
-        </template>
-      </section>
-
-      <section>
+      <section class="part">
         <h3>Folders</h3>
         <div v-for="f in state.folders" :key="f" class="row" :class="{ on: !state.activeExtra && !state.selected && state.folder === f }">
           <button class="main one" :title="f" @click="openFolder(f)"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
@@ -131,6 +148,9 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 .top { display: grid; gap: 6px; padding: 8px 8px 2px; }
 .new { width: 100%; }
 .scroll { overflow-y: auto; flex: 1; padding: 0 6px 10px; }
+.part + .part { margin-top: 10px; border-top: 1px solid var(--line); }
+h2 { display: flex; align-items: center; gap: 8px; padding: 11px 8px 0; font-weight: 600; color: var(--strong); }
+h2 + section h3 { padding-top: 7px; }
 h3 { padding: 12px 8px 4px; font-size: 12px; color: var(--dim); }
 h3 span { opacity: .75; margin-left: 3px; }
 h3 button { display: inline-flex; align-items: center; gap: 4px; }

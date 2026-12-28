@@ -50,3 +50,12 @@ export const statusText = (s: Session): string =>
     ready: s.kind === 'interactive' ? 'Open in another window' : 'Ready for your next message',
     ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : 'Stopped'
   })[bucketOf(s)]
+
+/** The project itself, also from inside a worktree of one of its agents. */
+export const projectOf = (path: string): string => path.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '')
+
+/** Whether a path is this folder or lies in it. Windows takes both slashes and does not tell capitals apart. */
+export function inFolder(path: string, folder: string, windows: boolean): boolean {
+  const plain = (p: string): string => (windows ? p.replace(/\\/g, '/').toLowerCase() : p).replace(/\/+$/, '') + '/'
+  return plain(path).startsWith(plain(folder))
+}

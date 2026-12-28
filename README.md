@@ -34,6 +34,7 @@ The first time you open it:
 **Follow the work**
 - Every step while it happens: what Claude reads, edits and runs, what its commands print, and how far it is with its tasks.
 - The eye button chooses how much you see: only final answers, short steps or everything, with or without reasoning.
+- The agents of the project you have open come first. Those of your other projects are listed under them.
 - Subagents appear under the agent that started them. Open one to read what it did.
 - Pick the model by its version, set the effort on a slider, and switch Ultracode on or off, also in a chat that is running.
 - Shows the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.

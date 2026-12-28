@@ -1,5 +1,5 @@
 import { computed, reactive, watch } from 'vue'
-import { bucketOf, canAttach, displayName, keyOf } from '../../shared/sessions'
+import { bucketOf, canAttach, displayName, inFolder, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
@@ -84,8 +84,18 @@ export const starting = computed(() => {
   const p = activePane.value
   return p?.req.kind === 'dispatch' && p.exit === undefined && !p.peek ? { id: p.id, req: p.req } : null
 })
-/** The project itself, also from inside a worktree of one of its agents. */
-export const projectOf = (p: string): string => p.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '')
+const within = (path: string, folder: string): boolean => inFolder(path, folder, window.api.platform === 'win32')
+/** The project on screen. An agent in a subfolder of the open folder belongs to that folder. */
+export const project = computed(() => {
+  const cwd = selected.value?.cwd ?? state.folder
+  const at = cwd && projectOf(cwd)
+  return at && state.folder && within(at, state.folder) ? state.folder : at
+})
+/** Only a folder that was opened takes in its subfolders: an agent in your home folder would else own every project. */
+export const inProject = (cwd: string): boolean => {
+  const [at, open] = [projectOf(cwd), project.value]
+  return !!open && within(at, open) && (open === state.folder || within(open, at))
+}
 
 let n = 0
 const newId = (): string => `p${Date.now().toString(36)}-${++n}`
@@ -254,9 +264,11 @@ export async function removeAgent(s: Session): Promise<void> {
   if (!s.id) return
   try {
     const key = keyOf(s)
+    // Its project stays open. Its own worktree can be gone afterwards.
+    const stay = project.value ?? projectOf(s.cwd)
     state.panes.filter((p) => p.agent === key).forEach((p) => closePane(p.id))
     await window.api.removeAgent(s.id)
-    if (state.selected === key) state.selected = null
+    if (state.selected === key) openFolder(stay)
     toast(`Removed ${displayName(s)} from the list.`)
     await window.api.refresh()
   } catch (e) {

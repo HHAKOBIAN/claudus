@@ -1,12 +1,12 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { modelName, type Chat, type ChatItem, type Todo } from '../../shared/chat'
 import { byId, byValue, LEVELS } from '../../shared/models'
-import { bucketOf, canAttach, keyOf } from '../../shared/sessions'
+import { bucketOf, canAttach, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
 import { account, stats } from './account'
 import { models, refreshModels } from './models'
 import { settings } from './settings'
-import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, projectOf, root, screens, selected, state, subagent, toast, type Pane } from './store'
+import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
 
 export const items = shallowRef<ChatItem[]>([])
 export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], cut: false, missing: false, loaded: false })

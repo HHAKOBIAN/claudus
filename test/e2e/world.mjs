@@ -170,7 +170,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
 }
 
 /** Subagents of this agent: one still works and has one of its own, one is done. */
-function helpers(state, s, cwd) {
+export function helpers(state, s, cwd) {
   const folder = join(state, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), s.sessionId, 'subagents')
   mkdirSync(folder, { recursive: true })
   const add = (id, meta, task, answer) => {
