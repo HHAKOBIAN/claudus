@@ -1,0 +1,36 @@
+# Started by hand after a release: installs Claudus the way the website says, and tests what that gives.
+name: Install from the website
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - if: runner.os == 'macOS'
+        run: |
+          curl -fsSL https://claudus.hakobi-tech.com/install.sh | sh
+          node test/e2e.mjs
+        env: { E2E_PATIENCE: 5, CLAUDUS_APP: /Applications/Claudus.app/Contents/MacOS/Claudus }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          curl -fsSL https://claudus.hakobi-tech.com/install.sh | sh
+          xvfb-run -a -s "-screen 0 1600x1000x24" node test/e2e.mjs
+        env: { NO_SANDBOX: 1, E2E_PATIENCE: 2, CLAUDUS_APP: /opt/Claudus/claudus }
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          irm https://claudus.hakobi-tech.com/install.ps1 | iex
+          npx --yes bun@1.5.0 build --compile test/fake-claude.mjs --outfile test/claude.exe
+          $env:CLAUDUS_APP = "$env:LOCALAPPDATA\Programs\claudus\Claudus.exe"
+          node test/e2e.mjs
+        env: { E2E_PATIENCE: 2, FAKE_CLAUDE: test/claude.exe }
