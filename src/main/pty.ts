@@ -21,9 +21,9 @@ const until = async (done: () => boolean, ms: number): Promise<void> => {
 }
 
 /**
- * On Windows, node-pty has a thread for each terminal that waits for its program to end. They change one list without
- * a lock, and the terminal says it has closed before its thread is done. So two that end together, or an app that is
- * gone too early, make it crash. They end one after another here, and count as gone once the thread has said so.
+ * On Windows, node-pty has a thread for each terminal that waits for its program to end, and the terminal says it has
+ * closed before that thread is done. An app that is gone too early makes it crash. So they end one after another here,
+ * and count as gone once the thread has said so.
  */
 const threads = new Set<IPty>()
 const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined

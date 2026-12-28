@@ -20,7 +20,7 @@ const link = (url: string): void => void window.api.openLink(url)
 
 <template>
   <div v-if="root" class="split">
-    <button class="btn quiet go" :class="{ live: active }" :title="title" @click="click"><Icon :name="active ? 'stop' : 'play'" /><span class="label">{{ label }}</span></button>
+    <button class="btn quiet go" :class="{ live: active }" :title="title" :aria-label="label" @click="click"><Icon :name="active ? 'stop' : 'play'" /><span class="label">{{ label }}</span></button>
     <Menu ref="drop" label="Run, build and test">
       <template #button="{ open }"><span class="arrow" :class="{ on: open }"><Icon name="down" /></span></template>
       <template #default="{ close }">

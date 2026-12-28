@@ -41,7 +41,8 @@
       "licenses/**",
       "examples/**",
       "catalog/**",
-      "build/icon.png"
+      "build/icon.png",
+      "!**/*.pdb"
     ],
     "asarUnpack": [
       "**/node-pty/**"
@@ -151,7 +152,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "node-pty": "^1.1.0"
+    "node-pty": "1.2.0-beta.19"
   },
   "overrides": {
     "electron-updater": {
