@@ -7,6 +7,7 @@ import { agentSettings } from './claude'
 import { claudePath, shellEnv } from './env'
 import { commandOf } from './project'
 import { checkRoot } from './roots'
+import { get as settings } from './settings'
 
 const windows = process.platform === 'win32'
 const live = new Map<string, IPty>()
@@ -43,6 +44,9 @@ function end(p: IPty): void {
   }).catch(() => {})
 }
 
+/** Without this, Claude often ends its turn with a question in its text, and there is nothing to choose from. */
+const ASK = 'The person follows this session in an app that shows the AskUserQuestion tool as buttons. When you need a decision or an answer from them before you can go on, ask with that tool instead of ending your turn with a question in plain text. Put the option you recommend first and end its label with "(Recommended)". Do not ask for what you can find out or safely decide yourself.'
+
 export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
   const prompt = a.prompt.trim()
   if (!prompt) throw new Error('Write what the agent should do')
@@ -72,7 +76,7 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
       return { file: await claudePath(), args: ['attach', req.agent] }
     case 'dispatch':
-      return { file: await claudePath(), args: ['--settings', await agentSettings(req), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
+      return { file: await claudePath(), args: ['--settings', await agentSettings(req), ...(settings().choices ? [`--append-system-prompt=${ASK}`] : []), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
     case 'claude':

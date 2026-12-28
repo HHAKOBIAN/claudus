@@ -2,6 +2,8 @@
  * Turns the conversation file Claude Code writes (one JSON object per line) into what the chat shows.
  * The format is not a stable interface, so anything unknown is skipped, and the terminal view is always there.
  */
+import { withoutTag } from './ask'
+
 export interface Todo { text: string; state: 'pending' | 'in_progress' | 'completed' }
 export interface ToolUse {
   name: string
@@ -20,11 +22,15 @@ export interface ToolUse {
   diff?: string[]
 }
 export type ChatItem =
-  | { id: string; kind: 'user'; text: string; images: number; at?: number }
+  /** answer: what the person chose when Claude asked. */
+  | { id: string; kind: 'user'; text: string; images: number; at?: number; answer?: true }
   | { id: string; kind: 'claude'; text: string; at?: number }
   | { id: string; kind: 'thought'; text: string }
   | { id: string; kind: 'tool'; tool: ToolUse }
   | { id: string; kind: 'note'; text: string; bad?: boolean }
+
+/** One of the questions Claude asks at once, with the answers it suggests. */
+export interface Question { question: string; header: string; multi: boolean; options: { label: string; about: string }[] }
 
 export interface Chat {
   items: ChatItem[]
@@ -35,6 +41,8 @@ export interface Chat {
   mode: string
   /** What the last command about it said, and which one that was. */
   ultracode?: { on: boolean; id: string }
+  /** Asked, and not answered yet. */
+  ask?: { id: string; questions: Question[] }
 }
 export interface ChatUpdate extends Omit<Chat, 'items'> {
   sessionId: string
@@ -109,6 +117,20 @@ function applyResult(t: ToolUse, block: Obj, extra: Obj): void {
   } else if (t.name === 'Write' && typeof extra.content === 'string') t.added = extra.content.split('\n').length
 }
 
+/** What was chosen, as one would write it: only the answer, or with several questions one line for each. */
+function answersIn(result: Obj, questions: Question[]): string {
+  const all = Object.entries(obj(result.answers)).flatMap(([q, a]) => (str(a).trim() ? [[q, str(a).trim().split(', ').map(withoutTag).join(', ')]] : []))
+  if (all.length < 2) return all[0]?.[1] ?? ''
+  return all.map(([q, a]) => `${questions.find((x) => x.question === q)?.header || q}: ${a}`).join('\n')
+}
+
+function questionsIn(input: Obj): Question[] {
+  return (Array.isArray(input.questions) ? input.questions.map(obj) : []).map((q) => ({
+    question: str(q.question), header: str(q.header), multi: q.multiSelect === true,
+    options: (Array.isArray(q.options) ? q.options.map(obj) : []).map((o) => ({ label: str(o.label), about: str(o.description) })).filter((o) => o.label)
+  })).filter((q) => q.question && q.options.length)
+}
+
 /** What the person typed, without the markup Claude Code adds around commands and notices. */
 function userItem(id: string, raw: string, images: number): ChatItem | undefined {
   const command = tag(raw, 'command-name')
@@ -138,6 +160,11 @@ function current(entries: Obj[], side: boolean): Set<string> {
   const last = entries.findLast((e) => (e.type === 'user' || e.type === 'assistant') && e.uuid && (side || !e.isSidechain))
   const keep = new Set<string>()
   for (let at = last; at && !keep.has(str(at.uuid)); at = byId.get(str(at.parentUuid) || str(at.logicalParentUuid))) keep.add(str(at.uuid))
+  // Steps that run side by side are parts of one answer. The result of the first can come before the last one is written,
+  // and then the way back from it leaves that one out, although it may be the one that waits for the person.
+  const answers = new Set<string>()
+  for (const [id, e] of byId) if (e.type === 'assistant' && keep.has(id) && obj(e.message).id) answers.add(str(obj(e.message).id))
+  for (const [id, e] of byId) if (e.type === 'assistant' && answers.has(str(obj(e.message).id))) keep.add(id)
   return keep
 }
 
@@ -169,11 +196,14 @@ export function buildChat(entries: Obj[], side = false): Chat {
   const tools = new Map<string, ToolUse>()
   const tasks = new Map<string, Todo>()
   const creating = new Map<string, Todo>()
+  const plans = new Map<string, ChatItem & { kind: 'claude' }>()
+  let edits: { answer: string; path: string; from: string; to: string }[] = []
   let todos: Todo[] = []
   let tokens = 0
   let model = ''
   let mode = ''
   let ultracode: Chat['ultracode']
+  let asks: { id: string; questions: Question[]; tool: ToolUse }[] = []
   const when = (e: Obj): { at?: number } => { const at = Date.parse(str(e.timestamp)); return at ? { at } : {} }
   const todoState = (v: unknown): Todo['state'] => (v === 'completed' || v === 'in_progress' ? v : 'pending')
 
@@ -189,6 +219,11 @@ export function buildChat(entries: Obj[], side = false): Chat {
         const use = str(b.tool_use_id)
         const tool = tools.get(use)
         if (tool) applyResult(tool, b, obj(e.toolUseResult))
+        const said = tool?.name === 'AskUserQuestion' && keep.has(id) ? answersIn(obj(e.toolUseResult), asks.find((a) => a.id === use)?.questions ?? []) : ''
+        if (said) items.push({ id: `${id}-answer`, kind: 'user', text: said, images: 0, answer: true, ...when(e) })
+        // The plan as it was approved, which the person may have changed.
+        const plan = plans.get(use)
+        if (plan) plan.text = str(obj(e.toolUseResult).plan).trim() || plan.text
         const made = creating.get(use)
         const number = made && /#(\d+)/.exec(resultText(b.content))?.[1]
         if (made && number) tasks.set(number, made)
@@ -203,6 +238,8 @@ export function buildChat(entries: Obj[], side = false): Chat {
       ultracode = ultracodeIn(id, text) ?? ultracode
       const item = userItem(id, text, content.filter((b) => b.type === 'image').length)
       if (item) items.push(item.kind === 'user' ? { ...item, ...when(e) } : item)
+      // Something was said after it, so nobody waits for that answer any more.
+      if (item?.kind === 'user') asks = []
     } else if (e.type === 'assistant') {
       if (!keep.has(id)) continue
       const usage = obj(message.usage)
@@ -231,10 +268,18 @@ export function buildChat(entries: Obj[], side = false): Chat {
             return
           }
           if (name === 'TaskList' || name === 'TaskGet' || name === 'ToolSearch') return
-          if (name === 'ExitPlanMode' && str(input.plan)) return void items.push({ id: key, kind: 'claude', text: str(input.plan) })
+          if (name === 'Edit') edits = [...edits.filter((x) => x.answer === message.id), { answer: str(message.id), path: str(input.file_path), from: str(input.old_string), to: str(input.new_string) }]
+          if (name === 'ExitPlanMode' && str(input.plan)) {
+            // Edited in the same answer, the plan is noted down as it was before that.
+            const text = edits.filter((x) => x.answer && x.answer === message.id && x.path === input.planFilePath && x.from).reduce((t, x) => t.replace(x.from, () => x.to), str(input.plan))
+            const plan = { id: key, kind: 'claude' as const, text }
+            plans.set(str(b.id), plan)
+            return void items.push(plan)
+          }
           const tool: ToolUse = { name, ...describe(name, input), state: 'running' }
           if (tool.detail === tool.target) delete tool.detail
           tools.set(str(b.id), tool)
+          if (name === 'AskUserQuestion') asks.push({ id: str(b.id), questions: questionsIn(input), tool })
           items.push({ id: key, kind: 'tool', tool })
         }
       })
@@ -255,8 +300,9 @@ export function buildChat(entries: Obj[], side = false): Chat {
       if (item) items.push(item)
     }
   }
+  const ask = asks.find((a) => a.tool.state === 'running' && a.questions.length)
   const all = tasks.size ? [...tasks.values()] : todos
-  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode, ultracode }
+  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode, ultracode, ...(ask ? { ask: { id: ask.id, questions: ask.questions } } : {}) }
 }
 
 /** "claude-opus-5-6-20261101" reads "Opus 5.6". */
@@ -264,4 +310,4 @@ export function modelName(id: string): string {
   const m = /^(?:.*\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:\D|$)/.exec(id)
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
 }
-export const tokenText = (n: number): string => (n >= 999_500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+export const tokenText = (n: number): string => (n >= 999_500 ? `${(n / 1e6).toFixed(1).replace('.0', '')}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))

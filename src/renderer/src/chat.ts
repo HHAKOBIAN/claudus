@@ -1,7 +1,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { modelName, type Chat, type ChatItem, type Todo } from '../../shared/chat'
 import { byId, byValue, LEVELS } from '../../shared/models'
-import { bucketOf, canAttach, keyOf, projectOf } from '../../shared/sessions'
+import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
 import { account, stats } from './account'
 import { models, refreshModels } from './models'
@@ -9,7 +9,7 @@ import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
 
 export const items = shallowRef<ChatItem[]>([])
-export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], cut: false, missing: false, loaded: false })
+export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], ask: undefined as Chat['ask'], cut: false, missing: false, loaded: false })
 
 export interface Draft { text: string; refs: string[]; images: string[] }
 const drafts = reactive({} as Record<string, Draft>)
@@ -33,10 +33,12 @@ export const blank = computed(() => !selected.value && !state.activeExtra && !!s
 export const working = computed(() => !!selected.value && (state.subagent ? !!subagent.value?.working : bucketOf(selected.value) === 'working'))
 export const pane = computed<Pane | undefined>(() => state.panes.find((p) => p.agent && p.agent === state.selected))
 export const mode = computed(() => pane.value?.mode || chat.mode)
+/** What Claude Code offers as the next message. It writes that in grey on its prompt. */
+export const suggestion = computed(() => (chatting.value && !state.subagent && !working.value && pane.value && !pane.value.draft ? pane.value.hint ?? '' : ''))
 
 watch(() => [selected.value?.sessionId, selected.value?.cwd, state.subagent] as const, ([id, cwd, sub]) => {
   if (id === chat.sessionId && sub === chat.subagent) return
-  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', ultracode: undefined, cut: false, missing: !id, loaded: !id })
+  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', ultracode: undefined, ask: undefined, cut: false, missing: !id, loaded: !id })
   items.value = []
   void (id && cwd ? window.api.followChat(id, cwd, sub) : window.api.closeChat())
 }, { immediate: true })
@@ -46,8 +48,8 @@ window.api.onChat(({ sessionId, subagent: sub, from, items: changed, ...rest }) 
   items.value = [...items.value.slice(0, from), ...changed]
   // Newer than what the screen said before.
   if (chat.loaded && pane.value && rest.ultracode && rest.ultracode.id !== chat.ultracode?.id) pane.value.ultracode = rest.ultracode.on
-  Object.assign(chat, { ultracode: undefined }, rest, { loaded: true })
-  const said = changed.flatMap((i) => (i.kind === 'user' ? [i.text] : []))
+  Object.assign(chat, { ultracode: undefined, ask: undefined }, rest, { loaded: true })
+  const said = changed.flatMap((i) => (i.kind === 'user' && !i.answer ? [i.text] : []))
   if (said.length) pending.value = pending.value.filter((p) => p.key !== state.selected || !said.some((t) => same(t, p.text)))
 })
 const same = (a: string, b: string): boolean => {
@@ -147,7 +149,7 @@ export function retry(p: Pane): void {
   composer.focus()
 }
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const MODES: [RegExp, string][] = [
   [/manual mode on/i, 'default'], [/accept edits on/i, 'acceptEdits'], [/plan mode on/i, 'plan'], [/auto mode on/i, 'auto'],
   [/don.t ask on/i, 'dontAsk'], [/bypass permissions on/i, 'bypassPermissions']
@@ -189,7 +191,7 @@ export async function submit(text: string, images: string[] = [], force = false,
       return false
     }
     // Enter would pick an answer, so nothing is typed while a question is open.
-    if (bucketOf(fresh) === 'needs' && fresh.waitingFor) {
+    if (isAsking(fresh)) {
       toast('This agent is waiting for your answer. Answer it first, then send this.')
       return false
     }
@@ -236,7 +238,7 @@ export async function submit(text: string, images: string[] = [], force = false,
 }
 
 /** Claude Code shows something else in place of its prompt. */
-const promptGone = (p: Pane): boolean => !modeOn(screens.get(p.id)?.() ?? '')
+export const promptGone = (p: Pane): boolean => !modeOn(screens.get(p.id)?.() ?? '')
 
 /** Some commands put a screen, such as a list to choose from, in place of the prompt. Show it for as long as it is there. */
 async function showScreen(p: Pane, yes?: RegExp): Promise<void> {
@@ -281,7 +283,7 @@ export async function closeScreen(p: Pane): Promise<void> {
 export async function setMode(target: string): Promise<void> {
   const s = selected.value
   if (!s || !canAttach(s)) return
-  if (bucketOf(s) === 'needs') return toast('Answer the question first. The same key would approve it.')
+  if (isAsking(s)) return toast('Answer the question first. The same key would approve it.')
   const p = attach(s)
   if (!(await promptReady(p))) return toast('Claude Code is not ready yet. Try again in a moment.')
   for (let i = 0; i < 6; i++) {
@@ -374,7 +376,7 @@ export const switching = ref(false)
 export async function setRemote(on: boolean): Promise<void> {
   const s = selected.value
   if (!s || !canAttach(s) || switching.value) return
-  if (bucketOf(s) === 'needs') return toast('Answer the question first. Then you can switch Remote Control.')
+  if (isAsking(s)) return toast('Answer the question first. Then you can switch Remote Control.')
   const p = attach(s)
   switching.value = true
   try {

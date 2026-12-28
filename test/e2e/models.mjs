@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { open } from './world.mjs'
 
 const w = await open('models')
-const { page, step, until, menu, sent, log, shot } = w
+const { page, step, until, menu, sent, dispatched, log, shot } = w
 const box = page.getByLabel('Message', { exact: true })
 const button = page.getByRole('button', { name: 'Model and effort' })
 const group = page.getByRole('group', { name: 'Model and effort' })
@@ -72,7 +72,7 @@ await step('starts the chat with all three', async () => {
   await box.press('Enter')
   await until('started', () => log().some((l) => l.dispatch?.at(-1) === 'Rename the shop'))
   const start = log().find((l) => l.dispatch?.at(-1) === 'Rename the shop')
-  assert.deepEqual(start.dispatch, ['--bg', '--model=sonnet', '--effort=high', 'Rename the shop'])
+  assert.deepEqual(dispatched().find((d) => d.at(-1) === 'Rename the shop'), ['--bg', '--model=sonnet', '--effort=high', 'Rename the shop'])
   assert.equal(start.settings.ultracode, true)
   await shows('Sonnet 5.6HighUltracode')
   await until('attached', () => (id = log().findLast((l) => l.to)?.to ?? id) || true)

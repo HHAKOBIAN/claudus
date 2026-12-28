@@ -2,7 +2,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { bucketOf, keyOf } from '../../../shared/sessions'
+import { isAsking, keyOf } from '../../../shared/sessions'
 import { localUrl } from '../../../shared/stacks'
 import { listen, unlisten } from '../ptys'
 import { modeOn, ultracodeOn } from '../chat'
@@ -52,7 +52,7 @@ onMounted(async () => {
     // On an empty prompt, ← leaves the session for Claude Code's own agent list. This app already is one.
     if (e.key === 'ArrowLeft' && pane.agent && !pane.draft && !e.altKey && !e.ctrlKey && !e.metaKey) {
       const s = state.sessions.find((x) => keyOf(x) === pane.agent)
-      if (s && bucketOf(s) !== 'needs') return false
+      if (s && !isAsking(s)) return false
     }
     return true
   })
@@ -66,6 +66,23 @@ onMounted(async () => {
     return Array.from({ length: t.rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) ?? '').join('\n')
   }
   screens.set(pane.id, screen)
+  /** The grey text on Claude Code's prompt. What someone typed there is not grey. */
+  const hint = (): string => {
+    const b = t.buffer.active
+    const row = (i: number): string => b.getLine(b.baseY + i)?.translateToString(true) ?? ''
+    let y = t.rows - 1
+    while (y > 0 && !(/^[❯>]\s/.test(row(y)) && /^─{12,}/.test(row(y - 1)))) y--
+    const out: string[] = []
+    for (const top = y; y > 0 && y < t.rows && !/^─{12,}/.test(row(y)); y++) {
+      const line = b.getLine(b.baseY + y)!
+      for (let x = y === top ? 2 : 0; x < line.length; x++) {
+        const c = line.getCell(x)
+        if (c?.getChars().trim() && !c.isDim()) return ''
+      }
+      out.push(row(y).slice(y === top ? 2 : 0).trim())
+    }
+    return out.join(' ').trim()
+  }
   outputs.set(pane.id, (lines) => {
     if (t.hasSelection()) return t.getSelection()
     const b = t.buffer.active
@@ -91,6 +108,7 @@ onMounted(async () => {
       const now = screen()
       pane.mode = modeOn(now) || pane.mode
       pane.ultracode = ultracodeOn(now) ?? pane.ultracode
+      pane.hint = hint()
     }, 250)
   }
   listen(pane.id, {

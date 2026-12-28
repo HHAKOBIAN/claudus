@@ -10,6 +10,12 @@ export function bucketOf(s: Session): Bucket {
   return 'ready'
 }
 
+/**
+ * Something is open that takes its keys, such as a question with answers to choose from. An agent that ended its turn
+ * with a question in its text also needs you, but then the next message is the answer.
+ */
+export const isAsking = (s: Session): boolean => s.status === 'waiting' || !!s.waitingFor
+
 /** Only background sessions have the short id that `claude attach` takes. */
 export const canAttach = (s: Session): boolean => s.kind === 'background' && !!s.id
 

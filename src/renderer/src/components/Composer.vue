@@ -5,7 +5,7 @@ import { rank } from '../../../shared/fuzzy'
 import { canAttach } from '../../../shared/sessions'
 import type { ProjectCommand } from '../../../shared/types'
 import { account, signIn } from '../account'
-import { addRef, asMention, composer, draft, interrupt, items, sending, submit, working } from '../chat'
+import { addRef, asMention, composer, draft, interrupt, items, sending, submit, suggestion, working } from '../chat'
 import { active } from '../docs'
 import { currentRef } from '../mention'
 import { settings } from '../settings'
@@ -78,6 +78,13 @@ function take(h: Hint): void {
   composer.focus()
 }
 
+/** Claude Code's idea for the next message, for as long as nothing is written. */
+const idea = computed(() => (empty.value && !elsewhere.value && !hints.value.length ? suggestion.value : ''))
+function useIdea(): void {
+  draft.value.text = idea.value
+  composer.focus()
+}
+
 // ---- Sending ----
 async function send(): Promise<void> {
   if (empty.value || sending.value) return
@@ -101,8 +108,9 @@ function key(e: KeyboardEvent): void {
   else if (n && e.key === 'Escape') hide()
   else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (settings.enterSends && !e.shiftKey))) void send()
   else if (e.key === 'Escape' && working.value) void interrupt()
+  else if (e.key === 'Tab' && !e.shiftKey && idea.value) useIdea()
   else if ((e.key === 'ArrowUp' && (!draft.value.text || back >= 0)) || (e.key === 'ArrowDown' && back >= 0)) {
-    const said = items.value.flatMap((i) => (i.kind === 'user' && i.text ? [i.text] : [])).reverse()
+    const said = items.value.flatMap((i) => (i.kind === 'user' && i.text && !i.answer ? [i.text] : [])).reverse()
     back = Math.max(-1, Math.min(said.length - 1, back + (e.key === 'ArrowUp' ? 1 : -1)))
     draft.value.text = said[back] ?? ''
   } else {
@@ -149,6 +157,7 @@ function type(ch: string): void {
     <div v-if="hints.length" class="hints" role="listbox" aria-label="Suggestions">
       <button v-for="(h, i) in hints" :key="h.value" type="button" role="option" :aria-selected="i === at" :class="{ on: i === at }" :ref="(e) => { if (i === at) (e as HTMLElement | null)?.scrollIntoView({ block: 'nearest' }) }" @mousemove="at = i" @mousedown.prevent="take(h)"><span class="mono ellipsis">{{ h.value }}</span><span class="dim ellipsis">{{ h.about }}</span></button>
     </div>
+    <button v-if="idea" type="button" class="idea" title="Put this in the message (Tab)" @click="useIdea"><Icon name="spark" /><span class="ellipsis">{{ idea }}</span><kbd>Tab</kbd></button>
     <div v-if="draft.refs.length || draft.images.length" class="tags">
       <span v-for="r in draft.refs" :key="r" class="tag" :title="r"><Icon name="file" />{{ base(r).replace('#', ' lines ') }}<button type="button" :aria-label="`Remove ${base(r)}`" @click="draft.refs = draft.refs.filter((x) => x !== r)"><Icon name="close" /></button></span>
       <span v-for="p in draft.images" :key="p" class="tag" :title="p"><Icon name="image" />Image<button type="button" aria-label="Remove image" @click="draft.images = draft.images.filter((x) => x !== p)"><Icon name="close" /></button></span>
@@ -187,6 +196,9 @@ textarea { flex: 1; min-width: 0; min-height: 28px; height: 28px; padding: 4px 2
 .hints button { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 12px; width: 100%; padding: 4px 9px; border-radius: 6px; }
 .hints .on { background: var(--active); }
 .hints .mono { font-size: 12.5px; color: var(--strong); }
+.idea { display: flex; align-items: center; gap: 7px; max-width: calc(100% - 12px); margin: 6px 6px 0; padding: 4px 6px 4px 8px; border-radius: 8px; background: var(--control); color: var(--strong); }
+.idea:hover { background: var(--control-hover); }
+.idea svg { flex: none; width: 14px; color: var(--accent); }
 .away { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; padding: 10px 14px; border-top: 1px solid var(--line); }
 .note { padding: 6px 10px 0; font-size: 12px; }
 </style>

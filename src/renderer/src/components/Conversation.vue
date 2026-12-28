@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { bucketOf, canAttach, waitingText } from '../../../shared/sessions'
+import { canAttach, isAsking, waitingText } from '../../../shared/sessions'
+import { canReturn, inChat, useScreen } from '../ask'
 import { blank, chat, chatting, closeScreen, composer, pane as agentPane, retry, showTerminal } from '../chat'
 import { settings } from '../settings'
 import { activePane, attach, closePane, focusPane, openClaude, reattach, selected, starting, state, subagent } from '../store'
 import { account } from '../account'
+import AskCard from './AskCard.vue'
 import Chat from './Chat.vue'
 import Composer from './Composer.vue'
 import ConvHeader from './ConvHeader.vue'
@@ -14,16 +16,17 @@ import NewChat from './NewChat.vue'
 import TerminalView from './TerminalView.vue'
 
 const pane = computed(() => activePane.value)
-const asks = computed(() => !!selected.value && canAttach(selected.value) && bucketOf(selected.value) === 'needs')
+const asks = computed(() => !!selected.value && canAttach(selected.value) && isAsking(selected.value))
 /**
- * full: Claude Code's own screen. dock: that screen under the chat, for a question or a screen like /context.
+ * full: Claude Code's own screen. dock: that screen under the chat, for a screen like /context, or a question that
+ * can't be shown in the chat.
  * hidden: it still runs behind the chat and passes messages on.
  */
 const place = computed(() => {
   if (starting.value) return 'hidden'
   if (!chatting.value) return 'full'
   if (state.subagent) return 'hidden'
-  return asks.value || agentPane.value?.peek ? 'dock' : 'hidden'
+  return (asks.value && !inChat.value) || agentPane.value?.peek ? 'dock' : 'hidden'
 })
 // An agent that starts to wait needs its live screen, even if it was only being read.
 watch(asks, (now) => { if (now && selected.value) attach(selected.value) }, { immediate: true })
@@ -63,6 +66,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
       <span v-if="!screenOpen && selected"><strong>{{ waitingText(selected) }}.</strong> Answer here with the arrow keys and Enter.</span>
       <span v-else class="dim">Claude Code opened this screen.</span>
       <button v-if="agentPane && screenOpen" class="btn" @click="closeScreen(agentPane)">Close this screen</button>
+      <button v-if="canReturn && !agentPane?.peek" class="btn" @click="useScreen(false)">Back to the buttons</button>
       <button class="btn quiet" @click="showTerminal(true)">Full height</button>
     </div>
     <div v-show="pane" class="terms" :class="place">
@@ -79,6 +83,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
     </div>
 
     <p v-if="chatting && state.subagent" class="dim only">Claude gave this subagent its task and reads its answer. You can write in the chat itself.</p>
+    <AskCard v-else-if="chatting && place === 'hidden' && inChat" :key="state.selected ?? ''" />
     <Composer v-else-if="chatting && place === 'hidden'" />
     <NewChat v-if="ready" />
     <Home v-else-if="!pane && !selected" />
@@ -99,8 +104,8 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
 .terms { position: relative; min-height: 0; }
 .terms.full { flex: 1; }
 .terms.dock { flex: none; height: 46%; min-height: 200px; }
-/* The same size as when docked, so nothing is redrawn when a question comes. */
-.terms.hidden { position: absolute; left: 0; right: 0; bottom: 0; height: 46%; min-height: 200px; visibility: hidden; pointer-events: none; }
+/* Higher than the window, because Claude Code leaves out answers that don't fit on its screen. */
+.terms.hidden { position: absolute; left: 0; right: 0; top: 0; height: max(100%, 1100px); visibility: hidden; pointer-events: none; }
 .ask { display: flex; align-items: center; gap: 8px; flex: none; padding: 7px 8px 7px 14px; border-top: 1px solid var(--line); }
 .ask > span { flex: 1; min-width: 0; }
 .ask.needs { background: var(--needs-soft); border-color: transparent; }

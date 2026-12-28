@@ -62,7 +62,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 
 **Lose less time**
 - Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
-- Claude Code's own question appears under the messages, and you answer it there. One button shows its full screen, so everything Claude Code can do works.
+- When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
 - **New chat** opens an empty chat. Type `/` for commands and `@` for files, or paste an image. Only what you add goes with a message, never the file that happens to be open.
 - Earlier chats can be opened and continued. A chat that is open in another window continues in a copy.
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
@@ -94,7 +94,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 
 - A chat open in another terminal can be read here. A message you send goes on in a copy, unless you type `/background` there first.
 - Reasoning is a summary written by Claude Code, and only in chats started while the switch is on.
-- Nothing is sent while an agent is waiting for a decision, because Enter would answer it.
+- While an agent waits for a decision, the question takes the place of the message box. A click or a number key answers it. If Claudus can't read a question, it shows Claude Code's own screen instead.
+- New chats are told to ask with answers to choose from. You can turn that off in the settings.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
 - No language servers beyond Monaco's built-in ones.

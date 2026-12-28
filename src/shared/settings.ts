@@ -32,6 +32,8 @@ export interface Settings {
   permissionMode: string
   /** New chats start with Claude Code's Remote Control on. */
   remote: boolean
+  /** New chats are told to ask with answers to choose from. */
+  choices: boolean
   /** Ask GitHub now and then whether there is a newer version. */
   updates: boolean
 }
@@ -40,13 +42,13 @@ export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
   theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
-  model: '', effort: '', permissionMode: '', remote: true, updates: true
+  model: '', effort: '', permissionMode: '', remote: true, choices: true, updates: true
 }
 
 /** The file can be edited by hand, so anything unusable falls back to the default. */
 export function cleanSettings(value: unknown): Settings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Settings, unknown>>
-  const yes = (k: 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'updates'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+  const yes = (k: 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'updates'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
   const one = <T extends string>(x: unknown, list: readonly T[], other: T): T => (list.includes(x as T) ? (x as T) : other)
   return {
     theme: typeof v.theme === 'string' && v.theme.length < 200 ? v.theme : DEFAULTS.theme,
@@ -56,7 +58,7 @@ export function cleanSettings(value: unknown): Settings {
     background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background,
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
-    follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), updates: yes('updates'),
+    follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), updates: yes('updates'),
     model: isModel(v.model) ? v.model : '', effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
   }
 }

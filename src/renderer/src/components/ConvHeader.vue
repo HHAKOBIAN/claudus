@@ -4,6 +4,7 @@ import { tokenText } from '../../../shared/chat'
 import { bucketOf, canAttach, displayName, statusText } from '../../../shared/sessions'
 import type { Session } from '../../../shared/types'
 import { REMOTE } from '../words'
+import { contextLimit } from '../../../shared/usage'
 import { account, stats } from '../account'
 import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
 import { removeAgent, reviewChanges, state, stopAgent } from '../store'
@@ -33,6 +34,7 @@ const modeName = computed(() =>
 
 const context = computed(() => stats.value?.context)
 const tokens = computed(() => context.value?.tokens || chat.tokens)
+const limit = computed(() => context.value && contextLimit(context.value))
 /** People with a plan don't pay per message, so a price would only confuse them. */
 const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.value?.cost ? `$${stats.value.cost.toFixed(2)}` : ''))
 </script>
@@ -59,7 +61,8 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
         <template #button><span class="fact"><Meter v-if="context" label="Context" :used="context.used" /><template v-else><span class="dim">Context</span>{{ tokenText(tokens) }}</template></span></template>
         <template #default="{ close }">
           <p>Context is what Claude remembers of this conversation.</p>
-          <p class="dim">{{ tokenText(tokens) }}{{ context?.size ? ` of ${tokenText(context.size)}` : '' }} tokens used. When it is full, older messages are summarized.</p>
+          <p class="dim">{{ tokenText(tokens) }}{{ limit ? ` of ${tokenText(limit)}` : '' }} tokens used. When it is nearly full, Claude Code summarizes the older messages.</p>
+          <p v-if="limit && context && limit < context.size" class="dim">The model could hold {{ tokenText(context.size) }}. Claude Code stops at {{ tokenText(limit) }}, because a shorter chat uses less of your plan.</p>
           <template v-if="mine">
             <button class="entry" @click="close(), submit('/compact')"><Icon name="tune" /><strong>Summarize now</strong><small>Frees up space, keeps the main points</small></button>
             <button class="entry" @click="close(), submit('/context all')"><Icon name="search" /><strong>See what fills it</strong></button>

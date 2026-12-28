@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { questionScreen } from './fake-questions.mjs'
 
 const dir = process.env.FAKE_CLAUDE_DIR
 const args = process.argv.slice(2)
@@ -81,6 +82,12 @@ function answerRequests() {
   })
 }
 
+/** When the limits start again: the same moment in the status line and in words. */
+const SESSION_ENDS = Math.ceil((Date.now() + 7_800_000) / 60_000) * 60_000
+const inWords = (at, day) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]))
+  return `${day ? `${p.month} ${p.day}, ${p.year} at ` : ''}${p.hour}${p.minute === '00' ? '' : `:${p.minute}`}${p.dayPeriod.toLowerCase()} (Europe/Paris)`
+}
 function statusLine(s, used) {
   if (!s.statusLine) return
   const model = MODELS[s.model ?? 'opus']
@@ -90,7 +97,7 @@ function statusLine(s, used) {
     input: JSON.stringify({
       session_id: s.sessionId, version: '2.1.355', model: { id: model[0], display_name: model[1] }, ...(s.effort ?? model[2] ? { effort: { level: s.effort ?? model[2] } } : {}), cost: { total_cost_usd: 0.42 },
       context_window: { used_percentage: used, total_input_tokens: used * 10000, context_window_size: 1000000 },
-      rate_limits: { five_hour: { used_percentage: 34, resets_at: Math.floor(Date.now() / 1000) + 7800 } }
+      rate_limits: { five_hour: { used_percentage: 34, resets_at: SESSION_ENDS / 1000 } }
     })
   })
 }
@@ -105,6 +112,7 @@ function attach(id) {
   let typed = ''
   let pasting = false
   let screen = s.status === 'waiting' ? 'ask' : 'prompt'
+  const question = questionScreen(s.asks ?? 'permission')
   let remote = !!s.remote
   let choice = 1
   /** The level only shows for a while after it has changed. */
@@ -113,12 +121,12 @@ function attach(id) {
   let asked = ''
   const draw = () => {
     const out = ['\x1b[2J\x1b[H' + dim(`[stand-in session: ${s.name ?? id}]`), '']
-    if (screen === 'ask') out.push('\x1b[1mBash command\x1b[0m', '  npm test -- checkout', '', 'Do you want to proceed?', '\x1b[34m❯ 1. Yes\x1b[0m', '  2. Yes, and don\'t ask again for npm test', '  3. No, and tell Claude what to do differently', '', dim('Esc to cancel'))
+    if (screen === 'ask') out.push(...(s.words ? [`⏺ ${s.words}`, ''] : []), ...question.draw())
     else if (screen === 'usage') out.push('\x1b[1mUsage\x1b[0m', '  Current week  47% used', '', dim('Esc to close'))
     else if (screen === 'switch') out.push('\x1b[1mSwitch model?\x1b[0m', '  Your next response will be slower and use more tokens', '', `  ❯ 1. Yes, switch to ${MODELS[asked][1]}`, '    2. No, go back', '', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-on') out.push('Remote Control', '  Take this session with you.', '  ❯ 1. Enable Remote Control', '    2. Never mind', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-off') out.push('Remote Control', '  This session is available in the Claude mobile app.', `  ${choice === 0 ? '❯' : ' '} Disconnect this session`, `  ${choice === 1 ? '❯' : ' '} Continue`, dim('enter to select · esc to close'))
-    else out.push(dim('─'.repeat(40)), `❯ ${typed.replaceAll('\n', '\r\n  ')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}${said ? `   ◐ ${find().effort ?? 'high'}${find().ultracode ? ' · ultracode' : ''} · /effort` : ''}`)
+    else out.push(dim('─'.repeat(40)), `❯ ${typed ? typed.replaceAll('\n', '\r\n  ') : dim(find()?.hint ?? '')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}${said ? `   ◐ ${find().effort ?? 'high'}${find().ultracode ? ' · ultracode' : ''} · /effort` : ''}`)
     process.stdout.write(out.join('\r\n'))
   }
   const enter = () => {
@@ -175,13 +183,34 @@ function attach(id) {
     for (const part of data.split(/(\x1b\[200~|\x1b\[201~|\x1b\[Z|\x1b\[[A-D]|\x1b|\r|\x15|\x03)/).filter(Boolean)) {
       if (part === '\x1b[200~') pasting = true
       else if (part === '\x1b[201~') pasting = false
+      else if (pasting && screen === 'ask') question.key(part.replaceAll('\r', '\n'), true)
       else if (pasting) typed += part.replaceAll('\r', '\n')
       else if (part === '\x03') process.exit(0)
       else if (screen === 'ask') {
-        if (part !== '\r') continue
-        log({ answered: id })
-        screen = 'prompt'
-        patch(id, { status: 'busy', state: 'working', waitingFor: undefined })
+        // Several keys can arrive at once.
+        for (const k of part.startsWith('\x1b') ? [part] : part) {
+          const answer = question.key(k)
+          if (!answer) continue
+          log({ answered: id, ...answer })
+          screen = 'prompt'
+          if (answer.chose === 'No') {
+            file.add('user', [{ type: 'text', text: '[Request interrupted by user for tool use]' }])
+            patch(id, { status: 'idle', state: 'done', waitingFor: undefined })
+            break
+          }
+          patch(id, { status: 'busy', state: 'working', waitingFor: undefined })
+          if (answer.answers) {
+            // Sometimes the real one writes its question down only now.
+            if (s.words) file.add('assistant', [{ type: 'text', text: s.words }, { type: 'tool_use', id: 'ask-1', name: 'AskUserQuestion', input: { questions: question.questions } }])
+            const said = Object.entries(answer.answers).map(([q, a]) => `"${q}"="${a}"`).join(', ')
+            file.add('user', [{ type: 'tool_result', tool_use_id: 'ask-1', content: `The user answered: ${said}.` }], { toolUseResult: { answers: answer.answers } })
+            setTimeout(() => {
+              file.add('assistant', [{ type: 'text', text: 'Good choice.' }])
+              patch(id, { status: 'idle', state: 'done' })
+            }, 500)
+          }
+          break
+        }
       } else if (screen === 'switch') {
         if (part !== '\r' && part !== '\x1b') continue
         screen = 'prompt'
@@ -218,7 +247,7 @@ function attach(id) {
 }
 
 const command = args.includes('--bg') ? 'bg' : args[0]
-if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, model: ____, effort: _____, ultracode: ______, ...s }) => s)))
+if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, model: ____, effort: _____, ultracode: ______, asks: _______, hint: ________, ...s }) => s)))
 else if (command === 'stop') {
   log({ stopped: args[1] })
   patch(args[1], { status: undefined, state: 'stopped' })
@@ -277,8 +306,8 @@ else if (command === 'auth') {
   }
 } else if (command === '-p' && args[1] === '/usage') {
   console.log(read('account.json').email === 'grace@example.com'
-    ? 'Current session: 5% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 8% used · day 1 of 7 · resets Jan 4 at 9am (Europe/Paris)'
-    : 'Current session: 21% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 83% used · resets Jan 2, 2027 at 6pm (Europe/Paris)')
+    ? `Current session: 5% used · resets ${inWords(SESSION_ENDS)}\nCurrent week (all models): 8% used · day 1 of 7 · resets ${inWords(SESSION_ENDS + 5 * 86_400_000, true)}`
+    : `Current session: 21% used · resets ${inWords(SESSION_ENDS)}\nCurrent week (all models): 47% used · day 2 of 7 · resets ${inWords(SESSION_ENDS + 4 * 86_400_000, true)}\nCurrent week (Fable): 83% used · resets ${inWords(SESSION_ENDS + 4 * 86_400_000, true)}`)
 } else if (command === '-p' && args.includes('--input-format')) answerRequests()
 else if (command === '-p') {
   // Words a commit message.

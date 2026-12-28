@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { endsText, resetText } from '../../../shared/usage'
-import { account, external, limits, now, planName, refreshUsage, signIn, signOut, usage, version } from '../account'
+import { account, external, limits, now, planName, refreshUsage, signIn, signOut, usage, usageAt, version } from '../account'
 import { state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -11,6 +11,8 @@ const main = computed(() => limits.value.filter((l) => l.key === 'session' || l.
 const short = (key: string): string => (key === 'session' ? '5 h' : key === 'week' ? 'Week' : 'Spend')
 const leaving = ref(false)
 const ends = computed(() => account.value?.ends && endsText(account.value.ends, now.value))
+const minutes = computed(() => Math.floor((now.value - usageAt.value) / 60000))
+const age = computed(() => (!usageAt.value ? '' : minutes.value < 1 ? 'just now' : minutes.value < 60 ? `${minutes.value} min ago` : `${Math.floor(minutes.value / 60)} h ago`))
 const busy = computed(() => state.sessions.filter((s) => s.status === 'busy').length)
 async function leave(close: () => void): Promise<void> {
   leaving.value = false
@@ -30,14 +32,14 @@ async function leave(close: () => void): Promise<void> {
     </template>
     <template #default="{ close }">
       <template v-if="!leaving">
-        <p class="id"><strong class="ellipsis">{{ account.email || planName }}</strong><span class="dim ellipsis">{{ [planName, account.org].filter(Boolean).join(' · ') }}</span></p>
+        <p class="id" @vue:mounted="refreshUsage(20000)"><strong class="ellipsis">{{ account.email || planName }}</strong><span class="dim ellipsis">{{ [planName, account.org].filter(Boolean).join(' · ') }}</span></p>
         <template v-if="limits.length">
           <hr />
           <div v-for="l in limits" :key="l.key" class="limit"><Meter wide :label="l.label" :used="l.used" /><small class="dim">{{ resetText(l, now) }}</small></div>
         </template>
         <p v-else-if="account.method === 'claude.ai'" class="dim">{{ usage.loading ? 'Reading your plan limits…' : 'No plan limits to show.' }}</p>
         <p v-else class="dim">You pay for what you use, so there are no plan limits.</p>
-        <button v-if="account.method === 'claude.ai'" class="entry" :disabled="usage.loading" @click="refreshUsage"><Icon name="refresh" /><strong>{{ usage.loading ? 'Updating…' : 'Update usage' }}</strong></button>
+        <button v-if="account.method === 'claude.ai'" class="entry" :disabled="usage.loading" @click="refreshUsage()"><Icon name="refresh" /><strong>{{ usage.loading ? 'Updating…' : 'Update usage' }}</strong><small v-if="age">{{ usage.failed ? `Claude Code gave no figures. These are from ${age}` : `Updated ${age}` }}</small></button>
         <hr />
         <template v-if="!external">
           <button class="entry" @click="close(), signIn()"><Icon name="user" /><strong>Switch account</strong><small>Sign in with another Claude account</small></button>

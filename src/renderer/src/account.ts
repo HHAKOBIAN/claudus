@@ -1,13 +1,15 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { mergeLimits, type Account, type Limit, type SessionStats } from '../../shared/usage'
 import { refreshModels, startModels } from './models'
-import { closePane, fail, login, selected, toast } from './store'
+import { closePane, fail, login, selected, state, toast } from './store'
 
 export const account = ref<Account | null>(null)
 export const now = ref(Date.now())
 const asked = ref<{ at: number; limits: Limit[] }>({ at: 0, limits: [] })
 const all = ref<SessionStats[]>([])
-export const usage = reactive({ loading: false })
+export const usage = reactive({ loading: false, failed: false })
+/** When Claude Code was asked last. The figures of its status line are not as exact. */
+export const usageAt = computed(() => asked.value.at)
 
 export const limits = computed(() => (account.value?.signedIn ? mergeLimits(asked.value, all.value, now.value) : []))
 export const stats = computed(() => all.value.find((s) => s.sessionId === selected.value?.sessionId) ?? null)
@@ -22,15 +24,33 @@ export const planName = computed(() => {
   return a.method.startsWith('api_key') ? 'API key' : external.value ? 'Provider' : 'Signed in'
 })
 
-export async function refreshUsage(): Promise<void> {
-  if (usage.loading || account.value?.method !== 'claude.ai') return
+/** age: only when the last answer is older than this. */
+export async function refreshUsage(age = 0): Promise<void> {
+  if (usage.loading || account.value?.method !== 'claude.ai' || Date.now() - askedAt < age) return
   usage.loading = true
+  askedAt = Date.now()
+  clearTimeout(soon)
+  soon = undefined
+  const who = account.value.email
   try {
-    asked.value = await window.api.usage()
-  } catch { /* Keep the last figures. */ } finally {
+    const next = await window.api.usage()
+    if (account.value?.email !== who) return
+    // Without figures, Claude Code could not reach its server. The last ones are still better than none.
+    usage.failed = !next.limits.length && !!asked.value.limits.length
+    if (!usage.failed) asked.value = next
+  } catch {
+    usage.failed = true
+  } finally {
     usage.loading = false
     now.value = Date.now()
   }
+}
+let askedAt = 0
+let soon: ReturnType<typeof setTimeout> | undefined
+/** Asking starts Claude Code for a few seconds, so once a minute is enough. The last change is never missed. */
+function refreshSoon(): void {
+  if (document.hidden) return
+  soon ??= setTimeout(() => { soon = undefined; void refreshUsage() }, Math.max(1500, askedAt + 60000 - Date.now()))
 }
 
 let checkedAt = 0
@@ -81,7 +101,11 @@ export function startAccount(): void {
   void window.api.stats().then(take, () => {})
   window.api.onStats(take)
   setInterval(() => (now.value = Date.now()), 30000)
-  // Asking takes a few seconds of work, so not often. Running agents report their own figures in between.
-  setInterval(() => { if (!document.hidden) void refreshUsage() }, 10 * 60000)
-  addEventListener('focus', () => { if (Date.now() - checkedAt > 60000) void refreshAccount() })
+  // An answer of Claude used some of the plan. Work in other windows does too, so also look now and then.
+  watch(() => state.sessions.filter((s) => s.status === 'busy').length, (n, before) => { if (n < before) refreshSoon() })
+  setInterval(() => { if (!document.hidden) void refreshUsage(4 * 60000) }, 60000)
+  addEventListener('focus', () => {
+    if (Date.now() - checkedAt > 60000) void refreshAccount()
+    void refreshUsage(60000)
+  })
 }

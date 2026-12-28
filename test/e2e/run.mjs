@@ -69,7 +69,7 @@ await step('stops it, and starts it again in the same place', async () => {
 await step('builds next to it, and says when it is done', async () => {
   await menu('build')
   await shells.getByRole('status').getByText('Done').waitFor()
-  await shells.locator('.xterm-rows').getByText('42').waitFor()
+  await shells.locator('.xterm-rows').getByText('42', { exact: true }).waitFor()
   assert.equal(await shells.locator('.tab').count(), 2)
   await bar.getByRole('button', { name: 'Stop', exact: true }).waitFor()
 })

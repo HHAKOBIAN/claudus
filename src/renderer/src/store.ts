@@ -1,5 +1,5 @@
 import { computed, reactive, watch } from 'vue'
-import { bucketOf, canAttach, displayName, inFolder, keyOf, projectOf } from '../../shared/sessions'
+import { bucketOf, canAttach, displayName, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
@@ -22,6 +22,8 @@ export interface Pane {
   mode: string
   /** Its screen says whether ultracode is on, now and then. */
   ultracode?: boolean
+  /** The next message that Claude Code suggests on its prompt. */
+  hint?: string
   /** A screen such as /usage is open, or a starting agent asks something, so the terminal is shown. */
   peek: boolean
   exit?: number
@@ -317,7 +319,7 @@ export async function sendToClaude(text: string, enter: boolean, force = false):
       toast(update?.error ? 'Could not check what this agent is doing, so nothing was sent.' : 'This agent is no longer running.')
       return false
     }
-    if (bucketOf(s) === 'needs') {
+    if (isAsking(s)) {
       toast('This agent is waiting for your answer. Answer it in the conversation first, then try again.')
       return false
     }

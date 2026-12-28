@@ -115,6 +115,9 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     w.setFocusable(false)
     w.blur()
   })
+  // Other tests open their windows at the same time. Losing the focus to one of them closes menus.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
@@ -141,7 +144,8 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     },
     typedInto: (agent) => log().filter((l) => l.to === agent).map((l) => l.data).join(''),
     sent: (agent) => log().filter((l) => l.sent === agent).map((l) => l.text),
-    dispatched: () => log().filter((l) => l.dispatch).map((l) => l.dispatch),
+    /** What new agents were started with. How they should ask is the same for all of them, and has its own test. */
+    dispatched: () => log().filter((l) => l.dispatch).map((l) => l.dispatch.filter((a) => !a.startsWith('--append-system-prompt='))),
     refresh: () => page.evaluate(() => window.api.refresh()),
     agent: (name) => page.locator('.agents').getByText(name, { exact: true }),
     editorText: () => page.evaluate(() => [...document.querySelectorAll('.editor .view-lines')].filter((e) => e.offsetParent).map((e) => e.textContent.replaceAll('\u00a0', ' ')).join('\n')),

@@ -41,8 +41,10 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
-/** Undefined when Claude Code gave no clear answer, for example because it is too old for this question. */
-/** text: the same answer in words. Only that one says how early the sign-in can end. */
+/**
+ * Undefined when Claude Code gave no clear answer, for example because it is too old for this question.
+ * text: the same answer in words. Only that one says how early the sign-in can end.
+ */
 export function parseAccount(json: string, text = ''): Account | undefined {
   let a: Obj
   try {
@@ -72,8 +74,37 @@ export function endsText({ from, to }: NonNullable<Account['ends']>, now: number
   }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "Jan 2, 2027 at 6pm (Europe/Paris)", or only "6:30pm (Europe/Paris)" for the next time it is that late. */
+export function resetTime(text: string, now: number): number | undefined {
+  const m = /^(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))? at )?(\d{1,2})(?::(\d\d))?\s?([ap])m(?: \(([\w/+-]+)\))?$/i.exec(text.trim())
+  if (!m) return undefined
+  try {
+    const clock = new Intl.DateTimeFormat('en-US', { timeZone: m[7], hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+    /** What a clock on the wall there shows, as if it were in UTC. */
+    const wall = (t: number): number => {
+      const p = Object.fromEntries(clock.formatToParts(t).map((x) => [x.type, Number(x.value)]))
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute)
+    }
+    const today = new Date(wall(now))
+    const month = m[1] ? MONTHS.indexOf(m[1]) : today.getUTCMonth()
+    if (month < 0) return undefined
+    const at = (year: number, day: number): number => {
+      const t = Date.UTC(year, month, day, (Number(m[4]) % 12) + (m[6].toLowerCase() === 'p' ? 12 : 0), Number(m[5] ?? 0))
+      return t - (wall(t) - t)
+    }
+    const year = Number(m[3] ?? today.getUTCFullYear())
+    const day = Number(m[2] ?? today.getUTCDate())
+    const time = at(year, day)
+    // Without a year, a day in January that is read in December is in the next one.
+    return time > now - 60000 || m[3] ? time : m[1] ? at(year + 1, day) : at(year, day + 1)
+  } catch {
+    return undefined
+  }
+}
+
 /** Reads the plan limits from what `claude -p /usage` prints. Accounts without a limit have no line for it. */
-export function parseUsage(text: string): Limit[] {
+export function parseUsage(text: string, now: number): Limit[] {
   const out: Limit[] = []
   for (const line of text.split('\n')) {
     const m = /^\s*Current (session|week(?: \(([^)]+)\))?): (\d+(?:\.\d+)?)% used(?:.*?\bresets (.+))?$/i.exec(line)
@@ -84,7 +115,8 @@ export function parseUsage(text: string): Limit[] {
       key: session ? 'session' : model ? `week-${model}` : 'week',
       label: session ? '5 hours' : model ? `Week, ${model}` : 'Week',
       used: Number(m[3]),
-      resets: m[4]?.replace(/\s*\([^)]*\)\s*$/, '')
+      resets: m[4]?.replace(/\s*\([^)]*\)\s*$/, ''),
+      resetsAt: m[4] ? resetTime(m[4], now) : undefined
     })
   }
   return out
@@ -121,17 +153,46 @@ export function parseStats(json: string, at: number): SessionStats | undefined {
   }
 }
 
-/** The newest figure for each limit. A window that has started again is left out until it is measured. */
+const NEW_WINDOW = 30 * 60000
+/**
+ * The best figure for each limit. What Claude Code answers when it is asked is what it shows itself. Its status line
+ * rounds down and can be up to a point lower, also right after an answer, and an agent that waits repeats an old one.
+ * Within one window the use only grows, so a status line only counts when it is newer and higher.
+ */
 export function mergeLimits(asked: { at: number; limits: Limit[] }, stats: SessionStats[], now: number): Limit[] {
-  const best = new Map<string, { at: number; limit: Limit }>()
-  for (const { at, limits } of [asked, ...stats])
-    for (const limit of limits) {
-      if (limit.resetsAt && limit.resetsAt <= now) continue
-      const old = best.get(limit.key)
-      if (!old || at > old.at) best.set(limit.key, { at, limit: { ...limit, resets: limit.resets ?? old?.limit.resets } })
+  const best = new Map<string, Limit>()
+  const over = (l: Limit): boolean => !!l.resetsAt && l.resetsAt <= now
+  for (const l of asked.limits) if (!over(l)) best.set(l.key, l)
+  const known = new Set(best.keys())
+  for (const { at, limits } of stats)
+    for (const l of limits) {
+      if (over(l)) continue
+      const old = best.get(l.key)
+      const moved = old?.resetsAt && l.resetsAt ? l.resetsAt - old.resetsAt : 0
+      if (!old || moved > NEW_WINDOW) best.set(l.key, l)
+      else if (moved > -NEW_WINDOW) {
+        const higher = l.used > old.used && (at > asked.at || !known.has(l.key))
+        best.set(l.key, { ...old, used: higher ? l.used : old.used, resetsAt: old.resetsAt ?? l.resetsAt })
+      }
     }
   const order = (k: string): number => (k === 'session' ? 0 : k === 'week' ? 1 : 2)
-  return [...best.values()].map((b) => b.limit).sort((a, b) => order(a.key) - order(b.key))
+  return [...best.values()].sort((a, b) => order(a.key) - order(b.key))
+}
+
+/**
+ * How many tokens fit before Claude Code summarizes the older messages. Its percentage counts up to there, and on a
+ * model that can hold a million tokens that is about 400k. It doesn't say the number, so it is worked out from the two.
+ */
+export function contextLimit({ used, tokens, size }: NonNullable<SessionStats['context']>): number | undefined {
+  if (used <= 0 || !tokens) return undefined
+  const from = tokens / ((used + 0.5) / 100)
+  const to = tokens / ((used - 0.5) / 100)
+  if (size >= from && size <= to) return size
+  for (const step of [100_000, 50_000, 10_000]) {
+    const near = Math.round(tokens / (used / 100) / step) * step
+    if (near >= from && near <= to) return near
+  }
+  return Math.round(tokens / (used / 100) / 1000) * 1000
 }
 
 export function resetText(l: Limit, now: number): string {

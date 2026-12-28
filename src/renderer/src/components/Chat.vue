@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import type { ChatItem, ToolUse } from '../../../shared/chat'
 import { chat, items, waitingHere, working } from '../chat'
 import { settings } from '../settings'
+import { unsaved } from '../ask'
 import Markdown from '../Markdown'
 import { showTerminal } from '../chat'
 import Icon from './Icon.vue'
@@ -124,6 +125,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
           </div>
         </template>
 
+        <p v-if="unsaved && !chat.subagent" class="claude unsaved">{{ unsaved }}</p>
         <div v-for="p in waitingHere" :key="p.text" class="user wait" title="Claude reads this when it is ready">{{ p.text }}</div>
         <p v-if="working" class="busy" role="status"><span class="dot working" /><span class="ellipsis">Claude is working{{ doing && `: ${doing}` }}</span></p>
       </div>
@@ -140,12 +142,13 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .user { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 10px; background: var(--selected); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .wait { opacity: .6; }
 .claude { position: relative; user-select: text; }
+.unsaved { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy { position: absolute; top: -4px; right: -8px; opacity: 0; background: var(--panel); }
 .claude:hover .copy, .copy:focus-visible { opacity: 1; }
 .thought { padding-left: 11px; border-left: 2px solid var(--line); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .time { font-size: 11px; color: var(--dim); margin-bottom: -7px; }
 .time.mine { align-self: flex-end; }
-.tools { display: grid; min-width: 0; }
+.tools { display: grid; grid-template-columns: minmax(0, 1fr); }
 .fold { display: flex; align-items: center; gap: 5px; min-height: 22px; color: var(--dim); }
 .fold:hover { color: var(--text); }
 .fold svg { width: 12px; height: 12px; }

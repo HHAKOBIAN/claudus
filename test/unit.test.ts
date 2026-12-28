@@ -20,7 +20,7 @@ import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
 import { explainUpdate } from '../src/shared/updates'
-import { endsText, mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
+import { contextLimit, endsText, mergeLimits, parseAccount, parseStats, parseUsage, resetText, resetTime } from '../src/shared/usage'
 
 const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
 const agent = { prompt: 'x', name: '', model: '', effort: '', permissionMode: '' }
@@ -131,12 +131,24 @@ describe('git status', () => {
 describe('account and usage', () => {
   it('reads plan limits, with and without a 5 hour one', () => {
     const text = 'You are using your subscription\n\nCurrent session: 12% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 3.5% used'
-    expect(parseUsage(text)).toEqual([
-      { key: 'session', label: '5 hours', used: 12, resets: '6pm' },
-      { key: 'week', label: 'Week', used: 47, resets: 'Jan 2, 2027 at 6pm' },
-      { key: 'week-Fable', label: 'Week, Fable', used: 3.5, resets: undefined }
+    const now = Date.parse('2026-12-29T10:00:00Z')
+    expect(parseUsage(text, now)).toEqual([
+      { key: 'session', label: '5 hours', used: 12, resets: '6pm', resetsAt: Date.parse('2026-12-29T17:00:00Z') },
+      { key: 'week', label: 'Week', used: 47, resets: 'Jan 2, 2027 at 6pm', resetsAt: Date.parse('2027-01-02T17:00:00Z') },
+      { key: 'week-Fable', label: 'Week, Fable', used: 3.5, resets: undefined, resetsAt: undefined }
     ])
-    expect(parseUsage('Total cost: $0.10')).toEqual([])
+    expect(parseUsage('Total cost: $0.10', now)).toEqual([])
+  })
+  it('understands when a limit starts again', () => {
+    const at = (text: string, now: string) => { const t = resetTime(text, Date.parse(now)); return t && new Date(t).toISOString().slice(0, 16) }
+    // The same clock in winter and in summer.
+    expect(at('6:30pm (Europe/Paris)', '2026-12-29T10:00:00Z')).toBe('2026-12-29T17:30')
+    expect(at('6:30pm (Europe/Paris)', '2026-07-01T10:00:00Z')).toBe('2026-07-01T16:30')
+    expect(at('1am (Europe/Paris)', '2026-12-31T22:00:00Z')).toBe('2027-01-01T00:00')
+    expect(at('12am (America/New_York)', '2026-12-29T10:00:00Z')).toBe('2026-12-30T05:00')
+    expect(at('Jan 4 at 9am (Asia/Tokyo)', '2026-12-29T10:00:00Z')).toBe('2027-01-04T00:00')
+    expect(at('Jan 4 at 9am (Nowhere/Town)', '2026-12-29T10:00:00Z')).toBeUndefined()
+    expect(at('soon', '2026-12-29T10:00:00Z')).toBeUndefined()
   })
   it('does not take an unclear answer for signed out', () => {
     expect(parseAccount('')).toBeUndefined()
@@ -157,13 +169,35 @@ describe('account and usage', () => {
     expect(endsText(ends(), at('2026-12-28'), 'en-US').when).toBe('January 7')
   })
   const stats = (used: number, resets: number) => JSON.stringify({ session_id: 'a', rate_limits: { five_hour: { used_percentage: used, resets_at: resets } }, pr: { number: 3, url: 'javascript:alert(1)' } })
-  it('uses the newest figure, and drops a window that has ended', () => {
-    const now = 1_000_000_000
-    const asked = { at: now - 5000, limits: parseUsage('Current session: 12% used · resets 6pm') }
-    const fresh = parseStats(stats(30, now / 1000 + 600), now)!
-    expect(mergeLimits(asked, [fresh], now)).toMatchObject([{ used: 30, resets: '6pm' }])
-    expect(resetText(mergeLimits(asked, [fresh], now)[0], now)).toBe('Resets in 10 min')
-    expect(mergeLimits({ at: 0, limits: [] }, [parseStats(stats(90, now / 1000 - 5), now)!], now)).toEqual([])
+  it('shows what Claude Code answers, unless a status line is newer and higher', () => {
+    const now = Date.parse('2026-12-29T00:12:00Z')
+    const resets = Date.parse('2026-12-29T03:00:00Z')
+    const asked = (used: number, at = now - 5000) => ({ at, limits: parseUsage(`Current session: ${used}% used · resets 3am (UTC)`, at) })
+    const line = (used: number, at: number, to = resets) => parseStats(stats(used, to / 1000), at)!
+    const used = (...x: Parameters<typeof mergeLimits>) => mergeLimits(...x)[0]?.used
+    // Seen on a real computer: an answer that had just come in said 48, and Claude Code itself 49.
+    expect(used(asked(49), [line(48, now)], now)).toBe(49)
+    expect(used(asked(49), [line(51, now)], now)).toBe(51)
+    // A higher one from before: the limit was raised or started again early.
+    expect(used(asked(20), [line(48, now - 60000)], now)).toBe(20)
+    // The next window, which nobody has asked about yet.
+    expect(used(asked(90), [line(2, now, resets + 5 * 3600000)], now)).toBe(2)
+    expect(used(asked(3), [line(95, now, resets - 5 * 3600000)], now)).toBe(3)
+    // Over: nothing is known until it is measured again.
+    expect(mergeLimits(asked(90), [line(90, now)], resets + 1000)).toEqual([])
+    const none = { at: 0, limits: [] }
+    expect(used(none, [line(31, now - 9000), line(48, now - 60000), line(12, now)], now)).toBe(48)
+    expect(mergeLimits(asked(12), [], now)).toMatchObject([{ resets: '3am', resetsAt: resets }])
+    expect(resetText(mergeLimits(asked(12), [line(12, now)], now)[0], now)).toBe('Resets in 2 h 48 min')
+  })
+  it('knows how much fits before Claude Code summarizes', () => {
+    const limit = (used: number, tokens: number, size = 1_000_000) => contextLimit({ used, tokens, size })
+    expect(limit(76, 303317)).toBe(400_000)
+    expect(limit(19, 74934)).toBe(400_000)
+    expect(limit(5, 54255)).toBe(1_000_000)
+    expect(limit(30, 60000, 200_000)).toBe(200_000)
+    expect(limit(50, 75000, 200_000)).toBe(150_000)
+    expect(limit(0, 1200)).toBeUndefined()
   })
   it('ignores half-written files and unsafe links', () => {
     expect(parseStats('{"session_id":', 0)).toBeUndefined()

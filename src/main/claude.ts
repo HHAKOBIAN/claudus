@@ -56,7 +56,8 @@ export async function usage(): Promise<{ at: number; limits: Limit[] }> {
     env: await shellEnv(), cwd: ownDir(), timeout: 40000, maxBuffer: 4 * 1024 * 1024
   })
   asked.child.stdin?.end()
-  return { at: Date.now(), limits: parseUsage((await asked).stdout) }
+  const { stdout } = await asked
+  return { at: Date.now(), limits: parseUsage(stdout, Date.now()) }
 }
 
 /** Words a commit message from the changes. Claude gets no tools and no session, so all it can do is answer. */

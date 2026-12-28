@@ -64,6 +64,10 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
       </div>
       <p class="dim small">Default is what your Claude Code is set to.</p>
       <label class="field">
+        <span><strong>Questions with answers to choose from</strong><span class="dim block">New chats tell Claude to ask this way, and to mark the answer it recommends. You can always write your own.</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.choices" @change="change({ choices: on($event) })" />
+      </label>
+      <label class="field">
         <span><strong>Remote control</strong><span class="dim block">{{ REMOTE }}</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" />
       </label>
