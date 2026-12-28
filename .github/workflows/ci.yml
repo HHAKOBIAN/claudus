@@ -11,6 +11,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run: { shell: bash }
+    env:
+      SHOTS: shots
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,6 +29,11 @@ jobs:
       - if: runner.os == 'macOS'
         run: npm run e2e
       # Windows only starts real programs, so the stand-in for Claude Code becomes one.
+      # PowerShell, because bash would hide how Windows spells its variables.
       - if: runner.os == 'Windows'
+        shell: pwsh
         run: npx --yes bun@1.5.0 build --compile test/fake-claude.mjs --outfile test/claude.exe && npm run e2e
-        env: { FAKE_CLAUDE: test/claude.exe }
+        env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 2 }
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: 'failed-${{ matrix.os }}', path: shots, if-no-files-found: ignore }

@@ -44,6 +44,8 @@ function transcript(s) {
 function statusLine(s, used) {
   if (!s.statusLine) return
   execSync(s.statusLine, {
+    // On Windows, Claude Code uses the bash that comes with git.
+    ...(process.platform === 'win32' ? { shell: 'C:\\Program Files\\Git\\bin\\bash.exe' } : {}),
     input: JSON.stringify({
       session_id: s.sessionId, version: '2.1.355', model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' }, effort: { level: 'high' }, cost: { total_cost_usd: 0.42 },
       context_window: { used_percentage: used, total_input_tokens: used * 10000, context_window_size: 1000000 },

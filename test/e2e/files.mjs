@@ -84,7 +84,7 @@ await step('opens a terminal in the worktree', async () => {
   await menu('terminal')
   await page.locator('.shells .xterm').click()
   await page.waitForTimeout(400)
-  await page.keyboard.type('git status --short && pwd\n')
+  await page.keyboard.type('git status --short\n')
   await page.locator('.shells .xterm-rows').getByText('price.test.ts').waitFor()
   await page.getByRole('tab', { name: 'Files' }).click()
   await page.getByRole('treeitem', { name: 'src' }).getByRole('button').first().click()

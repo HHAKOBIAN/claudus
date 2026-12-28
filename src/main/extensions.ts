@@ -139,7 +139,7 @@ async function clone(url: string, to: string): Promise<void> {
   try {
     await run('git', [...safe, 'clone', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, to], { env, timeout: 60000 })
   } catch (e) {
-    const why = (e as { stderr?: string }).stderr?.trim().split('\n').pop()?.replace(/^(fatal|error): /, '')
+    const why = /^(?:fatal|error): (.+)$/m.exec((e as { stderr?: string }).stderr ?? '')?.[1]
     throw new Error(`Could not download it. ${why || 'Check the link and your connection.'}`)
   }
 }

@@ -143,6 +143,7 @@ await step('creates a branch and goes back, with changes set aside', async () =>
   await until('there again', () => existsSync(join(repo, 'loose.txt')))
 })
 await step('keeps git inside the open folder, and options out of names', async () => {
+  await until('the last action is over', () => page.evaluate((r) => window.api.gitAct(r, { do: 'none' }).then(() => true, (e) => !/still busy/.test(e.message)), repo))
   const act = (root, what) => page.evaluate(([r, a]) => window.api.gitAct(r, a).then((x) => x.error ?? 'done', (e) => e.message), [root, what])
   assert.match(await act('/etc', { do: 'init' }), /not open/)
   assert.match(await act(repo, { do: 'commit', message: 'x', paths: ['../remote.git/config'] }), /outside/)

@@ -16,6 +16,11 @@ export function shellEnv(): Promise<NodeJS.ProcessEnv> {
 
 async function load(): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...process.env }
+  if (win) {
+    // Windows spells it "Path". process.env does not mind, a copy does, and with two spellings a program only gets one.
+    for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
+    env.PATH = process.env.PATH
+  }
   // Don't pass on the identity of a Claude Code session this app may have been started from.
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION']) delete env[k]
   delete env.ELECTRON_RUN_AS_NODE

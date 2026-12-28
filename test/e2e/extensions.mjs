@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { open } from './world.mjs'
 
 const w = await open('extensions')
@@ -84,8 +85,8 @@ await step('makes a new one and reloads it when a file is saved', async () => {
   await page.getByLabel('Name').fill('Team board')
   await shot('make')
   await page.getByRole('button', { name: 'Create and edit it myself' }).click()
-  await until('files', () => existsSync(join(folder('team-board'), 'README.md')))
-  assert.match(readFileSync(join(folder('team-board'), 'README.md'), 'utf8'), /# Make a Claudus extension/)
+  const readme = join(folder('team-board'), 'README.md')
+  await until('files', () => existsSync(readme) && /# Make a Claudus extension/.test(readFileSync(readme, 'utf8')))
   await page.getByRole('tab', { name: 'Team board' }).click()
   await frame('Team board').getByText('Fix flaky checkout test (needs)').waitFor()
   const file = join(folder('team-board'), 'panel.html')
@@ -165,7 +166,7 @@ await step('installs from a link and updates', async () => {
   git(src, 'init', '-q')
   publish('1.0.0')
   // Stands in for a website: git reads this folder when the app asks for the address.
-  appendFileSync(at('home/gitconfig'), `[url "file://${src}"]\n  insteadOf = https://git.example/ada/tools\n[protocol "file"]\n  allow = always\n`)
+  appendFileSync(at('home/gitconfig'), `[url "${pathToFileURL(src).href}"]\n  insteadOf = https://git.example/ada/tools\n[protocol "file"]\n  allow = always\n`)
   await menu('extensions')
   await page.getByRole('tab', { name: 'Add' }).click()
   const link = page.getByLabel('Link to a git repository')
