@@ -8,6 +8,17 @@ import { claudePath, shellEnv } from './env'
 import { checkRoot } from './roots'
 
 const live = new Map<string, IPty>()
+/** Told to end, and not gone yet. On Windows, a second call or a new size would touch memory that is already free. */
+const ending = new WeakSet<IPty>()
+const running = (id: string): IPty | undefined => {
+  const p = live.get(id)
+  return p && !ending.has(p) ? p : undefined
+}
+function end(p: IPty): void {
+  if (ending.has(p)) return
+  ending.add(p)
+  p.kill()
+}
 
 export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
   const prompt = a.prompt.trim()
@@ -72,12 +83,15 @@ export async function open(
   })
 }
 
-export const input = (id: string, data: string): void => live.get(id)?.write(data)
+export const input = (id: string, data: string): void => running(id)?.write(data)
 export const resize = (id: string, cols: number, rows: number): void => {
-  if (cols > 1 && rows > 1) live.get(id)?.resize(cols, rows)
+  if (cols > 1 && rows > 1) running(id)?.resize(cols, rows)
 }
-export const close = (id: string): void => live.get(id)?.kill()
-export const closeAll = (): void => live.forEach((p) => p.kill())
+export const close = (id: string): void => {
+  const p = live.get(id)
+  if (p) end(p)
+}
+export const closeAll = (): void => live.forEach(end)
 export const anyOpen = (): boolean => live.size > 0
 
 /** Ends every terminal and waits until they are gone. What does not react gets no choice. */

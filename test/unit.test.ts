@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('node-pty', () => ({ spawn: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => '/nowhere' } }))
 import { parseChanges } from '../src/main/git'
-import { dispatchArgs } from '../src/main/pty'
-import { isInside } from '../src/main/roots'
+import { spawn } from 'node-pty'
+import * as pty from '../src/main/pty'
+import { allowRoot, isInside } from '../src/main/roots'
 import { starter } from '../src/main/starter'
 import { buildChat, modelName, parseLines, summarize, tokenText } from '../src/shared/chat'
 import { COMMANDS } from '../src/shared/commands'
@@ -56,15 +57,15 @@ describe('sessions', () => {
 })
 describe('dispatch', () => {
   it('refuses modes the app does not offer', () => {
-    expect(() => dispatchArgs({ ...agent, permissionMode: 'bypassPermissions' })).toThrow()
-    expect(() => dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
+    expect(() => pty.dispatchArgs({ ...agent, permissionMode: 'bypassPermissions' })).toThrow()
+    expect(() => pty.dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
   })
-  it('keeps a leading dash out of the flags', () => expect(dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
+  it('keeps a leading dash out of the flags', () => expect(pty.dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
   it('continues a chat in place, or in a copy, and only by a real id', () => {
     const sessionId = '77777777-0000-4000-8000-000000000000'
-    expect(dispatchArgs(agent, { sessionId, copy: false })).toEqual(['--bg', `--resume=${sessionId}`, 'x'])
-    expect(dispatchArgs(agent, { sessionId, copy: true })).toEqual(['--bg', `--resume=${sessionId}`, '--fork-session', 'x'])
-    expect(() => dispatchArgs(agent, { sessionId: '--settings={}', copy: false })).toThrow()
+    expect(pty.dispatchArgs(agent, { sessionId, copy: false })).toEqual(['--bg', `--resume=${sessionId}`, 'x'])
+    expect(pty.dispatchArgs(agent, { sessionId, copy: true })).toEqual(['--bg', `--resume=${sessionId}`, '--fork-session', 'x'])
+    expect(() => pty.dispatchArgs(agent, { sessionId: '--settings={}', copy: false })).toThrow()
   })
 })
 describe('paths', () => {
@@ -180,7 +181,7 @@ describe('models', () => {
   it('refuses names that could be a flag or a second line', () => {
     for (const bad of ['', '--x', 'a b', 'a\nb', 'a;b', 3]) expect(isModel(bad)).toBe(false)
     for (const good of ['opus', 'claude-opus-5-6[1m]', 'eu.anthropic.claude-opus-5-6-v1:0']) expect(isModel(good)).toBe(true)
-    expect(() => dispatchArgs({ ...agent, model: 'a b' })).toThrow()
+    expect(() => pty.dispatchArgs({ ...agent, model: 'a b' })).toThrow()
   })
 })
 describe('conversation', () => {
@@ -322,5 +323,25 @@ describe('updates', () => {
     expect(explainUpdate('Command pkexec exited with code 126')).toMatch(/password/)
     expect(explainUpdate('Cannot find latest-mac.yml in the latest release artifacts: HttpError: 404 Not Found\nHeaders: {"keep-alive": "timeout=5"}')).toMatch(/no update for this system/)
     expect(explainUpdate('Something else\n  at line 3')).toBe('The update did not work: Something else')
+  })
+})
+
+describe('terminals', () => {
+  it('are told to end only once, and get nothing after that', async () => {
+    const fake = { onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn(), resize: vi.fn() }
+    vi.mocked(spawn).mockReturnValue(fake as never)
+    allowRoot(process.cwd())
+    await pty.open('a', { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
+    pty.input('a', 'x')
+    pty.close('a')
+    pty.closeAll()
+    pty.closeAll()
+    pty.input('a', 'y')
+    pty.resize('a', 90, 30)
+    expect(fake.kill).toHaveBeenCalledTimes(1)
+    expect(fake.write).toHaveBeenCalledTimes(1)
+    expect(fake.resize).not.toHaveBeenCalled()
+    fake.onExit.mock.calls[0][0]({ exitCode: 0 })
+    expect(pty.anyOpen()).toBe(false)
   })
 })

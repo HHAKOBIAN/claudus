@@ -36,8 +36,9 @@ async function quitWith(waits) {
   } finally { app.kill('SIGKILL') }
 }
 
-// Windows has no signal that asks a program to end.
-if (process.platform !== 'win32') {
+// Windows has no signal that asks a program to end. There, the other parts check how the app quits.
+if (process.platform === 'win32') await w.close()
+else {
   await new Promise((r) => { w.app.process().once('exit', r); w.app.close().catch(() => {}) })
   await step('quits while programs in its terminals are still ending', async () => {
     for (let i = 0; i < 3; i++) assert.equal(await quitWith([0, 0.02, 0.05, 0.1, 0.2, 0.4]), 0)
