@@ -17,6 +17,7 @@ import { allowRoot, isInside } from './roots'
 import * as sessions from './sessions'
 import * as settings from './settings'
 import * as transcript from './transcript'
+import * as updates from './updates'
 import { inUserData, readJson, writeJson } from './store'
 
 const mac = process.platform === 'darwin'
@@ -25,6 +26,8 @@ const rendererDir = join(import.meta.dirname, '../renderer')
 let win: BrowserWindow | undefined
 let watcher: ReturnType<typeof sessions.watch> | undefined
 let unsaved = 0
+/** Closes for an update, and whoever has unsaved files agreed to that. */
+let leaving = false
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -79,7 +82,19 @@ handle('folders:pick', async () => {
 })
 handle('folders:forget', (path: string) => writeJson(foldersFile(), folders().filter((f) => f !== path)))
 handle('settings:get', () => settings.get())
-handle('settings:set', (change: Partial<Settings>) => settings.set(change))
+handle('settings:set', (change: Partial<Settings>) => {
+  const all = settings.set(change)
+  if (change.updates) void updates.check()
+  return all
+})
+handle('updates:get', () => updates.get())
+handle('updates:check', () => updates.check())
+handle('updates:download', () => updates.download())
+handle('updates:install', () => {
+  if (!mayClose()) return
+  leaving = true
+  updates.install()
+})
 handle('ext:list', () => extensions.list())
 handle('ext:examples', () => extensions.examples())
 handle('ext:prepare', async (from: InstallFrom) => {
@@ -127,14 +142,30 @@ handle('app:open-link', (url: string) => {
   if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
 })
 
+/** Asks first if files have unsaved changes. */
+function mayClose(): boolean {
+  if (!unsaved || leaving) return true
+  return dialog.showMessageBoxSync(win!, {
+    type: 'warning', buttons: ['Keep editing', 'Discard and close'], defaultId: 0, cancelId: 0,
+    message: unsaved === 1 ? '1 file has unsaved changes.' : `${unsaved} files have unsaved changes.`
+  }) === 1
+}
+
 function menu(): void {
   // Plain Ctrl+letter belongs to the terminal on Linux and Windows.
   const mod = mac ? 'Cmd' : 'Ctrl+Shift'
   const item = (label: string, action: string, accelerator?: string): MenuItemConstructorOptions => ({
     label, accelerator, click: () => send('menu', action)
   })
+  const newer = item('Check for Updates…', 'updates')
   const template: MenuItemConstructorOptions[] = [
-    ...(mac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
+    ...(mac ? [{
+      label: 'Claudus',
+      submenu: [
+        { role: 'about' }, newer, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
+      ]
+    } as MenuItemConstructorOptions] : []),
     {
       label: 'File',
       submenu: [
@@ -184,7 +215,7 @@ function menu(): void {
       ]
     },
     ...(mac ? [{ role: 'windowMenu' } as MenuItemConstructorOptions] : []),
-    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/')] }
+    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/'), ...(mac ? [] : [newer])] }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -209,14 +240,7 @@ function createWindow(): void {
   // A panel stays on its own pages. Going to a website could carry data out.
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith('ext://')) e.preventDefault() })
   win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
-  win.on('close', (e) => {
-    if (!unsaved) return
-    const choice = dialog.showMessageBoxSync(win!, {
-      type: 'warning', buttons: ['Keep editing', 'Discard and close'], defaultId: 0, cancelId: 0,
-      message: unsaved === 1 ? '1 file has unsaved changes.' : `${unsaved} files have unsaved changes.`
-    })
-    if (choice === 0) e.preventDefault()
-  })
+  win.on('close', (e) => { if (!mayClose()) e.preventDefault() })
   win.on('closed', () => {
     win = undefined
     unsaved = 0
@@ -252,6 +276,10 @@ void app.whenReady().then(() => {
   protocol.handle('ext', extensions.serve)
   claude.watchStats((all) => send('stats', all))
   extensions.start((all) => send('extensions', all))
+  updates.start((u) => {
+    if (u.phase !== 'restarting') leaving = false
+    send('update', u)
+  })
   folders().forEach(allowRoot)
   menu()
   createWindow()

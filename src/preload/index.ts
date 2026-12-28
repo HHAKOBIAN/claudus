@@ -4,6 +4,7 @@ import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from 
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
 import type { Settings } from '../shared/settings'
+import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
 import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
 
@@ -62,6 +63,10 @@ const api = {
   ptyInput: (id: string, data: string) => call<void>('pty:input', id, data),
   ptyResize: (id: string, cols: number, rows: number) => call<void>('pty:resize', id, cols, rows),
   ptyClose: (id: string) => call<void>('pty:close', id),
+  update: () => call<Update>('updates:get'),
+  updateCheck: () => call<Update>('updates:check'),
+  updateDownload: () => call<void>('updates:download'),
+  updateInstall: () => call<void>('updates:install'),
   setUnsaved: (n: number) => call<void>('app:unsaved', n),
   openLink: (url: string) => call<void>('app:open-link', url),
   onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
@@ -69,6 +74,7 @@ const api = {
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
   onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
+  onUpdate: (fn: (u: Update) => void) => on('update', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),
   onPtyData: (fn: (id: string, data: string) => void) => on('pty:data', fn),

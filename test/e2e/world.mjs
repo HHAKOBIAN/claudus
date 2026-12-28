@@ -76,7 +76,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   writeFileSync(join(state, 'account.json'), JSON.stringify(signedIn
     ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max' }
     : { loggedIn: false, authMethod: 'none' }))
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify(settings))
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...settings }))
   conversation(state, sessions[0], tree)
   conversation(state, sessions[1], repo, true)
   helpers(state, sessions[0], tree)

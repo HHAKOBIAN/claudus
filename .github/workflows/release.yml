@@ -41,11 +41,16 @@ jobs:
               spctl --assess --type open --context context:primary-signature -vv "$image"
             done
             rm "$APPLE_API_KEY"
+            unset APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER
+            npx electron-builder --mac zip --x64 $NEXT -c.mac.identity="$MAC_SIGNER" -c.mac.hardenedRuntime=true
           else
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER
             npm run dist -- --publish never
+            [ "$RUNNER_OS" = macOS ] || npx electron-builder $NEXT
           fi
         env:
+          # The same app with a higher number, to see whether this one can replace itself. Nobody gets it.
+          NEXT: --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
           CSC_LINK: ${{ matrix.os == 'macos-15-intel' && secrets.MAC_CERTIFICATE || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-15-intel' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
           NOTARY_KEY: ${{ matrix.os == 'macos-15-intel' && secrets.NOTARY_KEY || '' }}
@@ -58,10 +63,26 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb ./dist/Claudus-linux-*.deb
           xvfb-run -a -s "-screen 0 1600x1000x24" node test/e2e.mjs
         env: { NO_SANDBOX: 1, E2E_PATIENCE: 3, CLAUDUS_APP: /opt/Claudus/claudus }
+      # On a desktop, the system asks for the password before it installs the package. Here nobody can type one.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq polkitd pkexec
+          echo 'polkit.addRule(function () { return polkit.Result.YES })' | sudo tee /etc/polkit-1/rules.d/00-test.rules
+          sudo systemctl restart polkit
+          xvfb-run -a -s "-screen 0 1600x1000x24" node test/update.mjs dist-next
+          cp dist/Claudus-linux-*.AppImage "$RUNNER_TEMP/claudus" && chmod +x "$RUNNER_TEMP/claudus"
+          CLAUDUS_APP="$RUNNER_TEMP/claudus" APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1600x1000x24" node test/update.mjs dist-next
+        env: { NO_SANDBOX: 1, E2E_PATIENCE: 3, CLAUDUS_APP: /opt/Claudus/claudus }
       # An Intel Mac builds both kinds and can start one of them. ci.yml covers M chips.
       - if: runner.os == 'macOS'
         run: node test/e2e.mjs
         env: { E2E_PATIENCE: 5, CLAUDUS_APP: dist/mac/Claudus.app/Contents/MacOS/Claudus }
+      # macOS only lets an app replace itself when both versions are signed by the same company.
+      - if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ditto dist/mac/Claudus.app "$RUNNER_TEMP/Claudus.app"
+          CLAUDUS_APP="$RUNNER_TEMP/Claudus.app/Contents/MacOS/Claudus" node test/update.mjs dist-next
+        env: { E2E_PATIENCE: 5 }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -69,6 +90,8 @@ jobs:
           Start-Process -Wait dist/Claudus-windows-setup.exe /S
           $env:CLAUDUS_APP = "$env:LOCALAPPDATA/Programs/claudus/Claudus.exe"
           node test/e2e.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/update.mjs dist-next
         env: { E2E_PATIENCE: 3, FAKE_CLAUDE: test/claude.exe }
       - uses: actions/upload-artifact@v7
         with:
@@ -78,6 +101,9 @@ jobs:
             dist/Claudus-*.exe
             dist/Claudus-*.AppImage
             dist/Claudus-*.deb
+            dist/Claudus-*.zip
+            dist/Claudus-*.blockmap
+            dist/latest*.yml
           if-no-files-found: error
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -90,6 +116,6 @@ jobs:
       - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - uses: actions/download-artifact@v8
         with: { path: files, merge-multiple: true }
-      - run: cd files && sha256sum Claudus-* > SHA256SUMS && cat SHA256SUMS
+      - run: cd files && ls latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml && sha256sum $(ls Claudus-* | grep -v blockmap) > SHA256SUMS && cat SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" files/* --title "Claudus ${GITHUB_REF_NAME#v}" --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }

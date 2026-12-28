@@ -9,6 +9,7 @@ import { openBranches, openCommit, perform, push, run as git } from '../git'
 import { currentRef, toConversation } from '../mention'
 import { change, running, settings, themeChoices } from '../settings'
 import { activePane, checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
+import { checkUpdates, update } from '../updates'
 
 interface Item { title: string; about: string; group: string; code?: boolean; tag?: string; off?: boolean; run: () => unknown }
 const mode = state.overlay === 'files' ? 'files' : 'commands'
@@ -33,6 +34,7 @@ const app = computed<Item[]>(() => {
     ['Terminal', 'Show or hide the terminal of this folder', toggleTerminal, !!root.value],
     ['Extensions', 'Add, remove or make extensions', go('extensions')],
     ['Settings', 'Theme, text size, notifications', go('settings')],
+    ['Check for updates', `Claudus ${update.current}`, checkUpdates],
     ['Help', 'How Claudus works, and shortcuts', go('help')]
   ]
   const themes = [{ key: 'system', name: 'same as the system' }, ...themeChoices.value.map((t) => ({ key: t.key, name: t.theme.name }))]

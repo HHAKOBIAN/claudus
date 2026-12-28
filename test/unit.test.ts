@@ -17,6 +17,7 @@ import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
+import { explainUpdate } from '../src/shared/updates'
 import { mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
 
 const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
@@ -309,5 +310,17 @@ describe('commands', () => {
   it('finds the prompt audit by its everyday name', () => {
     for (const q of ['prompt audit', 'doctor prompt'])
       expect(rank(q, COMMANDS, (c) => `${c.name} ${c.about}`)[0].name).toBe('/doctor prompt-audit')
+  })
+})
+
+describe('updates', () => {
+  it('says what went wrong and what to do', () => {
+    expect(explainUpdate('net::ERR_INTERNET_DISCONNECTED')).toMatch(/no connection/)
+    expect(explainUpdate('Cannot update while running on a read-only volume. The application is on a read-only volume.')).toMatch(/Applications folder/)
+    expect(explainUpdate('sha512 checksum mismatch, expected a, got b')).toMatch(/not the file that was released/)
+    expect(explainUpdate('Code signature at URL file:///x did not pass validation')).toMatch(/not signed like this one/)
+    expect(explainUpdate('Command pkexec exited with code 126')).toMatch(/password/)
+    expect(explainUpdate('Cannot find latest-mac.yml in the latest release artifacts: HttpError: 404 Not Found\nHeaders: {"keep-alive": "timeout=5"}')).toMatch(/no update for this system/)
+    expect(explainUpdate('Something else\n  at line 3')).toBe('The update did not work: Something else')
   })
 })

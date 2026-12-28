@@ -6,6 +6,8 @@ import { DARK, LIGHT } from '../../../shared/theme'
 import { models } from '../models'
 import { change, resizeCode, settings, themeChoices } from '../settings'
 import { state } from '../store'
+import { checkUpdates, nextStep, releases, update } from '../updates'
+import { now } from '../account'
 import { REMOTE } from '../words'
 import Modal from './Modal.vue'
 import ViewOptions from './ViewOptions.vue'
@@ -16,6 +18,11 @@ const levels = computed(() => model.value?.efforts ?? LEVELS)
 const value = (e: Event): string => (e.target as HTMLSelectElement).value
 const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 const sendKey = window.api.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'
+const minutes = computed(() => Math.floor((now.value - update.at) / 60000))
+const checked = computed(() => (!update.at ? '' : minutes.value < 1 ? 'Checked just now.' : minutes.value < 60 ? `Checked ${minutes.value} min ago.` : `Checked ${Math.floor(minutes.value / 60)} h ago.`))
+const news = computed(() =>
+  !update.able ? 'This copy cannot update itself. Newer versions are on the download page.'
+  : update.error || (update.version ? `Claudus ${update.version} is available.` : update.phase === 'checking' ? 'Asking GitHub…' : update.at ? `This is the newest version. ${checked.value}` : 'Not checked yet.'))
 const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', plan: 'Plan first', auto: 'Auto' }
 </script>
 
@@ -59,6 +66,17 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
       <label class="field">
         <span><strong>Remote control</strong><span class="dim block">{{ REMOTE }}</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" />
+      </label>
+
+      <h3 class="part">Updates</h3>
+      <div class="field">
+        <div><strong>Claudus {{ update.current }}</strong><p class="dim" role="status">{{ news }} <button v-if="update.version || update.error || !update.able" class="link" @click="releases">{{ update.version && !update.error ? 'What is new' : 'Download page' }}</button></p></div>
+        <button v-if="nextStep" class="btn primary" :disabled="!nextStep.run" @click="nextStep.run?.()">{{ nextStep.label }}</button>
+        <button v-else-if="update.able" class="btn" :disabled="update.phase === 'checking'" @click="checkUpdates">Check now</button>
+      </div>
+      <label class="field">
+        <span><strong>Look for updates</strong><span class="dim block">Asks GitHub for a newer version at the start and every six hours. Nothing is downloaded or installed until you click.</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.updates" @change="change({ updates: on($event) })" />
       </label>
     </template>
   </Modal>

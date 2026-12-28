@@ -12,13 +12,16 @@ import Palette from './components/Palette.vue'
 import Settings from './components/Settings.vue'
 import Shells from './components/Shells.vue'
 import TuneUp from './components/TuneUp.vue'
+import UpdateButton from './components/UpdateButton.vue'
 import { active, closeDoc, save, tabs } from './docs'
 import { newChat } from './chat'
 import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
 import { checkRepo, needsYou, nextWaiting, pickFolder, state, toast, toggleTerminal, type Overlay } from './store'
+import { checkUpdates, startUpdates } from './updates'
 
 startAccount()
+startUpdates()
 
 const EditorPane = defineAsyncComponent(() => import('./components/EditorPane.vue'))
 const mac = window.api.platform === 'darwin'
@@ -66,6 +69,7 @@ window.api.onMenu((action) => {
     case 'settings': return show('settings')
     case 'extensions': return show('extensions')
     case 'help': return show('help')
+    case 'updates': return void checkUpdates()
     case 'terminal': return toggleTerminal()
     case 'git-commit': return inRepo(openCommit)
     case 'git-pull': return inRepo(() => perform('pull'))
@@ -90,6 +94,7 @@ function act(): void {
       <button v-if="needsYou.length" class="wait" :title="`Go to the next one (${mod}J)`" @click="nextWaiting"><span class="dot needs" />{{ needsYou.length === 1 ? '1 agent needs you' : `${needsYou.length} agents need you` }}</button>
       <button class="find" @click="show('commands')"><Icon name="search" /><span>Commands and files</span><kbd>{{ mod }}K</kbd></button>
       <span class="gap" />
+      <UpdateButton />
       <AccountMenu />
       <button class="btn quiet" title="Checks that make Claude Code cheaper and better" @click="show('tune')"><Icon name="tune" /><span class="label">Tune up</span></button>
       <button class="btn quiet" :class="{ on: state.showTerminal }" title="Terminal (Ctrl+`)" :aria-pressed="state.showTerminal" @click="toggleTerminal"><Icon name="terminal" /><span class="label">Terminal</span></button>
@@ -136,8 +141,11 @@ function act(): void {
 /* The page gets no clicks from a place that drags the window, so a click there could not close a menu. */
 .app:has(:popover-open) .bar { -webkit-app-region: no-drag; }
 .gap { flex: 1; }
+/* Only the search gets smaller in a small window. */
+.bar > :not(.find, .gap) { flex: none; }
 .find { display: flex; align-items: center; gap: 7px; flex: 0 1 260px; min-width: 120px; height: 28px; padding: 0 6px 0 8px; border-radius: 8px; background: var(--panel); color: var(--dim); white-space: nowrap; overflow: hidden; }
-.find span { flex: 1; }
+.find > * { flex: none; }
+.find span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .find:hover { background: var(--hover); color: var(--text); }
 .wait { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 8px; background: var(--needs-soft); color: var(--needs); white-space: nowrap; }
 @media (max-width: 1240px) { .label { display: none; } }

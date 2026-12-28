@@ -29,6 +29,14 @@ The first time you open it:
 
 `SHA256SUMS` in the release lets you check that a download is complete and unchanged.
 
+### Updates
+
+When there is a newer version, a button for it appears at the top of the window. Click **Update**, and after the download **Restart to update**. Your agents keep working meanwhile. On Debian and Ubuntu, the system asks for your password, because it installs a package.
+
+Claudus asks GitHub for the newest version when it starts and every six hours. You can turn that off in the settings, and look yourself with **Check for Updates…** in the menu. Nothing is downloaded or installed until you click. Each download is compared with the checksum of the release, and on a Mac it must also be signed by the same company.
+
+Versions before 0.1.3 can't do this yet. Install the newest one over them, your settings and chats stay.
+
 ## What it does
 
 **Follow the work**
@@ -100,13 +108,13 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, and installs updates (`updates.ts`). File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.
 - `examples/extensions`: the extensions included with the app.
 
-`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`.
+`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
 
 ## Contributing
 
