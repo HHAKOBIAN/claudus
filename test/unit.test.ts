@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('node-pty', () => ({ spawn: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => '/nowhere' } }))
 import { parseChanges } from '../src/main/git'
-import { spawn } from 'node-pty'
 import * as pty from '../src/main/pty'
-import { allowRoot, isInside } from '../src/main/roots'
+import { isInside } from '../src/main/roots'
 import { starter } from '../src/main/starter'
 import { buildChat, modelName, parseLines, summarize, tokenText } from '../src/shared/chat'
 import { byName, CATALOG, marketplace, missing, outdated, parseAdded } from '../src/shared/catalog'
@@ -340,22 +339,62 @@ describe('updates', () => {
   })
 })
 
-describe('terminals', () => {
-  it('are told to end only once, and get nothing after that', async () => {
-    const fake = { onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn(), resize: vi.fn() }
-    vi.mocked(spawn).mockReturnValue(fake as never)
+describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
+  const own = process.platform
+  const real = (value: string): void => void Object.defineProperty(process, 'platform', { value })
+  afterEach(() => real(own))
+  /** agent is what node-pty keeps to itself on Windows. The exit code gets in there once its thread is done. */
+  const fake = () => ({ onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn(), resize: vi.fn(), _agent: {} as { exitCode?: number } })
+  async function start(...all: ReturnType<typeof fake>[]) {
+    real(platform)
+    vi.resetModules()
+    const [{ spawn }, { allowRoot }, pty] = await Promise.all([import('node-pty'), import('../src/main/roots'), import('../src/main/pty')])
     allowRoot(process.cwd())
-    await pty.open('a', { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
-    pty.input('a', 'x')
-    pty.close('a')
+    for (const [i, f] of all.entries()) {
+      vi.mocked(spawn).mockReturnValueOnce(f as never)
+      await pty.open(`t${i}`, { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
+    }
+    return pty
+  }
+  const ends = (f: ReturnType<typeof fake>): void => { f._agent.exitCode = 0; f.onExit.mock.calls[0][0]({ exitCode: 0 }) }
+
+  it('are told to end only once, and get nothing after that', async () => {
+    const f = fake()
+    const pty = await start(f)
+    pty.input('t0', 'x')
+    pty.close('t0')
     pty.closeAll()
     pty.closeAll()
-    pty.input('a', 'y')
-    pty.resize('a', 90, 30)
-    expect(fake.kill).toHaveBeenCalledTimes(1)
-    expect(fake.write).toHaveBeenCalledTimes(1)
-    expect(fake.resize).not.toHaveBeenCalled()
-    fake.onExit.mock.calls[0][0]({ exitCode: 0 })
+    pty.input('t0', 'y')
+    pty.resize('t0', 90, 30)
+    await vi.waitFor(() => expect(f.kill).toHaveBeenCalled())
+    ends(f)
+    await pty.endAll()
+    expect(f.kill).toHaveBeenCalledTimes(1)
+    expect(f.write).toHaveBeenCalledTimes(1)
+    expect(f.resize).not.toHaveBeenCalled()
+    expect(pty.anyOpen()).toBe(false)
+  })
+  if (platform === 'win32') it('end one after another, and count until their thread is done', async () => {
+    const [a, b, c] = [fake(), fake(), fake()]
+    const pty = await start(a, b, c)
+    let quit = false
+    void pty.endAll().then(() => { quit = true })
+    await vi.waitFor(() => expect(a.kill).toHaveBeenCalled())
+    // It says it has closed. That is too early for the next one.
+    a.onExit.mock.calls[0][0]({ exitCode: 0 })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(b.kill).not.toHaveBeenCalled()
+    a._agent.exitCode = 0
+    await vi.waitFor(() => expect(b.kill).toHaveBeenCalled())
+    // This one ended by itself meanwhile, so there is nothing left to end.
+    ends(c)
+    b.onExit.mock.calls[0][0]({ exitCode: 0 })
+    await new Promise((r) => setTimeout(r, 60))
+    expect([pty.anyOpen(), quit]).toEqual([true, false])
+    b._agent.exitCode = 0
+    await vi.waitFor(() => expect(quit).toBe(true))
+    expect(c.kill).not.toHaveBeenCalled()
     expect(pty.anyOpen()).toBe(false)
   })
 })
