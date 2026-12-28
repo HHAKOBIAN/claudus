@@ -32,12 +32,21 @@ await step('stays open while model, effort and ultracode are picked', async () =
   await shot('model-new-chat')
 })
 await step('offers only what a model can do', async () => {
-  await group.getByRole('button', { name: 'Earlier versions' }).click()
-  await model('Opus 4.6').click()
-  await picked('Opus 4.6')
+  assert.equal(await group.getByRole('radiogroup', { name: /^Version of/ }).count(), 0)
+  await model('Opus 5.6').last().click()
+  const versions = group.getByRole('radiogroup', { name: 'Version of Opus' })
+  assert.deepEqual(await versions.getByRole('radio').allTextContents(), ['5.6', '4.6'])
+  // Everything fits, without a bar to scroll sideways.
+  assert.ok(await group.evaluate((e) => e.scrollWidth <= e.clientWidth))
+  await shot('model-versions')
+  await versions.getByRole('radio', { name: 'Version 4.6' }).click()
+  // It has no "Extra high", so its own usual level counts.
+  await shows('Opus 4.6High')
+  assert.equal(await versions.getByRole('radio', { name: 'Version 4.6' }).getAttribute('aria-checked'), 'true')
   assert.equal(await slider.getAttribute('max'), '3')
   assert.equal(await group.getByRole('switch', { name: 'Ultracode' }).count(), 0)
-  await model('Haiku 4.5').click()
+  await model('Haiku 5.5').click()
+  await group.getByRole('radio', { name: 'Version 4.5' }).click()
   await group.getByText('Haiku 4.5 has no effort levels').waitFor()
   await shows('Haiku 4.5')
   // Going back brings back what was picked for the chat.
@@ -46,7 +55,7 @@ await step('offers only what a model can do', async () => {
 })
 await step('moves the slider with the mouse', async () => {
   const b = await slider.boundingBox()
-  const x = (i) => b.x + 8 + ((b.width - 16) * i) / 4
+  const x = (i) => b.x + 13 + ((b.width - 26) * i) / 4
   await page.mouse.move(x(3), b.y + b.height / 2)
   await page.mouse.down()
   await page.mouse.move(x(1), b.y + b.height / 2, { steps: 4 })

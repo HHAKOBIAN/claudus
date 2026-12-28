@@ -14,8 +14,9 @@ export function known(): Models | null {
 /**
  * Asks Claude Code for the models of this account, with the settings of the person. Nothing is sent to Claude:
  * this session ends before its first message. It runs no hooks and no MCP servers, and saves nothing.
+ * The usual level of earlier versions takes some seconds more, and comes with `later`.
  */
-export async function ask(): Promise<Models | null> {
+export async function ask(later: (all: Models) => void): Promise<Models | null> {
   const asked = run(await claudePath(), [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     '--setting-sources', 'user', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'
@@ -43,19 +44,26 @@ export async function ask(): Promise<Models | null> {
     stdin?.write(`${JSON.stringify({ type: 'control_request', request_id: id, request: what })}\n`)
   })])
 
-  try {
-    const list = await request({ subtype: 'initialize' })
-    const found = parseModels(list, applied(await request({ subtype: 'get_settings' })))
-    if (!found) return null
-    // Each model has its own usual level. Asking takes about half a second per model, so not for the older ones.
-    for (const m of found.list.filter((x) => !x.older && !x.effort && x.efforts.length)) {
+  /** Each model has its own usual level. Asking takes about half a second per model. */
+  const levels = async (all: Models, older: boolean): Promise<void> => {
+    for (const m of all.list.filter((x) => x.older === older && !x.effort && x.efforts.length)) {
       await request({ subtype: 'set_model', model: m.value })
       const now = applied(await request({ subtype: 'get_settings' }))
       if (now.id === m.id) m.effort = now.effort
     }
-    writeJson(file(), found)
+    writeJson(file(), all)
+  }
+
+  let more = false
+  try {
+    const list = await request({ subtype: 'initialize' })
+    const found = parseModels(list, applied(await request({ subtype: 'get_settings' })))
+    if (!found) return null
+    await levels(found, false)
+    more = true
+    void levels(found, true).then(() => later(found), () => {}).finally(() => stdin?.end())
     return found
   } finally {
-    stdin?.end()
+    if (!more) stdin?.end()
   }
 }

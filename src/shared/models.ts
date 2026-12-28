@@ -23,6 +23,11 @@ export interface Models {
 export const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const NAMES: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 export const levelName = (level: string): string => NAMES[level] ?? level
+const ABOUT: Record<string, string> = {
+  low: 'Quick answers and small changes.', medium: 'Everyday work with a clear goal.', high: 'For bugs and careful checks.',
+  xhigh: 'Thinks deeper, costs more.', max: 'For the hardest problems. Slow.'
+}
+export const levelAbout = (level: string): string => ABOUT[level] ?? ''
 
 /** Until Claude Code has answered, or when it is too old to: the short names, which always mean the newest version. */
 export const FALLBACK: Models = {
@@ -42,6 +47,19 @@ export const byId = (all: Models, id: string): Model | undefined =>
 /** No value means what the person's Claude Code is set to. */
 export const byValue = (all: Models, value: string): Model | undefined =>
   value ? all.list.find((m) => m.value === value) ?? byId(all, value) : byId(all, all.usual.id)
+
+export interface Family { name: string; about: string; versions: { version: string; model: Model }[] }
+/** "Opus 5.6" and "Opus 5.5" are two versions of Opus. The newest comes first, as Claude Code lists them. */
+export function families(all: Models): Family[] {
+  const found = new Map<string, Family>()
+  for (const model of [...all.list.filter((m) => !m.older), ...all.list.filter((m) => m.older)]) {
+    const [, name, version] = /^(.*\S)\s+(\d.*)$/.exec(model.name) ?? [, model.name, '']
+    const f = found.get(name!) ?? { name: name!, about: model.about, versions: [] }
+    found.set(name!, f)
+    f.versions.push({ version: version || model.name, model })
+  }
+  return [...found.values()]
+}
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})

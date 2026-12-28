@@ -67,6 +67,7 @@ const api = {
   onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
   onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
+  onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),

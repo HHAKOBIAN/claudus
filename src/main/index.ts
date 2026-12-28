@@ -67,7 +67,7 @@ handle('chat:image', async () => {
 handle('chat:paste-image', (data: Uint8Array, type: string) => files.keepImage(data, type))
 handle('claude:account', () => claude.account())
 handle('claude:usage', () => claude.usage())
-handle('claude:models', (fresh: boolean) => (fresh ? models.ask() : models.known()))
+handle('claude:models', (fresh: boolean) => (fresh ? models.ask((all) => send('models', all)) : models.known()))
 handle('claude:stats', () => claude.stats())
 handle('claude:sign-out', () => claude.signOut())
 handle('folders:list', () => folders())

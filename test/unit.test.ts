@@ -16,7 +16,7 @@ import { bucketOf, dispatchedId, parseSessions, waitingText } from '../src/share
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
-import { applied, byId, byValue, isModel, parseModels } from '../src/shared/models'
+import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
 import { mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
 
 const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
@@ -161,6 +161,11 @@ describe('models', () => {
   })
   it('keeps the default apart when it is none of the others', () =>
     expect(parseModels({ models: [{ ...row('default', 'a', 'Default'), description: 'Opus 5.6 · For work' }, row('haiku', 'b', 'Haiku 5.5')] }, usual)!.list[0].name).toBe('Opus 5.6'))
+  it('puts the versions of a model together, the newest first', () => {
+    const many = parseModels({ models: [row('opus', 'o56', 'Opus 5.6'), row('haiku', 'h55', 'Haiku 5.5'), row('o5', 'o5', 'Opus 5', { overflow: true }), row('mine', 'mine', 'my-model')] }, usual)!
+    expect(families(many).map((f) => [f.name, f.versions.map((v) => v.version)])).toEqual([['Opus', ['5.6', '5']], ['Haiku', ['5.5']], ['my-model', ['my-model']]])
+    expect(families(FALLBACK).map((f) => f.name)).toEqual(['Opus', 'Fable', 'Sonnet', 'Haiku'])
+  })
   it('says so when Claude Code is too old to answer', () => expect(parseModels(undefined, applied(undefined))).toBeUndefined())
   it('refuses names that could be a flag or a second line', () => {
     for (const bad of ['', '--x', 'a b', 'a\nb', 'a;b', 3]) expect(isModel(bad)).toBe(false)
