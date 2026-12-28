@@ -72,21 +72,21 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
   const methods = methodsFor(ext, manifest.name)
   const watched = new Set<string>()
   // The frame has no origin of its own, so there is no origin to name here.
-  const post = (m: object): void => frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({ flottille: 1, ...m })), '*')
+  const post = (m: object): void => frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({ claudus: 1, ...m })), '*')
 
   async function answer(method: string, args: unknown[]): Promise<unknown> {
     const event = method === 'watch' ? String(args[0]) : ''
     const m = methods.get(event || method)
-    if (!m || (event && event !== 'agents' && event !== 'changes')) throw new Error(`Flottille has no "${event || method}"`)
-    if (m.needs && !manifest.permissions.includes(m.needs)) throw new Error(`Add "${m.needs}" to "permissions" in flottille.json to use this`)
+    if (!m || (event && event !== 'agents' && event !== 'changes')) throw new Error(`Claudus has no "${event || method}"`)
+    if (m.needs && !manifest.permissions.includes(m.needs)) throw new Error(`Add "${m.needs}" to "permissions" in claudus.json to use this`)
     if (!event) return m.run(...args)
     watched.add(event)
     post({ event, data: await m.run() })
   }
   const listen = (e: MessageEvent): void => {
     if (!frame.value || e.source !== frame.value.contentWindow) return
-    const m = e.data as { flottille?: number; id?: unknown; method?: unknown; args?: unknown } | null
-    if (m?.flottille !== 1 || typeof m.id !== 'number' || typeof m.method !== 'string') return
+    const m = e.data as { claudus?: number; id?: unknown; method?: unknown; args?: unknown } | null
+    if (m?.claudus !== 1 || typeof m.id !== 'number' || typeof m.method !== 'string') return
     const { id, method } = m
     answer(method, Array.isArray(m.args) ? m.args : []).then(
       (result) => post({ id, result: result ?? null }),

@@ -91,7 +91,7 @@ await step('makes a new one and reloads it when a file is saved', async () => {
   await shot('make')
   await page.getByRole('button', { name: 'Create and edit it myself' }).click()
   await until('files', () => existsSync(join(folder('team-board'), 'README.md')))
-  assert.match(readFileSync(join(folder('team-board'), 'README.md'), 'utf8'), /# Make a Flottille extension/)
+  assert.match(readFileSync(join(folder('team-board'), 'README.md'), 'utf8'), /# Make a Claudus extension/)
   await page.getByRole('tab', { name: 'Team board' }).click()
   await frame('Team board').getByText('Fix flaky checkout test (needs)').waitFor()
   const file = join(folder('team-board'), 'panel.html')
@@ -105,16 +105,16 @@ await step('lets Claude build one', async () => {
   await page.getByLabel('What should it do?').fill('List the TODO comments')
   await page.getByRole('button', { name: 'Create and let Claude build it' }).click()
   await until('dispatched', () => dispatched().length === 1)
-  assert.match(dispatched()[0].at(-1), /^Build this Flottille extension in the current folder: List the TODO comments/)
+  assert.match(dispatched()[0].at(-1), /^Build this Claudus extension in the current folder: List the TODO comments/)
 })
 await step('keeps a panel inside its permissions', async () => {
   mkdirSync(at('nosy'))
-  writeFileSync(at('nosy/flottille.json'), JSON.stringify({ id: 'nosy', name: 'Nosy', version: '1', permissions: [], panels: [{ title: 'Nosy', page: 'p.html' }] }))
-  writeFileSync(at('nosy/p.html'), `<script src="/flottille.js"></script><pre id="out"></pre><script>
+  writeFileSync(at('nosy/claudus.json'), JSON.stringify({ id: 'nosy', name: 'Nosy', version: '1', permissions: [], panels: [{ title: 'Nosy', page: 'p.html' }] }))
+  writeFileSync(at('nosy/p.html'), `<script src="/claudus.js"></script><pre id="out"></pre><script>
     const tries = {
-      files: () => flottille.readFile('src/price.ts'),
-      agents: () => flottille.agents(),
-      type: () => flottille.type('x'),
+      files: () => claudus.readFile('src/price.ts'),
+      agents: () => claudus.agents(),
+      type: () => claudus.type('x'),
       web: () => fetch('https://example.com'),
       other: () => fetch('ext://review-checklist/review.html').then((r) => { if (!r.ok) throw new Error('blocked') }),
       disk: () => fetch('/../../settings.json').then((r) => { if (!r.ok) throw new Error('blocked') }),
@@ -141,7 +141,7 @@ await step('keeps a panel inside its permissions', async () => {
   w.expected.push(/Content Security Policy/, /status of 404/)
 })
 await step('turns an extension off when it asks for more', async () => {
-  const file = join(folder('nosy'), 'flottille.json')
+  const file = join(folder('nosy'), 'claudus.json')
   writeFileSync(file, readFileSync(file, 'utf8').replace('"permissions":[]', '"permissions":["files"]'))
   await until('off', async () => (await page.getByRole('tab', { name: 'Nosy' }).count()) === 0)
   await menu('extensions')
@@ -151,8 +151,8 @@ await step('turns an extension off when it asks for more', async () => {
   await page.getByRole('button', { name: 'Allow and turn on' }).click()
   await until('on', async () => (await page.getByRole('tab', { name: 'Nosy' }).count()) === 1)
 })
-await step('explains a mistake in flottille.json', async () => {
-  writeFileSync(join(folder('nosy'), 'flottille.json'), '{ "id": "nosy", "name": "Nosy", "version": "1", "commands": [{ "title": "x" }] }')
+await step('explains a mistake in claudus.json', async () => {
+  writeFileSync(join(folder('nosy'), 'claudus.json'), '{ "id": "nosy", "name": "Nosy", "version": "1", "commands": [{ "title": "x" }] }')
   await row('nosy').getByText('"commands[0].text" must be text').waitFor()
 })
 await step('moves a removed extension to the trash', async () => {
@@ -165,7 +165,7 @@ await step('installs from a link and updates', async () => {
   const src = at('published')
   mkdirSync(src)
   const publish = (version) => {
-    writeFileSync(join(src, 'flottille.json'), JSON.stringify({ id: 'shared-tools', name: 'Shared tools', version, commands: [{ title: 'Say hi', text: 'Hi' }] }))
+    writeFileSync(join(src, 'claudus.json'), JSON.stringify({ id: 'shared-tools', name: 'Shared tools', version, commands: [{ title: 'Say hi', text: 'Hi' }] }))
     git(src, 'add', '.'); git(src, 'commit', '-qm', version)
   }
   git(src, 'init', '-q')

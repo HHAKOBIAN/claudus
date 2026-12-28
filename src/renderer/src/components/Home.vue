@@ -21,11 +21,11 @@ const install = (): void => void window.api.openLink('https://code.claude.com/do
     </template>
     <template v-else-if="account && !account.signedIn">
       <h2>Sign in to start</h2>
-      <p class="dim">Flottille runs the Claude Code on this computer. You sign in with Claude Code itself, in your browser.</p>
+      <p class="dim">Claudus runs the Claude Code on this computer. You sign in with Claude Code itself, in your browser.</p>
       <div class="actions"><button class="btn primary" @click="signIn()">Sign in with Claude</button><button class="btn" @click="signIn(true)">Use an API account</button></div>
     </template>
     <template v-else>
-      <h2>{{ folder ?? (needsYou.length ? needs : first ? 'Welcome to Flottille' : 'Pick an agent on the left') }}</h2>
+      <h2>{{ folder ?? (needsYou.length ? needs : first ? 'Welcome to Claudus' : 'Pick an agent on the left') }}</h2>
       <p v-if="folder" class="dim">Start an agent that works here in the background, or talk to Claude Code directly.</p>
       <ol v-else-if="first">
         <li><strong>Open a folder</strong><span class="dim">The project Claude should work on.</span></li>

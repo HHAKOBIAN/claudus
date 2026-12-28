@@ -65,7 +65,7 @@ export interface Preview {
 export type InstallFrom = { kind: 'link'; url: string } | { kind: 'folder' } | { kind: 'example'; id: string }
 export type StarterKind = 'panel' | 'commands' | 'theme'
 
-export const MANIFEST = 'flottille.json'
+export const MANIFEST = 'claudus.json'
 export const isExtensionId = (id: unknown): id is string => typeof id === 'string' && /^[a-z][a-z0-9-]{0,48}[a-z0-9]$/.test(id)
 
 export function toId(name: string): string {
@@ -76,7 +76,7 @@ export function toId(name: string): string {
 
 type Obj = Record<string, unknown>
 
-/** Reads flottille.json. Errors name the field and say what it should be. */
+/** Reads claudus.json. Errors name the field and say what it should be. */
 export function parseManifest(json: string): Manifest {
   let data: unknown
   try {

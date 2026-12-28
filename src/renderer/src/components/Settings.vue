@@ -25,7 +25,7 @@ import Modal from './Modal.vue'
         <div class="step"><button class="btn" aria-label="Smaller text" :disabled="settings.codeSize <= CODE_SIZES.min" @click="resizeCode(-1)">A−</button><button class="btn" aria-label="Larger text" :disabled="settings.codeSize >= CODE_SIZES.max" @click="resizeCode(1)">A+</button></div>
       </div>
       <label class="field">
-        <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and Flottille is in the background.</span></span>
+        <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and Claudus is in the background.</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: ($event.target as HTMLInputElement).checked })" />
       </label>
     </template>

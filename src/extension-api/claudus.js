@@ -1,4 +1,4 @@
-// Flottille gives this file to every panel as /flottille.js. It is the only way a panel can reach the app.
+// Claudus gives this file to every panel as /claudus.js. It is the only way a panel can reach the app.
 (() => {
   let last = 0
   const waiting = new Map()
@@ -7,7 +7,7 @@
   const call = (method, ...args) => new Promise((resolve, reject) => {
     const id = ++last
     waiting.set(id, { resolve, reject })
-    parent.postMessage({ flottille: 1, id, method, args }, '*')
+    parent.postMessage({ claudus: 1, id, method, args }, '*')
   })
 
   const paint = (theme) => {
@@ -20,7 +20,7 @@
 
   addEventListener('message', (e) => {
     const m = e.data
-    if (e.source !== parent || !m || m.flottille !== 1) return
+    if (e.source !== parent || !m || m.claudus !== 1) return
     if (m.event === 'theme') paint(m.data)
     if (m.event) return void listeners.get(m.event)?.forEach((fn) => fn(m.data))
     const w = waiting.get(m.id)
@@ -29,7 +29,7 @@
     else w?.resolve(m.result)
   })
 
-  window.flottille = Object.freeze({
+  window.claudus = Object.freeze({
     agents: () => call('agents'),
     changes: () => call('changes'),
     files: () => call('files'),

@@ -1,4 +1,4 @@
-/* Flottille gives this file to every panel as /flottille.css. It is optional: it makes a panel look like the rest of the app. */
+/* Claudus gives this file to every panel as /claudus.css. It is optional: it makes a panel look like the rest of the app. */
 * { box-sizing: border-box; }
 body { margin: 0; padding: 10px 12px; background: var(--panel); color: var(--text); font: 13px/1.45 system-ui, sans-serif; }
 h1, h2, h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--strong); }

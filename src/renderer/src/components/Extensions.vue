@@ -90,7 +90,7 @@ async function create(close: () => void, build: boolean): Promise<void> {
     show(path)
     if (build)
       dispatch(path, {
-        prompt: `Build this Flottille extension in the current folder: ${wish.value.trim()}\n\nRead README.md first, it describes the format and everything an extension can do. flottille.json and a working starter are already here. Flottille reloads the extension each time a file is saved.`,
+        prompt: `Build this Claudus extension in the current folder: ${wish.value.trim()}\n\nRead README.md first, it describes the format and everything an extension can do. claudus.json and a working starter are already here. Claudus reloads the extension each time a file is saved.`,
         name: `Extension: ${name.value.trim()}`.slice(0, 100), model: '', effort: '', permissionMode: 'acceptEdits'
       })
     else toast('Your extension is on. Edit its files and save to see the result.')
@@ -153,7 +153,7 @@ const RUN = { here: 'Sends', type: 'Types', 'new-agent': 'New agent' }
         </template>
 
         <template v-else-if="tab === 'add'">
-          <h3>Included with Flottille</h3>
+          <h3>Included with Claudus</h3>
           <article v-for="m in examples" :key="m.id">
             <div class="grow"><p><strong>{{ m.name }}</strong></p><p class="dim">{{ m.description }}</p></div>
             <button class="btn" :disabled="!!busy || installed.has(m.id)" @click="prepare(m.id, { kind: 'example', id: m.id })">{{ installed.has(m.id) ? 'Installed' : 'Install' }}</button>
@@ -161,7 +161,7 @@ const RUN = { here: 'Sends', type: 'Types', 'new-agent': 'New agent' }
           <h3>From a link</h3>
           <form class="row" @submit.prevent="prepare('link', { kind: 'link', url: link })"><input v-model="link" type="text" spellcheck="false" placeholder="github.com/owner/repo" aria-label="Link to a git repository" /><button class="btn" :disabled="!link.trim() || !!busy">{{ busy === 'link' ? 'Downloading…' : 'Continue' }}</button></form>
           <h3>From this computer</h3>
-          <div class="row"><p class="dim grow">A folder with a flottille.json in it.</p><button class="btn" :disabled="!!busy" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></div>
+          <div class="row"><p class="dim grow">A folder with a claudus.json in it.</p><button class="btn" :disabled="!!busy" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></div>
         </template>
 
         <form v-else class="make" @submit.prevent="create(close, !!wish.trim())">

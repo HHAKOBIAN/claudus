@@ -1,18 +1,18 @@
-# Flottille
+# Claudus
 
 A code editor for running several Claude Code agents at once. Agents on the left, the conversation in the middle, the agent's files on the right, a terminal underneath.
 
-![Flottille](docs/screenshot.png)
+![Claudus](docs/screenshot.png)
 
-Early version (0.1). Flottille runs the Claude Code you already have. It is not made or endorsed by Anthropic.
+Early version (0.1). Claudus runs the Claude Code you already have. It is not made or endorsed by Anthropic.
 
 ## Run it
 
 You need Node 22 or later, git, and [Claude Code](https://code.claude.com/docs).
 
 ```bash
-git clone https://github.com/HHAKOBIAN/flottille.git
-cd flottille
+git clone https://github.com/HHAKOBIAN/claudus.git
+cd claudus
 npm install
 npm run dev
 ```
@@ -59,12 +59,12 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 - Sessions open in another terminal can be read, but you can't write to them until you type `/background` there.
 - Nothing is sent while an agent is waiting for a decision, because Enter would answer it.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
-- The context percentage and the figures that update while Claude works need an agent started in Flottille. For others you see the number of tokens.
+- The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
 - No language servers beyond Monaco's built-in ones.
 
 ## Your account
 
-Flottille never sees your Claude login. **Sign in**, **Switch account** and **Sign out** run Claude Code's own `claude auth` commands, so they apply to your terminal and other editors too.
+Claudus never sees your Claude login. **Sign in**, **Switch account** and **Sign out** run Claude Code's own `claude auth` commands, so they apply to your terminal and other editors too.
 
 ## How it is built
 

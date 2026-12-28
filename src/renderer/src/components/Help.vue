@@ -12,8 +12,8 @@ const keys: [string, string][] = [
 </script>
 
 <template>
-  <Modal title="How Flottille works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
-    <p>Each agent is a Claude Code conversation that works in the background. You can run several, switch between them, and close Flottille while they work.</p>
+  <Modal title="How Claudus works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
+    <p>Each agent is a Claude Code conversation that works in the background. You can run several, switch between them, and close Claudus while they work.</p>
     <dl class="states">
       <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it and answer under the chat.</dd></div>
       <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>

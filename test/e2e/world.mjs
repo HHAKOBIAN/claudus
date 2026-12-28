@@ -31,7 +31,7 @@ export const CHANGED = PRICE
   .replace("  const text = (product.cents / 100).toFixed(2) + ' €'", "  const format = new Intl.NumberFormat('fr-FR', { style: 'currency', currency })\n  const text = format.format(product.cents / 100)")
 
 export async function open(part, { signedIn = true, settings = {} } = {}) {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), `flottille-${part}-`)))
+  const base = realpathSync(mkdtempSync(join(tmpdir(), `claudus-${part}-`)))
   const at = (...p) => join(base, ...p)
   const repo = at('shop-api')
   const state = at('state')
@@ -80,13 +80,13 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   conversation(state, sessions[0], tree)
   conversation(state, sessions[1], repo, true)
 
-  // FLOTTILLE_APP is the program of a finished build, to test that instead.
-  const built = process.env.FLOTTILLE_APP
+  // CLAUDUS_APP is the program of a finished build, to test that instead.
+  const built = process.env.CLAUDUS_APP
   const app = await _electron.launch({
     executablePath: built ? resolve(built) : electronPath,
     args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
     env: {
-      ...process.env, FLOTTILLE_CLAUDE: resolve('test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
+      ...process.env, CLAUDUS_CLAUDE: resolve('test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
       GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1'
     }
   })

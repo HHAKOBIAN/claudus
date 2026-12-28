@@ -4,8 +4,8 @@ const page = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <script src="/flottille.js"></script>
-    <link rel="stylesheet" href="/flottille.css" />
+    <script src="/claudus.js"></script>
+    <link rel="stylesheet" href="/claudus.css" />
   </head>
   <body>
     <h2>Agents</h2>
@@ -14,7 +14,7 @@ const page = `<!doctype html>
 
     <script>
       const list = document.getElementById('list')
-      flottille.on('agents', (agents) => {
+      claudus.on('agents', (agents) => {
         list.replaceChildren(...agents.map((a) => {
           const li = document.createElement('li')
           li.textContent = a.name + ' (' + a.group + ')'

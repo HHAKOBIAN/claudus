@@ -7,7 +7,7 @@ import { parseAccount, parseStats, parseUsage, type Account, type Limit, type Se
 import { claudePath, run, shellEnv } from './env'
 import { inUserData } from './store'
 
-// ---- Account. Claude Code keeps the login: Flottille only starts its own sign-in and reads who it is. ----
+// ---- Account. Claude Code keeps the login: Claudus only starts its own sign-in and reads who it is. ----
 
 let projects = ''
 

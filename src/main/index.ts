@@ -46,7 +46,7 @@ const send = (channel: string, ...args: unknown[]): void => {
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
   ipcMain.handle(channel, (event, ...args) => {
     const from = event.senderFrame?.url ?? ''
-    if (!from.startsWith('app://flottille/') && !(devUrl && from.startsWith(devUrl))) throw new Error('Blocked')
+    if (!from.startsWith('app://claudus/') && !(devUrl && from.startsWith(devUrl))) throw new Error('Blocked')
     return fn(...(args as A))
   })
 }
@@ -79,7 +79,7 @@ handle('ext:list', () => extensions.list())
 handle('ext:examples', () => extensions.examples())
 handle('ext:prepare', async (from: InstallFrom) => {
   if (from.kind !== 'folder') return extensions.prepare(from)
-  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], message: 'Choose the folder that contains flottille.json' })
+  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], message: 'Choose the folder that contains claudus.json' })
   return r.canceled || !r.filePaths[0] ? null : extensions.prepare(from, r.filePaths[0])
 })
 handle('ext:install', (token: string) => extensions.install(token))
@@ -165,7 +165,7 @@ function menu(): void {
       ]
     },
     ...(mac ? [{ role: 'windowMenu' } as MenuItemConstructorOptions] : []),
-    { role: 'help', submenu: [item('How Flottille Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/')] }
+    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/')] }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -174,7 +174,7 @@ function createWindow(): void {
   win = new BrowserWindow({
     width: 1480, height: 920, minWidth: 900, minHeight: 560,
     backgroundColor: settings.get().background,
-    title: 'Flottille',
+    title: 'Claudus',
     titleBarStyle: mac ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 15 },
     autoHideMenuBar: true,
@@ -218,14 +218,14 @@ function createWindow(): void {
       }
     )
   })
-  void win.loadURL(devUrl ?? 'app://flottille/index.html')
+  void win.loadURL(devUrl ?? 'app://claudus/index.html')
 }
 
 void app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const url = new URL(req.url)
     const file = resolve(rendererDir, '.' + decodeURIComponent(url.pathname))
-    if (url.host !== 'flottille' || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
+    if (url.host !== 'claudus' || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
     return net.fetch(pathToFileURL(file).toString())
   })
   protocol.handle('ext', extensions.serve)

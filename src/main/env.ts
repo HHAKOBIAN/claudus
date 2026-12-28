@@ -22,7 +22,7 @@ async function load(): Promise<NodeJS.ProcessEnv> {
   // Started from an editor's terminal, Claude Code would attach the file open there to every message.
   delete env.CLAUDE_CODE_SSE_PORT
   env.CLAUDE_CODE_AUTO_CONNECT_IDE = 'false'
-  if (!win && !process.env.FLOTTILLE_CLAUDE) {
+  if (!win && !process.env.CLAUDUS_CLAUDE) {
     try {
       const shell = env.SHELL || '/bin/sh'
       const { stdout } = await run(shell, ['-ilc', 'printf "\\n__PATH__%s__END__" "$PATH"'], { env, timeout: 5000 })
@@ -42,14 +42,14 @@ export class ClaudeMissing extends Error {
   constructor() {
     super(
       win
-        ? 'Claude Code was not found. Flottille needs the native Windows install (claude.exe).'
+        ? 'Claude Code was not found. Claudus needs the native Windows install (claude.exe).'
         : 'Claude Code was not found on your PATH.'
     )
   }
 }
 
 export async function claudePath(): Promise<string> {
-  if (process.env.FLOTTILLE_CLAUDE) return process.env.FLOTTILLE_CLAUDE
+  if (process.env.CLAUDUS_CLAUDE) return process.env.CLAUDUS_CLAUDE
   const env = await shellEnv()
   for (const dir of (env.PATH ?? '').split(delimiter)) {
     const file = join(dir, win ? 'claude.exe' : 'claude')

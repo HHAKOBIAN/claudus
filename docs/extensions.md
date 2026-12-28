@@ -1,6 +1,6 @@
-# Make a Flottille extension
+# Make a Claudus extension
 
-An extension is a folder with a `flottille.json` file. It can add any of these:
+An extension is a folder with a `claudus.json` file. It can add any of these:
 
 - **themes**: colors for the whole app
 - **commands**: prompts you use often, listed under "Commands and files"
@@ -13,11 +13,11 @@ There is nothing to build or compile. Commands, templates and themes need no cod
 
 1. Open **Extensions**, then **Make your own**.
 2. Give it a name and choose what to start with. You can also describe what it should do and let Claude build it.
-3. Edit the files and save. Flottille reloads the extension each time you save.
+3. Edit the files and save. Claudus reloads the extension each time you save.
 
-The files are in Flottille's data folder, under `extensions/<id>/`. **Extensions**, **Installed**, **Edit** opens them.
+The files are in Claudus's data folder, under `extensions/<id>/`. **Extensions**, **Installed**, **Edit** opens them.
 
-## flottille.json
+## claudus.json
 
 ```json
 {
@@ -122,13 +122,13 @@ The new theme is under **Settings**, **Theme**.
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <script src="/flottille.js"></script>
-    <link rel="stylesheet" href="/flottille.css" />
+    <script src="/claudus.js"></script>
+    <link rel="stylesheet" href="/claudus.css" />
   </head>
   <body>
     <ul id="list"></ul>
     <script>
-      flottille.on('agents', (agents) => {
+      claudus.on('agents', (agents) => {
         document.getElementById('list').replaceChildren(...agents.map((a) => {
           const li = document.createElement('li')
           li.textContent = a.name + ': ' + a.group
@@ -140,10 +140,10 @@ The new theme is under **Settings**, **Theme**.
 </html>
 ```
 
-Flottille provides both files, so don't create them:
+Claudus provides both files, so don't create them:
 
-- `/flottille.js` gives the page the `flottille` object described below. It also sets the theme colors as CSS variables: `var(--panel)`, `var(--text)`, `var(--accent)` and so on, plus `var(--on-accent)` for text on the accent color.
-- `/flottille.css` is optional. It styles text, buttons and fields like the rest of the app. `class="primary"` makes a main button, `class="dim"` makes text less prominent.
+- `/claudus.js` gives the page the `claudus` object described below. It also sets the theme colors as CSS variables: `var(--panel)`, `var(--text)`, `var(--accent)` and so on, plus `var(--on-accent)` for text on the accent color.
+- `/claudus.css` is optional. It styles text, buttons and fields like the rest of the app. `class="primary"` makes a main button, `class="dim"` makes text less prominent.
 
 Your own scripts, styles and images load with a relative address, such as `<script src="panel.js"></script>`.
 
@@ -155,17 +155,17 @@ Every call returns a promise. It fails with a clear message if something is not 
 
 | Call | Permission | What it does |
 | :- | :- | :- |
-| `flottille.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt }`. `group` is `needs`, `working`, `ready` or `ended`. |
-| `flottille.changes()` | `files` | `{ folder, branch, files }` of the folder on screen. Each file has `path`, `status` (`M` edited, `A` or `?` new, `D` deleted), `added` and `removed`. |
-| `flottille.files()` | `files` | Paths of all files in that folder, without those git ignores |
-| `flottille.readFile(path)` | `files` | The text of one file |
-| `flottille.openFile(path, { diff })` | `files` | Opens it in the editor. `diff: true` shows its changes. |
-| `flottille.type(text)` | `type` | Adds text to the message of the conversation on screen, without sending it |
-| `flottille.newAgent({ prompt, name, model, effort, permissionMode })` | `type` | Opens the New agent window, filled in |
-| `flottille.openLink(url)` | `network` | Opens an https link in the browser |
-| `flottille.load()`, `flottille.save(value)` | none | Reads and keeps one JSON value for this extension, at most 1 MB. `load` gives `null` the first time. |
-| `flottille.toast(text)` | none | Shows a short message at the bottom |
-| `flottille.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`. With `theme`, `fn` runs only when the theme changes. |
+| `claudus.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt }`. `group` is `needs`, `working`, `ready` or `ended`. |
+| `claudus.changes()` | `files` | `{ folder, branch, files }` of the folder on screen. Each file has `path`, `status` (`M` edited, `A` or `?` new, `D` deleted), `added` and `removed`. |
+| `claudus.files()` | `files` | Paths of all files in that folder, without those git ignores |
+| `claudus.readFile(path)` | `files` | The text of one file |
+| `claudus.openFile(path, { diff })` | `files` | Opens it in the editor. `diff: true` shows its changes. |
+| `claudus.type(text)` | `type` | Adds text to the message of the conversation on screen, without sending it |
+| `claudus.newAgent({ prompt, name, model, effort, permissionMode })` | `type` | Opens the New agent window, filled in |
+| `claudus.openLink(url)` | `network` | Opens an https link in the browser |
+| `claudus.load()`, `claudus.save(value)` | none | Reads and keeps one JSON value for this extension, at most 1 MB. `load` gives `null` the first time. |
+| `claudus.toast(text)` | none | Shows a short message at the bottom |
+| `claudus.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`. With `theme`, `fn` runs only when the theme changes. |
 
 A panel can't send a message or start an agent. The person always does that, so no extension can spend someone's plan or give Claude orders by itself.
 
@@ -182,19 +182,19 @@ People see these before they install:
 
 Ask only for what you use. If a new version asks for more, it stays off until the person agrees.
 
-A panel runs in a closed frame. It has no access to Node, to the disk or to other panels. Without `network` it can't load or send anything over the internet, so libraries must be in the folder. With `network`, only `https` addresses work, and scripts still have to be in the folder. `localStorage` and cookies don't work: use `flottille.save`.
+A panel runs in a closed frame. It has no access to Node, to the disk or to other panels. Without `network` it can't load or send anything over the internet, so libraries must be in the folder. With `network`, only `https` addresses work, and scripts still have to be in the folder. `localStorage` and cookies don't work: use `claudus.save`.
 
 To look for errors, use **View**, **Toggle Developer Tools**.
 
 ## Share it
 
-Put the folder in a public git repository, with `flottille.json` at the top. Others open **Extensions**, **Add**, and enter the link, such as `github.com/you/release-helper`. **Update** downloads the newest version.
+Put the folder in a public git repository, with `claudus.json` at the top. Others open **Extensions**, **Add**, and enter the link, such as `github.com/you/release-helper`. **Update** downloads the newest version.
 
 You can also send the folder itself: **Add**, **Choose folder**.
 
 ## Examples
 
-Flottille's repository has three in `examples/extensions`:
+Claudus's repository has three in `examples/extensions`:
 
 - `extra-themes`: themes only
 - `everyday-prompts`: commands and templates

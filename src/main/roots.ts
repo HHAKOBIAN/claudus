@@ -11,7 +11,7 @@ export const allowRoot = (root: string): void => void allowed.add(resolve(root))
 
 export function checkRoot(root: string): string {
   const full = resolve(root)
-  if (!allowed.has(full)) throw new Error('That folder is not open in Flottille')
+  if (!allowed.has(full)) throw new Error('That folder is not open in Claudus')
   return full
 }
 

@@ -55,11 +55,11 @@ onMounted(async () => {
   })
   for (const e of [plain, diff.getModifiedEditor()]) {
     e.addAction({
-      id: 'flottille.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      id: 'claudus.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
       run: () => { if (active.value) void save(active.value) }
     })
     e.addAction({
-      id: 'flottille.mention', label: 'Add to the Message', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
+      id: 'claudus.mention', label: 'Add to the Message', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
       run: () => void mention()
     })
   }

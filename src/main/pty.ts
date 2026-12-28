@@ -51,7 +51,7 @@ export async function open(
 ): Promise<void> {
   if (live.has(id)) throw new Error('That terminal is already open')
   const { file, args, cwd } = await commandFor(req)
-  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'flottille' }
+  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus' }
   const pty = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: cwd ?? process.cwd(), env })
   live.set(id, pty)
   let tail = ''

@@ -19,8 +19,8 @@ self.MonacoEnvironment = {
 }
 
 watch(theme, (t) => {
-  monaco.editor.defineTheme('flottille', editorTheme(t))
-  monaco.editor.setTheme('flottille')
+  monaco.editor.defineTheme('claudus', editorTheme(t))
+  monaco.editor.setTheme('claudus')
 }, { immediate: true })
 monaco.languages.register({ id: 'html', extensions: ['.vue', '.svelte'] })
 

@@ -1,16 +1,16 @@
 {
-  "name": "flottille",
-  "productName": "Flottille",
+  "name": "claudus",
+  "productName": "Claudus",
   "version": "0.1.0",
   "description": "An open-source code editor for people who run several Claude Code agents at once.",
   "license": "MIT",
-  "author": "Flottille contributors",
-  "homepage": "https://github.com/HHAKOBIAN/flottille#readme",
+  "author": "Claudus contributors",
+  "homepage": "https://github.com/HHAKOBIAN/claudus#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HHAKOBIAN/flottille.git"
+    "url": "git+https://github.com/HHAKOBIAN/claudus.git"
   },
-  "bugs": "https://github.com/HHAKOBIAN/flottille/issues",
+  "bugs": "https://github.com/HHAKOBIAN/claudus/issues",
   "type": "module",
   "main": "out/main/index.js",
   "engines": {
@@ -27,7 +27,7 @@
     "postinstall": "node scripts/postinstall.mjs"
   },
   "build": {
-    "appId": "dev.flottille.app",
+    "appId": "dev.claudus.app",
     "files": [
       "out/**",
       "package.json",

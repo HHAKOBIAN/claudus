@@ -32,12 +32,12 @@ const app = computed<Item[]>(() => {
     ['Terminal', 'Show or hide the terminal of this folder', toggleTerminal, !!root.value],
     ['Extensions', 'Add, remove or make extensions', go('extensions')],
     ['Settings', 'Theme, text size, notifications', go('settings')],
-    ['Help', 'How Flottille works, and shortcuts', go('help')]
+    ['Help', 'How Claudus works, and shortcuts', go('help')]
   ]
   const themes = [{ key: 'system', name: 'same as the system' }, ...themeChoices.value.map((t) => ({ key: t.key, name: t.theme.name }))]
   return [
-    ...list.filter(([, , , show]) => show !== false).map(([title, about, run]) => ({ title, about, run, group: 'Flottille' })),
-    ...(query.value ? themes.filter((t) => t.key !== settings.theme).map((t) => ({ title: `Theme: ${t.name}`, about: 'Change the colors', group: 'Flottille', run: () => change({ theme: t.key }) })) : [])
+    ...list.filter(([, , , show]) => show !== false).map(([title, about, run]) => ({ title, about, run, group: 'Claudus' })),
+    ...(query.value ? themes.filter((t) => t.key !== settings.theme).map((t) => ({ title: `Theme: ${t.name}`, about: 'Change the colors', group: 'Claudus', run: () => change({ theme: t.key }) })) : [])
   ]
 })
 const extra = computed<Item[]>(() =>

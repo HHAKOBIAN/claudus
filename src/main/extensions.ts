@@ -5,8 +5,8 @@ import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 
 import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import guide from '../../docs/extensions.md?raw'
-import apiCss from '../extension-api/flottille.css?raw'
-import apiJs from '../extension-api/flottille.js?raw'
+import apiCss from '../extension-api/claudus.css?raw'
+import apiJs from '../extension-api/claudus.js?raw'
 import {
   isExtensionId, MANIFEST, parseManifest, repoUrl, toId,
   type ExtensionInfo, type InstallFrom, type Manifest, type Permission, type Preview, type StarterKind
@@ -45,7 +45,7 @@ const checkId = (id: unknown): string => {
 async function readManifest(folder: string): Promise<Manifest> {
   const file = join(folder, MANIFEST)
   const info = await stat(file).catch(() => null)
-  if (!info?.isFile()) throw new Error(`There is no ${MANIFEST} in this folder, so it is not a Flottille extension.`)
+  if (!info?.isFile()) throw new Error(`There is no ${MANIFEST} in this folder, so it is not a Claudus extension.`)
   if (info.size > 512 * 1024) throw new Error(`${MANIFEST} is too large.`)
   const m = parseManifest(await readFile(file, 'utf8'))
   for (const p of m.panels) if (!existsSync(join(folder, p.page))) throw new Error(`${MANIFEST} names ${p.page}, but that file is missing.`)
@@ -223,8 +223,8 @@ export async function serve(req: Request): Promise<Response> {
   // The same for every extension, so a panel that is turned off while it loads still ends cleanly.
   const shared = (body: string, type: string): Response =>
     new Response(body, { headers: { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } })
-  if (url.pathname === '/flottille.js') return shared(apiJs, 'text/javascript')
-  if (url.pathname === '/flottille.css') return shared(apiCss, 'text/css')
+  if (url.pathname === '/claudus.js') return shared(apiJs, 'text/javascript')
+  if (url.pathname === '/claudus.css') return shared(apiCss, 'text/css')
   const info = await load(url.hostname)
   if (!info.on) return NOT_FOUND()
   const own = `ext://${info.id}`

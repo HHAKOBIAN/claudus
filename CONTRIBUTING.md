@@ -26,10 +26,10 @@ npm run e2e
 ## What to keep in mind
 
 - **The person decides.** Nothing is sent to Claude, and no agent is started, without someone pressing Enter or a button. No file is attached unless it was chosen.
-- **No logins.** Flottille never reads or stores Claude credentials. Signing in happens in Claude Code itself.
+- **No logins.** Claudus never reads or stores Claude credentials. Signing in happens in Claude Code itself.
 - **Plain words.** Say what happens and what to do next. "2 commits to pull" is better than "behind by 2".
 - **The interface has no direct access.** File, git and process work belongs in `src/main`, and paths go through `roots.ts`.
 - **Extensions stay in their frame.** A new call in `bridge.ts` needs a permission that people understand before they install.
 - **Few dependencies.** Explain in the pull request why a new one is worth it.
 
-If you change how Flottille talks to Claude Code, try it once with the real one too. The stand-in in `test/fake-claude.mjs` only knows what we taught it.
+If you change how Claudus talks to Claude Code, try it once with the real one too. The stand-in in `test/fake-claude.mjs` only knows what we taught it.

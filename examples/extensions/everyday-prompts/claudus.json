@@ -3,7 +3,7 @@
   "name": "Everyday prompts",
   "version": "1.0.0",
   "description": "Prompts for things you ask again and again: explain a file, review your changes, write a commit message.",
-  "author": "Flottille",
+  "author": "Claudus",
   "commands": [
     { "title": "Explain the open file", "about": "What it does and what uses it", "text": "Explain @{file}: what it does, what uses it, and anything surprising in it. Don't change anything.", "run": "here" },
     { "title": "Simplify the open file", "about": "Same behavior, less code", "text": "Make @{file} simpler without changing what it does. Then run the tests.", "run": "here" },
