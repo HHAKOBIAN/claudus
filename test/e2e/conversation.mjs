@@ -160,6 +160,11 @@ await step('signs out, and says what that means first', async () => {
   await page.getByRole('button', { name: 'Account and usage' }).click()
   await page.getByText('ada@example.com').waitFor()
   await page.getByText('Week, Fable').waitFor()
+  // When the sign-in ends is said right above Sign out.
+  const entries = await page.locator('.menu:popover-open .entry').allInnerTexts()
+  const end = entries.findIndex((t) => /^Sign-in ends .*\d/.test(t))
+  assert.match(entries[end] ?? '', /7 days left at least/)
+  assert.match(entries[end + 1] ?? '', /^Sign out/)
   await shot('account')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByText('everywhere on this computer').waitFor()

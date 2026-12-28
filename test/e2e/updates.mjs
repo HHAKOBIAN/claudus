@@ -23,6 +23,8 @@ await app.evaluate(({ app }, url) => {
   autoUpdater.downloadUpdate = async () => void globalThis.updating.downloads++
   autoUpdater.quitAndInstall = (...how) => void globalThis.updating.installs.push(how)
 }, `http://127.0.0.1:${server.address().port}`)
+// The page may have asked before this whether the app can update itself. It asks again.
+await page.reload()
 const seen = (what) => app.evaluate((_, k) => globalThis.updating[k], what)
 const happens = (...event) => app.evaluate((_, e) => void globalThis.updating.updater.emit(...e), event)
 const bar = page.locator('.bar')

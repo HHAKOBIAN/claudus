@@ -74,7 +74,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   writeFileSync(join(state, 'sessions.json'), JSON.stringify(sessions))
   writeFileSync(join(state, 'log.jsonl'), '')
   writeFileSync(join(state, 'account.json'), JSON.stringify(signedIn
-    ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max' }
+    ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max', earliest: new Date(t + 7.5 * 86400000).toISOString().slice(0, 10), loginExpiresAt: new Date(t + 10.5 * 86400000).toISOString() }
     : { loggedIn: false, authMethod: 'none' }))
   writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...settings }))
   conversation(state, sessions[0], tree)

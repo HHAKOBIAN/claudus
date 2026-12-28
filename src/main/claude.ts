@@ -13,20 +13,20 @@ import { inUserData } from './store'
 
 let projects = ''
 
-async function authStatus(): Promise<string> {
+async function authStatus(as: '--json' | '--text'): Promise<string> {
   const file = await claudePath()
   // It ends with an error code when nobody is signed in, and still prints the answer.
-  return run(file, ['auth', 'status', '--json'], { env: await shellEnv(), timeout: 15000 })
+  return run(file, ['auth', 'status', as], { env: await shellEnv(), timeout: 15000 })
     .then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? '')
 }
 
 export async function account(): Promise<Account> {
-  const out = await authStatus()
+  const [out, text] = await Promise.all([authStatus('--json'), authStatus('--text')])
   try {
     const dir: unknown = JSON.parse(out).projectsDirectory
     if (typeof dir === 'string') projects = dir
   } catch { /* An older version, or no answer. */ }
-  const a = parseAccount(out)
+  const a = parseAccount(out, text)
   if (!a) throw new Error('Claude Code did not say who is signed in')
   return a
 }

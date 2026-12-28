@@ -261,6 +261,10 @@ else if (command === 'auth') {
   const base = { projectsDirectory: at('projects'), configDirectory: dir }
   if (args[1] === 'status') {
     const a = read('account.json')
+    if (args[2] === '--text') {
+      console.log(`Login method: Claude account${a.earliest ? `\nSign-in ends: between ${a.earliest} and ${a.loginExpiresAt.slice(0, 10)} (${a.loginExpiresAt})` : ''}`)
+      process.exit(a.loggedIn ? 0 : 1)
+    }
     console.log(JSON.stringify({ ...base, ...a }))
     process.exit(a.loggedIn ? 0 : 1)
   } else if (args[1] === 'logout') write('account.json', { loggedIn: false, authMethod: 'none' })

@@ -21,7 +21,7 @@ import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
 import { explainUpdate } from '../src/shared/updates'
-import { mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
+import { endsText, mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
 
 const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
 const agent = { prompt: 'x', name: '', model: '', effort: '', permissionMode: '' }
@@ -144,6 +144,18 @@ describe('account and usage', () => {
     expect(parseAccount('error: unknown command')).toBeUndefined()
     expect(parseAccount('{"loggedIn":false,"authMethod":"none"}')).toMatchObject({ signedIn: false })
     expect(parseAccount('{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}')).toMatchObject({ signedIn: true, plan: 'max' })
+    expect(parseAccount('{"loggedIn":true}')).not.toHaveProperty('ends')
+  })
+  it('says when the sign-in ends', () => {
+    const json = '{"loggedIn":true,"loginExpiresAt":"2027-01-07T12:47:02.911Z"}'
+    const ends = (text?: string) => parseAccount(json, text)!.ends!
+    const range = ends('Login method: Claude account\nSign-in ends: between 2027-01-04 and 2027-01-07 (2027-01-07T12:47:02.911Z)\n')
+    const at = (day: string): number => Date.parse(`${day}T00:00:00Z`)
+    expect(endsText(range, at('2026-12-28'), 'en-US')).toEqual({ when: expect.stringMatching(/^January [34]\s–\s7$/), left: '7 days left at least.', soon: false })
+    expect(endsText(range, at('2027-01-03'), 'en-US')).toMatchObject({ left: '1 day left at least.', soon: true })
+    expect(endsText(range, at('2027-01-06'), 'en-US')).toMatchObject({ left: 'It can end at any moment.', soon: true })
+    // Without the range, the one date there is.
+    expect(endsText(ends(), at('2026-12-28'), 'en-US').when).toBe('January 7')
   })
   const stats = (used: number, resets: number) => JSON.stringify({ session_id: 'a', rate_limits: { five_hour: { used_percentage: used, resets_at: resets } }, pr: { number: 3, url: 'javascript:alert(1)' } })
   it('uses the newest figure, and drops a window that has ended', () => {

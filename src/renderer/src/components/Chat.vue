@@ -81,7 +81,9 @@ const inner = ref<HTMLElement>()
 const atEnd = ref(true)
 const toEnd = (): void => { if (el.value) el.value.scrollTop = el.value.scrollHeight }
 function scrolled(): void {
-  const e = el.value!
+  const e = el.value
+  // The last scroll can arrive when the chat is already closed.
+  if (!e) return
   atEnd.value = e.scrollHeight - e.scrollTop - e.clientHeight < 40
 }
 let observer: ResizeObserver | undefined

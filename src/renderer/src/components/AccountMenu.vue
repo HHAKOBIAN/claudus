@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { resetText } from '../../../shared/usage'
+import { endsText, resetText } from '../../../shared/usage'
 import { account, external, limits, now, planName, refreshUsage, signIn, signOut, usage, version } from '../account'
 import { state } from '../store'
 import Icon from './Icon.vue'
@@ -10,6 +10,7 @@ import Meter from './Meter.vue'
 const main = computed(() => limits.value.filter((l) => l.key === 'session' || l.key === 'week' || l.key === 'spend'))
 const short = (key: string): string => (key === 'session' ? '5 h' : key === 'week' ? 'Week' : 'Spend')
 const leaving = ref(false)
+const ends = computed(() => account.value?.ends && endsText(account.value.ends, now.value))
 const busy = computed(() => state.sessions.filter((s) => s.status === 'busy').length)
 async function leave(close: () => void): Promise<void> {
   leaving.value = false
@@ -41,6 +42,7 @@ async function leave(close: () => void): Promise<void> {
         <template v-if="!external">
           <button class="entry" @click="close(), signIn()"><Icon name="user" /><strong>Switch account</strong><small>Sign in with another Claude account</small></button>
           <button class="entry" @click="close(), signIn(true)"><span class="none" /><strong>Use an API account</strong><small>Sign in with Anthropic Console and pay for what you use</small></button>
+          <button v-if="ends" class="entry" :class="{ soon: ends.soon }" title="Sign in again" @click="close(), signIn()"><Icon :name="ends.soon ? 'warn' : 'refresh'" /><strong>Sign-in ends {{ ends.when }}</strong><small>{{ ends.left }} Sign in again before then, so your agents keep working</small></button>
           <button class="entry" @click="leaving = true"><Icon name="close" /><strong>Sign out</strong></button>
         </template>
         <p v-else class="dim">Claude is provided by {{ account.provider || 'your organization' }}, so the login is managed there.</p>
@@ -61,6 +63,7 @@ async function leave(close: () => void): Promise<void> {
 .who { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); }
 .id { display: grid; }
 .id strong { font-weight: 600; color: var(--strong); }
+.soon strong, .soon svg { color: var(--needs); }
 .limit { display: grid; gap: 3px; padding: 5px 8px; }
 .limit small { font-size: 12px; }
 .ver { font-size: 12px; }

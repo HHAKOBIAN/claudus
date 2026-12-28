@@ -7,6 +7,8 @@ export interface Account {
   email: string
   org: string
   plan: string
+  /** When the sign-in ends: some time from one to the other. */
+  ends?: { from: number; to: number }
 }
 
 export interface Limit {
@@ -40,7 +42,8 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
 /** Undefined when Claude Code gave no clear answer, for example because it is too old for this question. */
-export function parseAccount(json: string): Account | undefined {
+/** text: the same answer in words. Only that one says how early the sign-in can end. */
+export function parseAccount(json: string, text = ''): Account | undefined {
   let a: Obj
   try {
     a = obj(JSON.parse(json))
@@ -48,9 +51,24 @@ export function parseAccount(json: string): Account | undefined {
     return undefined
   }
   if (typeof a.loggedIn !== 'boolean') return undefined
+  const to = Date.parse(str(a.loginExpiresAt))
+  const from = Date.parse(/^Sign-in ends: between (\d{4}-\d\d-\d\d) and /m.exec(text)?.[1] ?? '')
   return {
     signedIn: a.loggedIn, method: str(a.authMethod), provider: str(a.apiProvider),
-    email: str(a.email), org: str(a.orgName), plan: str(a.subscriptionType)
+    email: str(a.email), org: str(a.orgName), plan: str(a.subscriptionType),
+    ...(a.loggedIn && to ? { ends: { from: from < to ? from : to, to } } : {})
+  }
+}
+
+const DAY = 86400000
+/** "January 4 – 7", how long that is from now, and whether it is time to do something. */
+export function endsText({ from, to }: NonNullable<Account['ends']>, now: number, locale?: string): { when: string; left: string; soon: boolean } {
+  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' })
+  const days = Math.floor((from - now) / DAY)
+  return {
+    when: to - from < DAY ? date.format(to) : date.formatRange(from, to),
+    left: days < 1 ? 'It can end at any moment.' : `${days === 1 ? '1 day' : `${days} days`} left at least.`,
+    soon: days < 3
   }
 }
 
