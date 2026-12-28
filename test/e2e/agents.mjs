@@ -50,10 +50,12 @@ await step('starts a stopped agent again with the next message', async () => {
   await messages.getByText('You said: Go on').waitFor()
 })
 await step('removes an ended agent, unless work would be lost', async () => {
+  const ended = page.getByRole('button', { name: /^Ended/ })
+  await until('the restarted agent has left the group', async () => (await ended.getAttribute('aria-expanded')) === 'false')
+  await ended.click()
   await agent('Old task').click()
   await page.getByRole('button', { name: 'Remove', exact: true }).click()
   await until('removed', async () => (await agent('Old task').count()) === 0)
-  await page.getByRole('button', { name: /^Ended/ }).click()
   await agent('Unmerged work').click()
   await page.getByRole('button', { name: 'Remove', exact: true }).click()
   await page.getByText('commits that are not merged').waitFor()

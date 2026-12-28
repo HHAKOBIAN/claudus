@@ -68,7 +68,7 @@ await step('puts a file back, and keeps the thrown away version in the trash', a
   assert.ok(existsSync(join(tree, 'src/price.test.ts')))
   await page.locator('.change', { hasText: 'price.test.ts' }).hover()
   await page.getByRole('button', { name: 'Undo the changes to src/price.test.ts' }).click()
-  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await until('deleted', () => !existsSync(join(tree, 'src/price.test.ts')))
   assert.ok(readdirSync(at('trash')).some((f) => f.startsWith('price.test.ts-')))
 })
