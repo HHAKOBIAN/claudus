@@ -61,11 +61,12 @@ export function watch(
   let before: Map<string, string> | undefined
   let timer: NodeJS.Timeout | undefined
   let running: Promise<SessionsUpdate> | undefined
+  let next: Promise<SessionsUpdate> | undefined
   let stopped = false
 
-  const refresh = (): Promise<SessionsUpdate> =>
-    (running ??= (async () => {
-      const update = await fetchSessions()
+  const ask = (): Promise<SessionsUpdate> =>
+    (running = (async () => {
+      const update = await fetchSessions().finally(() => (running = undefined))
       if (!stopped) {
         if (!update.error) {
           const now = new Map(update.sessions.map((s) => [keyOf(s), bucketOf(s)]))
@@ -76,9 +77,16 @@ export function watch(
         }
         onUpdate(update)
       }
-      running = undefined
       return update
     })())
+  /** Never gives an answer that was already on its way: it may be older than what the caller just did. */
+  const refresh = (): Promise<SessionsUpdate> => {
+    if (!running) return ask()
+    return (next ??= running.catch(() => {}).then(() => {
+      next = undefined
+      return ask()
+    }))
+  }
 
   const loop = async (): Promise<void> => {
     await refresh()

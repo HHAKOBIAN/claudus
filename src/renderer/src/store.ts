@@ -234,10 +234,15 @@ export async function paneExited(pane: Pane, code: number, agent?: string): Prom
   pane.exit = code
   if (signedIn?.id === pane.id) signedIn.done(code === 0, pane.id)
   if (pane.req.kind !== 'dispatch' || code !== 0) return
-  await window.api.refresh()
+  let s: Session | undefined
+  for (let i = 0; i < 6 && !s; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 300))
+    await window.api.refresh()
+    s = state.sessions.find((x) => x.id === agent)
+    if (!agent) break
+  }
   const wasShown = state.activeExtra === pane.id
   closePane(pane.id)
-  const s = agent && state.sessions.find((x) => x.id === agent)
   if (!s) return toast('Started. It appears in the list in a moment.')
   hooks.started(keyOf(s), pane.req.prompt)
   if (wasShown) select(keyOf(s))
