@@ -61,13 +61,16 @@ await step('finds and downloads the newer version', async () => {
   await page.locator('.bar').getByRole('button', { name: 'Restart to update' }).waitFor({ timeout: 60000 * patience })
 })
 await step('closes, replaces itself and opens again', async () => {
-  const closed = app.waitForEvent('close', { timeout: 60000 * patience })
-  await page.locator('.bar').getByRole('button', { name: 'Restart to update' }).click()
-  await closed
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const end = Date.now() + 60000 * patience
+  // Playwright's own event also waits for the output to end, and a new version that the old one starts can hold on to that.
+  const old = app.process()
+  await page.locator('.bar').getByRole('button', { name: 'Restart to update' }).click()
+  while (old.exitCode === null && old.signalCode === null) { assert.ok(Date.now() < end, 'it did not close'); await sleep(200) }
   while (installed() !== wanted) { assert.ok(Date.now() < end, `still ${installed()}`); await sleep(500) }
   while (!running().length) { assert.ok(Date.now() < end, 'it did not open again'); await sleep(500) }
+  await sleep(4000)
+  assert.ok(running().length, 'it opened, but did not stay open')
 })
 for (const pid of running()) { try { process.kill(Number(pid), 'SIGKILL') } catch { /* It ended with another one. */ } }
 console.log(`Updated ${image ? 'the AppImage' : `from ${before} to ${installed()}`}`)
