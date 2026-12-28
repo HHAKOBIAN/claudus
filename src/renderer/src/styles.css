@@ -39,6 +39,12 @@ kbd { font: 11px var(--ui); color: var(--dim); background: var(--soft); border-r
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--dim); }
 .dot.needs { background: var(--needs); border-color: var(--needs); }
 .dot.working { background: var(--accent); border-color: var(--accent); animation: pulse 1.8s ease-in-out infinite; }
+/* One fact in a row, such as the model of a chat. Most of them open a menu. */
+.fact { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
+.fact:hover:not(.still) { background: var(--hover); }
+.fact svg { width: 12px; color: var(--dim); }
+.fact.on svg { color: var(--green); }
+
 .dot.ready { border-color: var(--green); }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }

@@ -19,6 +19,8 @@ export interface Pane {
   ready: boolean
   /** Permission mode written on the screen of Claude Code. */
   mode: string
+  /** Its screen says whether ultracode is on, now and then. */
+  ultracode?: boolean
   /** A screen such as /usage is open, or a starting agent asks something, so the terminal is shown. */
   peek: boolean
   exit?: number

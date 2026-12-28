@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Template } from '../../../shared/extensions'
-import { EFFORTS, MODELS, type PastChat } from '../../../shared/types'
+import { byValue, LEVELS } from '../../../shared/models'
+import type { PastChat } from '../../../shared/types'
 import { account } from '../account'
 import { canRemote, composer, draft, moveChat, options, pick } from '../chat'
+import { models } from '../models'
 import { running } from '../settings'
 import { REMOTE } from '../words'
 import { openPast, pickFolder, projectOf, state } from '../store'
 import Composer from './Composer.vue'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
+import ModelMenu from './ModelMenu.vue'
 
 const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
-const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
+const model = computed(() => byValue(models.value, options.value.model))
 const places = computed(() => [...new Set([state.folder, ...state.folders, ...state.sessions.map((s) => projectOf(s.cwd))].filter((p): p is string => !!p))])
 
 const OWN: Pick<Template, 'title' | 'prompt' | 'permissionMode'>[] = [
@@ -84,14 +87,7 @@ function day(at: number): string {
           <hr /><button class="entry" @click="close(), pickFolder()"><Icon name="plus" /><strong>Open another folder…</strong></button>
         </template>
       </Menu>
-      <Menu label="Model and effort" up>
-        <template #button><span class="fact">{{ options.model ? cap(options.model) : 'Default model' }}<span v-if="options.effort" class="dim">{{ options.effort }}</span><Icon name="down" /></span></template>
-        <template #default="{ close }">
-          <button v-for="m in MODELS" :key="m" class="entry" @click="close(), pick({ model: m })"><Icon v-if="options.model === m" name="check" /><span v-else class="none" /><strong>{{ m ? cap(m) : 'Default model' }}</strong></button>
-          <hr /><p class="dim">Effort: how long Claude thinks</p>
-          <div class="levels"><button v-for="e in EFFORTS" :key="e" class="btn" :class="{ primary: options.effort === e }" @click="pick({ effort: e })">{{ e ? cap(e) : 'Default' }}</button></div>
-        </template>
-      </Menu>
+      <ModelMenu up :name="model?.name || options.model || 'Default model'" :model="model" :usual="!options.model" :effort="options.effort" :levels="model ? model.efforts : LEVELS" :ultracode="!!options.ultracode" :can-ultracode="!!model?.ultracode" note="Only for this chat." @tune="pick" />
       <Menu label="When Claude asks you" up>
         <template #button><span class="fact">{{ MODES.find((m) => m.key === options.permissionMode)?.name }}<Icon name="down" /></span></template>
         <template #default="{ close }"><button v-for="m in MODES" :key="m.key" class="entry" @click="close(), pick({ permissionMode: m.key })"><Icon v-if="options.permissionMode === m.key" name="check" /><span v-else class="none" /><strong>{{ m.name }}</strong><small>{{ m.about }}</small></button></template>
@@ -117,12 +113,7 @@ section input { width: 180px !important; height: 26px; }
 .past .dim { flex: none; font-size: 12px; line-height: 19px; }
 .none, .all { padding: 5px 0; font-size: 12px; }
 .all:hover { color: var(--text); }
-.opts { display: flex; flex: none; flex-wrap: wrap; width: calc(100% - 16px); max-width: 844px; margin: -4px auto 6px; }
-.fact { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 7px; font-size: 12px; white-space: nowrap; color: var(--dim); }
-.fact:hover { background: var(--hover); color: var(--text); }
-.fact svg { width: 12px; }
-.fact.on svg { color: var(--green); }
+.opts { color: var(--dim); display: flex; flex: none; flex-wrap: wrap; width: calc(100% - 16px); max-width: 844px; margin: -4px auto 6px; }
+.opts :deep(.fact:hover) { color: var(--text); }
 .places { max-height: 300px; overflow-y: auto; }
-.levels { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 6px; }
-.levels .btn { padding: 0 8px; height: 26px; font-size: 12px; }
 </style>

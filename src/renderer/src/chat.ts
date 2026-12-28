@@ -1,13 +1,15 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import type { ChatItem, Todo } from '../../shared/chat'
+import { modelName, type Chat, type ChatItem, type Todo } from '../../shared/chat'
+import { byId, byValue, LEVELS } from '../../shared/models'
 import { bucketOf, canAttach, keyOf } from '../../shared/sessions'
-import type { NewAgent } from '../../shared/types'
-import { account } from './account'
+import type { NewAgent, Session } from '../../shared/types'
+import { account, stats } from './account'
+import { models, refreshModels } from './models'
 import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, projectOf, root, screens, selected, state, subagent, toast, type Pane } from './store'
 
 export const items = shallowRef<ChatItem[]>([])
-export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', cut: false, missing: false, loaded: false })
+export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], cut: false, missing: false, loaded: false })
 
 export interface Draft { text: string; refs: string[]; images: string[] }
 const drafts = reactive({} as Record<string, Draft>)
@@ -30,7 +32,7 @@ export const mode = computed(() => pane.value?.mode || chat.mode)
 
 watch(() => [selected.value?.sessionId, selected.value?.cwd, state.subagent] as const, ([id, cwd, sub]) => {
   if (id === chat.sessionId && sub === chat.subagent) return
-  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', cut: false, missing: !id, loaded: !id })
+  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', ultracode: undefined, cut: false, missing: !id, loaded: !id })
   items.value = []
   void (id && cwd ? window.api.followChat(id, cwd, sub) : window.api.closeChat())
 }, { immediate: true })
@@ -38,7 +40,9 @@ watch(() => [selected.value?.sessionId, selected.value?.cwd, state.subagent] as 
 window.api.onChat(({ sessionId, subagent: sub, from, items: changed, ...rest }) => {
   if (sessionId !== chat.sessionId || sub !== chat.subagent) return
   items.value = [...items.value.slice(0, from), ...changed]
-  Object.assign(chat, rest, { loaded: true })
+  // Newer than what the screen said before.
+  if (chat.loaded && pane.value && rest.ultracode && rest.ultracode.id !== chat.ultracode?.id) pane.value.ultracode = rest.ultracode.on
+  Object.assign(chat, { ultracode: undefined }, rest, { loaded: true })
   const said = changed.flatMap((i) => (i.kind === 'user' ? [i.text] : []))
   if (said.length) pending.value = pending.value.filter((p) => p.key !== state.selected || !said.some((t) => same(t, p.text)))
 })
@@ -67,9 +71,12 @@ type Options = Omit<NewAgent, 'prompt'>
 export const canRemote = computed(() => account.value?.method === 'claude.ai')
 /** Picked for the next new chat only. What isn't picked comes from the settings. */
 const picked = reactive({} as Partial<Options>)
-export const options = computed<Options>(() => ({
-  name: '', model: settings.model, effort: settings.effort, permissionMode: settings.permissionMode, remote: canRemote.value ? settings.remote : undefined, ...picked
-}))
+export const options = computed<Options>(() => {
+  const o = { name: '', model: settings.model, effort: settings.effort, permissionMode: settings.permissionMode, remote: canRemote.value ? settings.remote : undefined, ultracode: models.value.usual.ultracode, ...picked }
+  const m = byValue(models.value, o.model)
+  // Not every model has every level, and not every model can use ultracode.
+  return { ...o, effort: !m || m.efforts.includes(o.effort) ? o.effort : '', ultracode: !!m?.ultracode && o.ultracode }
+})
 export const pick = (change: Partial<Options>): void => void Object.assign(picked, change)
 function forgetPicks(): void {
   for (const k of Object.keys(picked) as (keyof Options)[]) delete picked[k]
@@ -111,7 +118,9 @@ function start(text: string, images: string[]): boolean {
   const prompt = [...images.map(asMention), text].filter(Boolean).join(' ')
   if (s) dispatch(at, { prompt, name: '', model: '', effort: '', permissionMode: '', remote: canRemote.value ? settings.remote : undefined }, { sessionId: s.sessionId!, copy: s.kind !== 'past' })
   else {
-    dispatch(at, { ...options.value, prompt })
+    const { ultracode, ...rest } = options.value
+    // Only said when it differs from what Claude Code would do by itself.
+    dispatch(at, { ...rest, ...(ultracode || models.value.usual.ultracode ? { ultracode } : {}), prompt })
     forgetPicks()
   }
   return true
@@ -126,9 +135,9 @@ hooks.started = (key, text) => {
 /** Puts the text of a chat that could not start back in the message. */
 export function retry(p: Pane): void {
   if (p.req.kind !== 'dispatch') return
-  const { prompt, resume, root: at, name, model, effort, permissionMode } = p.req
+  const { prompt, resume, root: at, name, model, effort, permissionMode, ultracode } = p.req
   closePane(p.id)
-  if (!resume) return newChat({ root: at, prompt, name, model, effort, permissionMode })
+  if (!resume) return newChat({ root: at, prompt, name, model, effort, permissionMode, ultracode })
   state.activeExtra = null
   draft.value.text = prompt
   composer.focus()
@@ -142,6 +151,12 @@ const MODES: [RegExp, string][] = [
 /** Claude Code writes the mode under its prompt: "⏸ plan mode on". */
 export const modeOn = (screen: string): string => MODES.find(([re]) => re.test(screen))?.[1] ?? ''
 
+/** Now and then it also writes the effort there: "◐ medium · ultracode · /effort". */
+export function ultracodeOn(screen: string): boolean | undefined {
+  const m = /\b(?:low|medium|high|xhigh|max)( · ultracode)? · \/effort\s*$/m.exec(screen)
+  return m ? !!m[1] : undefined
+}
+
 /** Waits until Claude Code shows its prompt. A stopped agent needs a few seconds to start again. */
 async function promptReady(p: Pane): Promise<boolean> {
   for (let i = 0; i < 125 && p.exit === undefined; i++) {
@@ -152,9 +167,11 @@ async function promptReady(p: Pane): Promise<boolean> {
   return false
 }
 
-/** Sends a message, or a command, to the agent on screen. */
-export async function submit(text: string, images: string[] = [], force = false): Promise<boolean> {
-  const s = selected.value
+/**
+ * Sends a message, or a command, to an agent: the one on screen, unless another is given.
+ * yes: the question that the person has answered already by choosing this command.
+ */
+export async function submit(text: string, images: string[] = [], force = false, s: Session | null = selected.value, yes?: RegExp): Promise<boolean> {
   const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim()
   if ((!clean && !images.length) || sending.value) return false
   if (!s || !canAttach(s)) return start(clean, images)
@@ -179,7 +196,7 @@ export async function submit(text: string, images: string[] = [], force = false)
     }
     if (p.draft && !force) {
       toast('There is unsent text in the terminal of this agent. This message would be added to it.', {
-        label: 'Send anyway', run: () => void submit(text, images, true)
+        label: 'Send anyway', run: () => void submit(text, images, true, s)
       })
       return false
     }
@@ -198,7 +215,7 @@ export async function submit(text: string, images: string[] = [], force = false)
     await window.api.ptyInput(p.id, '\r')
     p.draft = false
     if (command) {
-      if (known) void showScreen(p)
+      if (known) void showScreen(p, yes)
     } else {
       const mine = { key, text: clean }
       pending.value.push(mine)
@@ -218,13 +235,19 @@ export async function submit(text: string, images: string[] = [], force = false)
 const promptGone = (p: Pane): boolean => !modeOn(screens.get(p.id)?.() ?? '')
 
 /** Some commands put a screen, such as a list to choose from, in place of the prompt. Show it for as long as it is there. */
-async function showScreen(p: Pane): Promise<void> {
+async function showScreen(p: Pane, yes?: RegExp): Promise<void> {
+  // With a question to answer, first give it the time to be drawn.
+  const enough = yes ? 8 : 3
   let seen = 0
-  for (let i = 0; i < 30 && seen < 3; i++) {
+  for (let i = 0; i < 30 && seen < enough; i++) {
     await wait(120)
     seen = promptGone(p) ? seen + 1 : 0
+    if (!yes?.test(screens.get(p.id)?.() ?? '')) continue
+    await window.api.ptyInput(p.id, '\r')
+    yes = undefined
+    i = seen = 0
   }
-  if (seen < 3) return
+  if (seen < enough) return
   p.peek = true
   for (seen = 0; seen < 3 && p.peek && p.exit === undefined;) {
     await wait(200)
@@ -266,6 +289,77 @@ export async function setMode(target: string): Promise<void> {
   }
   p.mode = modeOn(screens.get(p.id)?.() ?? '') || p.mode
   if (p.mode !== target) toast('This mode is not available in this conversation.')
+}
+
+// ---- Model, effort and ultracode of a chat that runs ----
+
+export interface Tune { model?: string; effort?: string; ultracode?: boolean }
+const COMMANDS = [
+  ['model', (v: unknown) => `/model ${v}`],
+  ['effort', (v: unknown) => `/effort ${v}`],
+  ['ultracode', (v: unknown) => `/effort ultracode ${v ? 'on' : 'off'}`]
+] as const
+/** Once a chat has started, Claude Code warns that the new model has to read all of it. The menu says so before the choice. */
+const SWITCH = /Switch model\?[\s\S]*[❯>]\s*1\.\s*Yes, switch to/
+/** What the person picked, for each agent, until Claude Code reports it. */
+const tunes = reactive({} as Record<string, { want: Tune; left: (keyof Tune)[] }>)
+
+/** What the chat on screen runs with: what was just picked, or else what Claude Code reports. */
+export const running = computed(() => {
+  const want = tunes[state.selected ?? '']?.want ?? {}
+  const model = want.model ? byValue(models.value, want.model) : byId(models.value, stats.value?.modelId || chat.model)
+  return {
+    model,
+    name: (want.model && model?.name) || stats.value?.model || modelName(chat.model),
+    // Another model has a level of its own, which it reports in a moment.
+    effort: want.effort ?? (want.model ? '' : stats.value?.effort ?? ''),
+    levels: model?.efforts ?? (stats.value?.effort ? LEVELS : []),
+    ultracode: want.ultracode ?? pane.value?.ultracode ?? chat.ultracode?.on ?? stats.value?.ultracode ?? false
+  }
+})
+
+/** Changes the agent on screen with Claude Code's own commands, one after the other. */
+export function tune(change: Tune): void {
+  const s = selected.value
+  if (!s || !canAttach(s)) return
+  const key = keyOf(s)
+  const busy = key in tunes
+  const t = (tunes[key] ??= { want: {}, left: [] })
+  if (change.model) {
+    delete t.want.effort
+    t.left = t.left.filter((k) => k !== 'effort')
+  }
+  Object.assign(t.want, change)
+  t.left = COMMANDS.map(([k]) => k).filter((k) => k in change || t.left.includes(k))
+  if (!busy) void tell(s, key)
+}
+
+async function tell(s: Session, key: string): Promise<void> {
+  const t = tunes[key]
+  let usual = false
+  try {
+    // Afterwards, wait a little for Claude Code to report the change.
+    for (let quiet = 0; quiet < 15; quiet++) {
+      // With the arrow keys the slider passes several levels. Only the last one counts.
+      await wait(400)
+      const next = t.left[0]
+      if (!next) continue
+      while (sending.value) await wait(100)
+      quiet = 0
+      t.left = t.left.filter((k) => k !== next)
+      if (!(await submit(COMMANDS.find(([k]) => k === next)![1](t.want[next]), [], false, s, next === 'model' ? SWITCH : undefined))) return
+      // Time for that question, before the next command is typed.
+      if (next === 'model') await wait(1500)
+      usual ||= next !== 'ultracode'
+    }
+    // Model and effort are reported at once. Ultracode is not while Claude finishes an answer, so what was sent counts.
+    const p = state.panes.find((x) => x.agent === key)
+    if (p && t.want.ultracode !== undefined) p.ultracode = t.want.ultracode
+  } finally {
+    delete tunes[key]
+    // Claude Code keeps the model and the level for the next chats too.
+    if (usual) void refreshModels()
+  }
 }
 
 export const switching = ref(false)

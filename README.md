@@ -35,7 +35,8 @@ The installers are not signed yet, so your system warns you the first time:
 - Every step while it happens: what Claude reads, edits and runs, what its commands print, and how far it is with its tasks.
 - The eye button chooses how much you see: only final answers, short steps or everything, with or without reasoning.
 - Subagents appear under the agent that started them. Open one to read what it did.
-- Shows the model, the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.
+- Pick the model by its version, set the effort on a slider, and switch Ultracode on or off, also in a chat that is running.
+- Shows the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.
 
 **Check and commit**
 - The files and changes of the worktree Claude is editing, next to the chat. Select code and ask Claude to explain, fix or test it.

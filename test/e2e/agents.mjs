@@ -32,7 +32,7 @@ await step('starts the prompt audit as a new agent', async () => {
 await step('shows context, model and limits that the agent reports', async () => {
   await until('context', async () => (await page.getByRole('meter', { name: 'Context' }).getAttribute('aria-valuenow').catch(() => '')) === '12')
   await until('5 hours', async () => (await page.getByRole('meter', { name: '5 h' }).getAttribute('aria-valuenow')) === '34')
-  assert.match(await page.getByRole('button', { name: 'Model and effort' }).textContent(), /Opus 5\.6\s*high/)
+  assert.match(await page.getByRole('button', { name: 'Model and effort' }).textContent(), /Opus 5\.6\s*High/)
 })
 await step('stops an agent and keeps its conversation', async () => {
   await agent('Price currency').click()

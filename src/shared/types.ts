@@ -81,6 +81,8 @@ export interface NewAgent {
   model: string
   effort: string
   permissionMode: string
+  /** Claude plans the work and shares it out over several agents. Undefined leaves it to Claude Code. */
+  ultracode?: boolean
   /** Claude Code's Remote Control: follow and answer from claude.ai or a phone. Undefined leaves it to Claude Code. */
   remote?: boolean
 }
@@ -106,6 +108,7 @@ export interface ProjectCommand {
   source: 'project' | 'personal'
 }
 
+/** For extensions: short names, which always mean the newest version. */
 export const MODELS = ['', 'opus', 'sonnet', 'haiku', 'fable'] as const
 export const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 export const PERMISSION_MODES = ['', 'plan', 'manual', 'acceptEdits', 'auto'] as const

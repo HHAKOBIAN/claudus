@@ -1,4 +1,5 @@
-import { EFFORTS, MODELS, PERMISSION_MODES } from './types'
+import { isModel } from './models'
+import { EFFORTS, PERMISSION_MODES } from './types'
 
 /** final: only the answer. steps: also what Claude did, in short groups. all: every step by itself. */
 export type Detail = 'final' | 'steps' | 'all'
@@ -54,6 +55,6 @@ export function cleanSettings(value: unknown): Settings {
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'),
-    model: one(v.model, MODELS, ''), effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
+    model: isModel(v.model) ? v.model : '', effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
   }
 }

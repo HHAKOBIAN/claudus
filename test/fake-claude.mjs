@@ -52,13 +52,43 @@ function transcript(s) {
   }
 }
 
+const FIVE = ['low', 'medium', 'high', 'xhigh', 'max']
+/** Name, usual level, levels, older. */
+const MODELS = {
+  opus: ['claude-opus-5-6', 'Opus 5.6', 'high', FIVE], fable: ['claude-fable-5-2', 'Fable 5.2', 'medium', FIVE],
+  sonnet: ['claude-sonnet-5-6', 'Sonnet 5.6', 'medium', FIVE], haiku: ['claude-haiku-5-5', 'Haiku 5.5', 'medium', FIVE],
+  'claude-opus-4-6': ['claude-opus-4-6', 'Opus 4.6', 'high', ['low', 'medium', 'high', 'max'], true],
+  'claude-haiku-4-5-20251001': ['claude-haiku-4-5-20251001', 'Haiku 4.5', null, [], true]
+}
+/** What Claude Code answers when a program asks it about models and settings. */
+function answerRequests() {
+  let model = 'opus'
+  let rest = ''
+  process.stdin.on('data', (d) => {
+    const lines = (rest + d).split('\n')
+    rest = lines.pop()
+    for (const { request_id, request } of lines.filter(Boolean).map((l) => JSON.parse(l))) {
+      const [id, , effort, levels] = MODELS[request.model ?? model]
+      let response = {}
+      if (request.subtype === 'set_model') model = request.model
+      else if (request.subtype === 'get_settings') response = { applied: { model: id, effort, ultracode: false, ultracodeAvailable: levels.includes('xhigh') } }
+      else if (request.subtype === 'initialize') {
+        const row = (value, [resolvedModel, displayName, , all, overflow]) => ({ value, resolvedModel, displayName, description: 'For tests', ...(all.length ? { supportsEffort: true, supportedEffortLevels: all } : {}), overflow })
+        response = { models: [{ ...row('default', MODELS.opus), displayName: 'Default (recommended)', description: 'Opus 5.6 · For tests' }, ...Object.entries(MODELS).map(([k, m]) => row(k, m))] }
+      }
+      console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response } }))
+    }
+  })
+}
+
 function statusLine(s, used) {
   if (!s.statusLine) return
+  const model = MODELS[s.model ?? 'opus']
   execSync(s.statusLine, {
     // On Windows, Claude Code uses the bash that comes with git.
     ...(process.platform === 'win32' ? { shell: 'C:\\Program Files\\Git\\bin\\bash.exe' } : {}),
     input: JSON.stringify({
-      session_id: s.sessionId, version: '2.1.355', model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' }, effort: { level: 'high' }, cost: { total_cost_usd: 0.42 },
+      session_id: s.sessionId, version: '2.1.355', model: { id: model[0], display_name: model[1] }, ...(s.effort ?? model[2] ? { effort: { level: s.effort ?? model[2] } } : {}), cost: { total_cost_usd: 0.42 },
       context_window: { used_percentage: used, total_input_tokens: used * 10000, context_window_size: 1000000 },
       rate_limits: { five_hour: { used_percentage: 34, resets_at: Math.floor(Date.now() / 1000) + 7800 } }
     })
@@ -77,13 +107,18 @@ function attach(id) {
   let screen = s.status === 'waiting' ? 'ask' : 'prompt'
   let remote = !!s.remote
   let choice = 1
+  /** The level only shows for a while after it has changed. */
+  let said = false
+  /** The model that waits for a yes. */
+  let asked = ''
   const draw = () => {
     const out = ['\x1b[2J\x1b[H' + dim(`[stand-in session: ${s.name ?? id}]`), '']
     if (screen === 'ask') out.push('\x1b[1mBash command\x1b[0m', '  npm test -- checkout', '', 'Do you want to proceed?', '\x1b[34m❯ 1. Yes\x1b[0m', '  2. Yes, and don\'t ask again for npm test', '  3. No, and tell Claude what to do differently', '', dim('Esc to cancel'))
     else if (screen === 'usage') out.push('\x1b[1mUsage\x1b[0m', '  Current week  47% used', '', dim('Esc to close'))
+    else if (screen === 'switch') out.push('\x1b[1mSwitch model?\x1b[0m', '  Your next response will be slower and use more tokens', '', `  ❯ 1. Yes, switch to ${MODELS[asked][1]}`, '    2. No, go back', '', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-on') out.push('Remote Control', '  Take this session with you.', '  ❯ 1. Enable Remote Control', '    2. Never mind', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-off') out.push('Remote Control', '  This session is available in the Claude mobile app.', `  ${choice === 0 ? '❯' : ' '} Disconnect this session`, `  ${choice === 1 ? '❯' : ' '} Continue`, dim('enter to select · esc to close'))
-    else out.push(dim('─'.repeat(40)), `❯ ${typed.replaceAll('\n', '\r\n  ')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}`)
+    else out.push(dim('─'.repeat(40)), `❯ ${typed.replaceAll('\n', '\r\n  ')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}${said ? `   ◐ ${find().effort ?? 'high'}${find().ultracode ? ' · ultracode' : ''} · /effort` : ''}`)
     process.stdout.write(out.join('\r\n'))
   }
   const enter = () => {
@@ -104,6 +139,25 @@ function attach(id) {
     if (text.startsWith('/context')) {
       file.add('user', '<command-name>/context</command-name>')
       return file.add('user', '<local-command-stdout>Context usage: 61k of 1M tokens</local-command-stdout>')
+    }
+    if (text.startsWith('/model ')) {
+      asked = text.slice(7)
+      screen = 'switch'
+      return
+    }
+    obey(text)
+  }
+  const obey = (text) => {
+    const [, what, value, onOff] = /^\/(model|effort) (\S+)(?: (on|off))?$/.exec(text) ?? []
+    if (what) {
+      const answer = value === 'ultracode' ? `Ultracode ${onOff ?? 'on'}${onOff === 'off' ? '.' : ' (this session only):'} Effort stays high.` : `Set ${what} to ${value} and saved as your default for new sessions`
+      patch(id, value === 'ultracode' ? { ultracode: onOff !== 'off' } : what === 'model' ? { model: value, effort: undefined } : { effort: value })
+      said = value !== 'ultracode'
+      // Not written down while Claude finishes an answer, and the screen doesn't say it either.
+      if (value === 'ultracode') return
+      file.add('user', `<command-name>/${what}</command-name><command-args>${text.split(' ').slice(1).join(' ')}</command-args>`)
+      file.add('user', `<local-command-stdout>${answer}</local-command-stdout>`)
+      return statusLine(find(), 12)
     }
     if (text.startsWith('/')) return file.add('user', `<command-name>${text.split(' ')[0]}</command-name><command-args>${text.split(' ').slice(1).join(' ')}</command-args>`)
     file.add('user', text, { permissionMode: MODES[mode][1] })
@@ -128,6 +182,10 @@ function attach(id) {
         log({ answered: id })
         screen = 'prompt'
         patch(id, { status: 'busy', state: 'working', waitingFor: undefined })
+      } else if (screen === 'switch') {
+        if (part !== '\r' && part !== '\x1b') continue
+        screen = 'prompt'
+        if (part === '\r') obey(`/model ${asked}`)
       } else if (screen.startsWith('rc-')) {
         if (part === '\x1b[A') choice = 0
         else if (part === '\r' || part === '\x1b') {
@@ -160,7 +218,7 @@ function attach(id) {
 }
 
 const command = args.includes('--bg') ? 'bg' : args[0]
-if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, ...s }) => s)))
+if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, model: ____, effort: _____, ultracode: ______, ...s }) => s)))
 else if (command === 'stop') {
   log({ stopped: args[1] })
   patch(args[1], { status: undefined, state: 'stopped' })
@@ -190,7 +248,8 @@ else if (command === 'auth') {
   console.log(read('account.json').email === 'grace@example.com'
     ? 'Current session: 5% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 8% used · day 1 of 7 · resets Jan 4 at 9am (Europe/Paris)'
     : 'Current session: 21% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 83% used · resets Jan 2, 2027 at 6pm (Europe/Paris)')
-} else if (command === '-p') {
+} else if (command === '-p' && args.includes('--input-format')) answerRequests()
+else if (command === '-p') {
   // Words a commit message.
   let input = ''
   process.stdin.on('data', (d) => (input += d))
@@ -216,7 +275,7 @@ else if (command === 'auth') {
   const name = flag('name')
   const resume = flag('resume')
   if (resume && !args.includes('--fork-session')) write('sessions.json', read('sessions.json').filter((x) => x.sessionId !== resume))
-  const s = { id, sessionId: resume && !args.includes('--fork-session') ? resume : randomUUID(), name: name ?? (resume ? 'Continued' : undefined), remote: JSON.parse(settings).remoteControlAtStartup, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), statusLine: JSON.parse(settings).statusLine.command }
+  const s = { id, sessionId: resume && !args.includes('--fork-session') ? resume : randomUUID(), name: name ?? (resume ? 'Continued' : undefined), remote: JSON.parse(settings).remoteControlAtStartup, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), model: flag('model'), effort: flag('effort'), ultracode: JSON.parse(settings).ultracode, statusLine: JSON.parse(settings).statusLine.command }
   write('sessions.json', [...read('sessions.json'), s])
   live(s, s.remote)
   transcript(s).add('user', args.at(-1).trim())

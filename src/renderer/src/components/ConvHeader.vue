@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { modelName, tokenText } from '../../../shared/chat'
+import { computed, ref, watch } from 'vue'
+import { tokenText } from '../../../shared/chat'
 import { bucketOf, canAttach, displayName, statusText } from '../../../shared/sessions'
-import { EFFORTS, MODELS, type Session } from '../../../shared/types'
+import type { Session } from '../../../shared/types'
 import { REMOTE } from '../words'
 import { account, stats } from '../account'
-import { canRemote, chat, chatting, mode, setMode, setRemote, showTerminal, submit, switching } from '../chat'
+import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
 import { removeAgent, reviewChanges, state, stopAgent } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 import Meter from './Meter.vue'
+import ModelMenu from './ModelMenu.vue'
 import ViewOptions from './ViewOptions.vue'
 
 const props = defineProps<{ s: Session }>()
 const bucket = computed(() => bucketOf(props.s))
 const mine = computed(() => canAttach(props.s))
-const model = computed(() => stats.value?.model || modelName(chat.model))
-const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
+const modelMenu = ref<InstanceType<typeof ModelMenu>>()
+// Claude Code can ask something else about the model. The menu would be in front of the question.
+watch(() => pane.value?.peek, (peek) => { if (peek) modelMenu.value?.close() })
 
 const openPr = (url: string): void => void window.api.openLink(url)
 
@@ -43,17 +45,8 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
     <div class="facts">
       <button v-if="stats?.pr" class="fact link" :title="`Open ${stats.pr.kind} ${stats.pr.number} in the browser`" @click="openPr(stats.pr.url)">{{ stats.pr.kind }} {{ stats.pr.kind === 'MR' ? '!' : '#' }}{{ stats.pr.number }}<span v-if="stats.pr.state" class="dim">{{ stats.pr.state }}</span></button>
 
-      <Menu v-if="mine && model" label="Model and effort">
-        <template #button><span class="fact">{{ model }}<span v-if="stats?.effort" class="dim">{{ stats.effort }}</span><Icon name="down" /></span></template>
-        <template #default="{ close }">
-          <p class="dim">Model. Also becomes your default for new agents.</p>
-          <button v-for="m in MODELS.filter(Boolean)" :key="m" class="entry" @click="close(), submit(`/model ${m}`)"><Icon v-if="model.toLowerCase().startsWith(m)" name="check" /><span v-else class="none" /><strong>{{ cap(m) }}</strong></button>
-          <hr />
-          <p class="dim">Effort: how long Claude thinks</p>
-          <div class="levels"><button v-for="e in EFFORTS.filter(Boolean)" :key="e" class="btn" :class="{ primary: stats?.effort === e }" @click="close(), submit(`/effort ${e}`)">{{ cap(e) }}</button></div>
-        </template>
-      </Menu>
-      <span v-else-if="model" class="fact still">{{ model }}</span>
+      <ModelMenu v-if="mine && running.name" ref="modelMenu" :key="s.id" :name="running.name" :model="running.model" :effort="running.effort" :levels="running.levels" :ultracode="running.ultracode" :can-ultracode="running.ultracode || !!running.model?.ultracode" note="A new model reads the whole chat again, so the next answer is slower and uses more tokens. Model and effort are kept for your next chats, Max and Ultracode are not." @tune="tune" />
+      <span v-else-if="running.name" class="fact still">{{ running.name }}</span>
 
       <Menu v-if="mine && modeName" label="When Claude asks you">
         <template #button><span class="fact">{{ modeName }}<Icon name="down" /></span></template>
@@ -97,15 +90,9 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 .who span { flex: 0 100 auto; font-size: 12px; }
 .why { color: var(--needs); }
 .facts { display: flex; align-items: center; flex: none; }
-.fact { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
-.fact:hover:not(.still) { background: var(--hover); }
-.fact svg { width: 12px; color: var(--dim); }
 .link { color: var(--accent); }
-.fact.on svg { color: var(--green); }
 .small { width: 24px; height: 26px; }
 .small svg { width: 13px; }
-.levels { display: flex; gap: 4px; padding: 4px 8px 6px; }
-.levels .btn { padding: 0 8px; height: 26px; font-size: 12px; }
 /* Not enough room for one row: the name and actions first, the facts underneath. */
 @container (max-width: 700px) {
   .bar { flex-wrap: wrap; row-gap: 2px; }
@@ -113,5 +100,5 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
   .facts { order: 3; flex: 1 1 auto; min-width: 0; margin-left: -7px; }
   .changed { order: 4; height: 26px; }
 }
-@container (max-width: 440px) { .facts :deep(.track), .fact .dim, .word { display: none; } }
+@container (max-width: 440px) { .facts :deep(.fact .track), .facts :deep(.fact .dim), .word { display: none; } }
 </style>

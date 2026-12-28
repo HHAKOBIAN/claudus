@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { open } from './world.mjs'
+
+const w = await open('models')
+const { page, step, until, menu, sent, log, shot } = w
+const box = page.getByLabel('Message', { exact: true })
+const button = page.getByRole('button', { name: 'Model and effort' })
+const group = page.getByRole('group', { name: 'Model and effort' })
+const slider = group.getByRole('slider', { name: 'Effort' })
+const model = (name) => group.getByRole('radio', { name, exact: false })
+const text = async () => (await button.textContent()).replace(/\s+/g, ' ').trim()
+const shows = (what) => until(`the button says ${what}`, async () => (await text()) === what)
+const picked = (name) => until(`${name} is picked`, async () => (await model(name).getAttribute('aria-checked')) === 'true')
+
+await step('names the model a new chat gets, with its version and effort', async () => {
+  await page.getByRole('button', { name: 'Upgrade to Node 24' }).first().click()
+  await menu('new-chat')
+  await shows('Opus 5.6High')
+})
+await step('stays open while model, effort and ultracode are picked', async () => {
+  await button.click()
+  await model('Sonnet 5.6').click()
+  await picked('Sonnet 5.6')
+  await shows('Sonnet 5.6Medium')
+  await slider.focus()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await shows('Sonnet 5.6Extra high')
+  await group.getByRole('switch', { name: 'Ultracode' }).click()
+  await shows('Sonnet 5.6Extra highUltracode')
+  assert.ok(await group.isVisible())
+  await shot('model-new-chat')
+})
+await step('offers only what a model can do', async () => {
+  await group.getByRole('button', { name: 'Earlier versions' }).click()
+  await model('Opus 4.6').click()
+  await picked('Opus 4.6')
+  assert.equal(await slider.getAttribute('max'), '3')
+  assert.equal(await group.getByRole('switch', { name: 'Ultracode' }).count(), 0)
+  await model('Haiku 4.5').click()
+  await group.getByText('Haiku 4.5 has no effort levels').waitFor()
+  await shows('Haiku 4.5')
+  // Going back brings back what was picked for the chat.
+  await model('Sonnet 5.6').click()
+  await shows('Sonnet 5.6Extra highUltracode')
+})
+await step('moves the slider with the mouse', async () => {
+  const b = await slider.boundingBox()
+  const x = (i) => b.x + 8 + ((b.width - 16) * i) / 4
+  await page.mouse.move(x(3), b.y + b.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x(1), b.y + b.height / 2, { steps: 4 })
+  assert.equal(await slider.getAttribute('aria-valuetext'), 'Medium')
+  await page.mouse.move(x(2), b.y + b.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await shows('Sonnet 5.6HighUltracode')
+  await page.keyboard.press('Escape')
+  await until('closed', async () => !(await group.isVisible()))
+})
+let id = ''
+await step('starts the chat with all three', async () => {
+  await box.fill('Rename the shop')
+  await box.press('Enter')
+  await until('started', () => log().some((l) => l.dispatch?.at(-1) === 'Rename the shop'))
+  const start = log().find((l) => l.dispatch?.at(-1) === 'Rename the shop')
+  assert.deepEqual(start.dispatch, ['--bg', '--model=sonnet', '--effort=high', 'Rename the shop'])
+  assert.equal(start.settings.ultracode, true)
+  await shows('Sonnet 5.6HighUltracode')
+  await until('attached', () => (id = log().findLast((l) => l.to)?.to ?? id) || true)
+})
+await step('changes a running chat, and stays open', async () => {
+  await button.click()
+  await model('Fable 5.2').click()
+  await picked('Fable 5.2')
+  await until('model sent', () => log().some((l) => l.sent && l.text === '/model fable'))
+  id = log().findLast((l) => l.text === '/model fable').sent
+  // Claude Code asks whether to switch. The choice in the menu was the answer.
+  await until('model changed', async () => (await page.getByText('Set model to fable').count()) === 1)
+  assert.ok(await group.isVisible())
+  await shows('Fable 5.2MediumUltracode')
+  await slider.focus()
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight']) await page.keyboard.press(k)
+  await until('effort sent', () => sent(id).includes('/effort max'))
+  // Not every level the slider passed on the way.
+  assert.equal(sent(id).filter((t) => /^\/effort (medium|high|xhigh)$/.test(t)).length, 0)
+  await shows('Fable 5.2MaxUltracode')
+  await group.getByRole('switch', { name: 'Ultracode' }).click()
+  await until('ultracode sent', () => sent(id).at(-1) === '/effort ultracode off')
+  await shows('Fable 5.2Max')
+  assert.ok(await group.isVisible())
+  await shot('model-running')
+  // It has to be the report of Claude Code by now, not only what was picked.
+  await page.waitForTimeout(7500)
+  await shows('Fable 5.2Max')
+  await page.keyboard.press('Escape')
+})
+await w.close()

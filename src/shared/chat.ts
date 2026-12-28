@@ -33,6 +33,8 @@ export interface Chat {
   tokens: number
   model: string
   mode: string
+  /** What the last command about it said, and which one that was. */
+  ultracode?: { on: boolean; id: string }
 }
 export interface ChatUpdate extends Omit<Chat, 'items'> {
   sessionId: string
@@ -124,6 +126,12 @@ function userItem(id: string, raw: string, images: number): ChatItem | undefined
   return { id, kind: 'user', text, images }
 }
 
+/** "/effort ultracode" and "/effort status" answer in these words. */
+function ultracodeIn(id: string, raw: string): Chat['ultracode'] {
+  const said = /<local-command-stdout>(?:[^<\n]*· )?Ultracode (on|off)\b/.exec(raw)
+  return said ? { on: said[1] === 'on', id } : undefined
+}
+
 /** Rewinding leaves the abandoned messages in the file, so follow the links back from the last one. */
 function current(entries: Obj[], side: boolean): Set<string> {
   const byId = new Map(entries.filter((e) => e.uuid && (side || !e.isSidechain)).map((e) => [str(e.uuid), e]))
@@ -165,6 +173,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
   let tokens = 0
   let model = ''
   let mode = ''
+  let ultracode: Chat['ultracode']
   const when = (e: Obj): { at?: number } => { const at = Date.parse(str(e.timestamp)); return at ? { at } : {} }
   const todoState = (v: unknown): Todo['state'] => (v === 'completed' || v === 'in_progress' ? v : 'pending')
 
@@ -191,6 +200,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
       if (e.isCompactSummary) continue
       const content = blocks(message.content)
       const text = content.filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n')
+      ultracode = ultracodeIn(id, text) ?? ultracode
       const item = userItem(id, text, content.filter((b) => b.type === 'image').length)
       if (item) items.push(item.kind === 'user' ? { ...item, ...when(e) } : item)
     } else if (e.type === 'assistant') {
@@ -231,6 +241,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
     } else if (e.type === 'system' && keep.has(id)) {
       if (e.subtype === 'compact_boundary') items.push({ id, kind: 'note', text: 'Earlier messages were summarized to free up context.' })
       else if (e.subtype === 'local_command') {
+        ultracode = ultracodeIn(id, str(e.content)) ?? ultracode
         const item = userItem(id, str(e.content), 0)
         if (item) items.push(item)
       }
@@ -245,7 +256,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
     }
   }
   const all = tasks.size ? [...tasks.values()] : todos
-  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode }
+  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode, ultracode }
 }
 
 /** "claude-opus-5-6-20261101" reads "Opus 5.6". */

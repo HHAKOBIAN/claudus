@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
+import type { Models } from '../shared/models'
 import type { Settings } from '../shared/settings'
 import type { Account, Limit, SessionStats } from '../shared/usage'
 import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
@@ -23,6 +24,7 @@ const api = {
   pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
   account: () => call<Account>('claude:account'),
   usage: () => call<{ at: number; limits: Limit[] }>('claude:usage'),
+  models: (fresh: boolean) => call<Models | null>('claude:models', fresh),
   stats: () => call<SessionStats[]>('claude:stats'),
   signOut: () => call<Account>('claude:sign-out'),
   folders: () => call<string[]>('folders:list'),

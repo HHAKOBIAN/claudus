@@ -16,6 +16,7 @@ import { bucketOf, dispatchedId, parseSessions, waitingText } from '../src/share
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
+import { applied, byId, byValue, isModel, parseModels } from '../src/shared/models'
 import { mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
 
 const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
@@ -145,6 +146,28 @@ describe('account and usage', () => {
     expect(parseStats(stats(1, 2), 0)?.pr).toBeUndefined()
   })
 })
+describe('models', () => {
+  const row = (value: string, id: string, name: string, more: object = {}): object => ({ value, resolvedModel: id, displayName: name, description: 'For work', supportsEffort: true, supportedEffortLevels: ['low', 'high', 'xhigh', 'new'], ...more })
+  const usual = applied({ applied: { model: 'claude-opus-5-6[1m]', effort: 'high', ultracode: false, ultracodeAvailable: true } })
+  const all = parseModels({ models: [
+    { ...row('default', 'claude-opus-5-6', 'Default (recommended)'), description: 'Opus 5.6 · For work' },
+    row('opus', 'claude-opus-5-6', 'Opus 5.6'), row('claude-haiku-4-5', 'claude-haiku-4-5', 'Haiku 4.5', { supportsEffort: undefined, overflow: true }), row('--x', 'x', 'Bad')
+  ] }, usual)!
+  it('names each with its version, and knows what it can do', () => {
+    expect(all.list.map((m) => [m.name, m.older, m.efforts, m.effort, m.ultracode])).toEqual([['Opus 5.6', false, ['low', 'high', 'xhigh'], 'high', true], ['Haiku 4.5', true, [], '', false]])
+    expect(byValue(all, '')?.name).toBe('Opus 5.6')
+    expect(byValue(all, 'claude-haiku-4-5')?.name).toBe('Haiku 4.5')
+    expect(byId(all, 'gpt')).toBeUndefined()
+  })
+  it('keeps the default apart when it is none of the others', () =>
+    expect(parseModels({ models: [{ ...row('default', 'a', 'Default'), description: 'Opus 5.6 · For work' }, row('haiku', 'b', 'Haiku 5.5')] }, usual)!.list[0].name).toBe('Opus 5.6'))
+  it('says so when Claude Code is too old to answer', () => expect(parseModels(undefined, applied(undefined))).toBeUndefined())
+  it('refuses names that could be a flag or a second line', () => {
+    for (const bad of ['', '--x', 'a b', 'a\nb', 'a;b', 3]) expect(isModel(bad)).toBe(false)
+    for (const good of ['opus', 'claude-opus-5-6[1m]', 'eu.anthropic.claude-opus-5-6-v1:0']) expect(isModel(good)).toBe(true)
+    expect(() => dispatchArgs({ ...agent, model: 'a b' })).toThrow()
+  })
+})
 describe('conversation', () => {
   let n = 0
   const line = (type: string, content: unknown, more: object = {}): object => ({ type, uuid: `u${++n}`, parentUuid: n > 1 ? `u${n - 1}` : null, message: { role: type, content }, ...more })
@@ -191,6 +214,17 @@ describe('conversation', () => {
     expect(summarize([user('Fix the cart'), { type: 'ai-title', aiTitle: 'Cart fix' }] as never).title).toBe('Cart fix')
     expect(summarize([user('Fix the cart'), { type: 'custom-title', customTitle: 'Mine' }, { type: 'ai-title', aiTitle: 'Cart fix' }] as never).title).toBe('Mine')
     expect(summarize([user('Done', { origin: { kind: 'task' } }), { type: 'ai-title', aiTitle: 'Task' }] as never).title).toBe('')
+  })
+  it('knows whether ultracode is on from the last answer about it', () => {
+    n = 0
+    const says = (t: string): object => line('user', `<local-command-stdout>${t}</local-command-stdout>`)
+    const on = [says('Ultracode on (this session only): dynamic workflows on every task. Effort stays medium.')]
+    expect(buildChat(on as never).ultracode?.on).toBe(true)
+    expect(buildChat([...on, line('user', 'Say "Ultracode off"')] as never).ultracode?.on).toBe(true)
+    expect(buildChat([...on, says('Ultracode off. Effort stays medium.')] as never).ultracode?.on).toBe(false)
+    expect(buildChat([says('Effort level: auto (currently medium) · Ultracode on')] as never).ultracode?.on).toBe(true)
+    n = 0
+    expect(buildChat([line('user', 'Hello')] as never).ultracode).toBeUndefined()
   })
   it('survives lines it does not know', () => {
     expect(buildChat(parseLines('nonsense\n{"type":"new-thing"}\n[]\n{"type":"user"')).items).toEqual([])
@@ -252,7 +286,7 @@ describe('settings', () => {
     expect(cleanSettings('x')).toEqual(DEFAULTS)
     expect(cleanSettings({ codeSize: 900, notify: 'yes' }).notify).toBe(DEFAULTS.notify)
     expect(cleanSettings({ codeSize: 900 }).codeSize).toBeLessThan(40)
-    expect(cleanSettings({ detail: 'none', permissionMode: 'bypassPermissions', model: 'x' })).toEqual(DEFAULTS)
+    expect(cleanSettings({ detail: 'none', permissionMode: 'bypassPermissions', model: '--x' })).toEqual(DEFAULTS)
     expect(cleanSettings({ detail: 'final', remote: false })).toEqual({ ...DEFAULTS, detail: 'final', remote: false })
   })
 })

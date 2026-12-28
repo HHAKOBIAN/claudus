@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseAccount, parseStats, parseUsage, type Account, type Limit, type SessionStats } from '../shared/usage'
 import { claudePath, run, shellEnv } from './env'
+import type { NewAgent } from '../shared/types'
 import { get as settings } from './settings'
 import { inUserData } from './store'
 
@@ -79,15 +80,23 @@ Answer with the message alone.`
 const statsDir = (): string => inUserData('status')
 const quote = (s: string): string => `'${s.replaceAll('\\', '/').replaceAll("'", `'\\''`)}'`
 
+/** A status line doesn't say whether ultracode is on, so the name of the file says what the agent started with. */
+const ULTRACODE = '-ultracode.json'
+
 /** Settings for a new agent. The status line the user already has keeps working after ours. */
-export async function agentSettings(remote?: boolean): Promise<string> {
+export async function agentSettings({ remote, ultracode }: Pick<NewAgent, 'remote' | 'ultracode'>): Promise<string> {
   mkdirSync(statsDir(), { recursive: true })
-  const file = join(statsDir(), randomUUID())
+  const file = join(statsDir(), randomUUID() + (ultracode ? ULTRACODE : '.json'))
   const own: unknown = await readFile(join(await configDir(), 'settings.json'), 'utf8')
     .then((t) => JSON.parse(t).statusLine?.command, () => undefined)
-  const save = `cat > ${quote(`${file}.tmp`)} && mv -f ${quote(`${file}.tmp`)} ${quote(`${file}.json`)}`
-  const command = typeof own === 'string' && own.trim() ? `${save} && ( ${own} ) < ${quote(`${file}.json`)}` : save
-  return JSON.stringify({ statusLine: { type: 'command', command }, ...(settings().reasoning ? { showThinkingSummaries: true } : {}), ...(typeof remote === 'boolean' ? { remoteControlAtStartup: remote } : {}) })
+  const save = `cat > ${quote(`${file}.tmp`)} && mv -f ${quote(`${file}.tmp`)} ${quote(file)}`
+  const command = typeof own === 'string' && own.trim() ? `${save} && ( ${own} ) < ${quote(file)}` : save
+  return JSON.stringify({
+    statusLine: { type: 'command', command },
+    ...(settings().reasoning ? { showThinkingSummaries: true } : {}),
+    ...(typeof remote === 'boolean' ? { remoteControlAtStartup: remote } : {}),
+    ...(typeof ultracode === 'boolean' ? { ultracode } : {})
+  })
 }
 
 export async function stats(): Promise<SessionStats[]> {
@@ -96,7 +105,8 @@ export async function stats(): Promise<SessionStats[]> {
     const path = join(statsDir(), f)
     const at = await stat(path).then((s) => s.mtimeMs, () => 0)
     if (Date.now() - at > 14 * 86400000) return void (await rm(path, { force: true }))
-    return parseStats(await readFile(path, 'utf8').catch(() => ''), at)
+    const s = parseStats(await readFile(path, 'utf8').catch(() => ''), at)
+    return s && { ...s, ultracode: f.endsWith(ULTRACODE) }
   }))
   const latest = new Map<string, SessionStats>()
   for (const s of all) if (s && s.at >= (latest.get(s.sessionId)?.at ?? 0)) latest.set(s.sessionId, s)

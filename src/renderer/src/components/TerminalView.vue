@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bucketOf, keyOf } from '../../../shared/sessions'
 import { listen, unlisten } from '../ptys'
-import { modeOn } from '../chat'
+import { modeOn, ultracodeOn } from '../chat'
 import { settings, theme } from '../settings'
 import { fail, focusers, focusPane, paneExited, screens, state, type Pane } from '../store'
 import { terminalTheme } from '../theme'
@@ -66,7 +66,15 @@ onMounted(async () => {
   }
   screens.set(pane.id, screen)
   let reading: ReturnType<typeof setTimeout> | undefined
-  const readMode = (): void => { reading ??= setTimeout(() => { reading = undefined; if (!gone) pane.mode = modeOn(screen()) || pane.mode }, 250) }
+  const readMode = (): void => {
+    reading ??= setTimeout(() => {
+      reading = undefined
+      if (gone) return
+      const now = screen()
+      pane.mode = modeOn(now) || pane.mode
+      pane.ultracode = ultracodeOn(now) ?? pane.ultracode
+    }, 250)
+  }
   listen(pane.id, {
     data: (d) => { pane.ready = true; t.write(d, pane.agent ? readMode : undefined) },
     exit: (e) => { void paneExited(pane, e.code, e.agent); emit('exited') }

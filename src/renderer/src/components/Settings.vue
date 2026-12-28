@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { CODE_SIZES } from '../../../shared/settings'
-import { EFFORTS, MODELS } from '../../../shared/types'
+import { computed } from 'vue'
+import { byValue, LEVELS, levelName } from '../../../shared/models'
 import { DARK, LIGHT } from '../../../shared/theme'
+import { models } from '../models'
 import { change, resizeCode, settings, themeChoices } from '../settings'
 import { state } from '../store'
 import { REMOTE } from '../words'
 import Modal from './Modal.vue'
 import ViewOptions from './ViewOptions.vue'
 
-const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
+const model = computed(() => byValue(models.value, settings.model))
+const usual = computed(() => byValue(models.value, '')?.name)
+const levels = computed(() => model.value?.efforts ?? LEVELS)
 const value = (e: Event): string => (e.target as HTMLSelectElement).value
 const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 const sendKey = window.api.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'
@@ -47,8 +51,8 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
 
       <h3 class="part">New chats start with</h3>
       <div class="three">
-        <label>Model<select :value="settings.model" @change="change({ model: value($event) })"><option v-for="m in MODELS" :key="m" :value="m">{{ m ? cap(m) : 'Default' }}</option></select></label>
-        <label>Effort<select :value="settings.effort" @change="change({ effort: value($event) })"><option v-for="m in EFFORTS" :key="m" :value="m">{{ m ? cap(m) : 'Default' }}</option></select></label>
+        <label>Model<select :value="settings.model" @change="change({ model: value($event) })"><option value="">Default{{ usual && ` (${usual})` }}</option><option v-if="settings.model && !models.list.some((m) => m.value === settings.model)" :value="settings.model">{{ settings.model }}</option><option v-for="m in models.list.filter((x) => !x.older)" :key="m.value" :value="m.value">{{ m.name }}</option><optgroup v-if="models.list.some((m) => m.older)" label="Earlier versions"><option v-for="m in models.list.filter((x) => x.older)" :key="m.value" :value="m.value">{{ m.name }}</option></optgroup></select></label>
+        <label>Effort<select :value="levels.includes(settings.effort) ? settings.effort : ''" @change="change({ effort: value($event) })"><option value="">Default</option><option v-for="l in levels" :key="l" :value="l">{{ levelName(l) }}</option></select></label>
         <label>Permissions<select :value="settings.permissionMode" @change="change({ permissionMode: value($event) })"><option v-for="(name, m) in MODES" :key="m" :value="m">{{ name }}</option></select></label>
       </div>
       <p class="dim small">Default is what your Claude Code is set to.</p>

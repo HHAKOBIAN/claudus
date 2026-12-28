@@ -1,5 +1,6 @@
 import { spawn, type IPty } from 'node-pty'
-import { EFFORTS, MODELS, PERMISSION_MODES, type NewAgent, type PtyExit, type PtyRequest } from '../shared/types'
+import { isModel } from '../shared/models'
+import { EFFORTS, PERMISSION_MODES, type NewAgent, type PtyExit, type PtyRequest } from '../shared/types'
 import { dispatchedId } from '../shared/sessions'
 import { homedir } from 'node:os'
 import { agentSettings } from './claude'
@@ -22,7 +23,8 @@ export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: bo
     if (resume.copy) args.push('--fork-session')
   }
   if (a.name.trim()) args.push(`--name=${a.name.trim()}`)
-  if (oneOf(a.model, MODELS)) args.push(`--model=${a.model}`)
+  if (a.model && !isModel(a.model)) throw new Error(`Unknown option: ${a.model}`)
+  if (a.model) args.push(`--model=${a.model}`)
   if (oneOf(a.effort, EFFORTS)) args.push(`--effort=${a.effort}`)
   if (oneOf(a.permissionMode, PERMISSION_MODES)) args.push(`--permission-mode=${a.permissionMode}`)
   // A leading space keeps a prompt that starts with "-" from being read as a flag.
@@ -36,7 +38,7 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
       return { file: await claudePath(), args: ['attach', req.agent] }
     case 'dispatch':
-      return { file: await claudePath(), args: ['--settings', await agentSettings(req.remote), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
+      return { file: await claudePath(), args: ['--settings', await agentSettings(req), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
     case 'claude':

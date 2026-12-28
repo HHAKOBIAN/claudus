@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { mergeLimits, type Account, type Limit, type SessionStats } from '../../shared/usage'
+import { refreshModels, startModels } from './models'
 import { closePane, fail, login, selected, toast } from './store'
 
 export const account = ref<Account | null>(null)
@@ -45,9 +46,12 @@ export async function refreshAccount(): Promise<void> {
     asked.value = { at: 0, limits: [] }
     if (before) signedAt = Date.now()
     void refreshUsage()
+    if (known) void refreshModels()
+    known = true
   }
 }
 let signedAt = 0
+let known = false
 
 export function signIn(console = false): void {
   login(console, (ok, id) => {
@@ -72,6 +76,7 @@ export async function signOut(): Promise<void> {
 
 export function startAccount(): void {
   void refreshAccount()
+  startModels()
   const take = (next: SessionStats[]): void => { all.value = next.map((s) => (s.at < signedAt ? { ...s, limits: [] } : s)) }
   void window.api.stats().then(take, () => {})
   window.api.onStats(take)

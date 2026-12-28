@@ -19,7 +19,12 @@ async function toggled(e: Event): Promise<void> {
   const p = panel.value!
   const { offsetWidth: w, offsetHeight: h } = p
   p.style.left = `${Math.max(8, Math.min(b.left, innerWidth - w - 8))}px`
-  p.style.top = `${props.up ? Math.max(8, b.top - h - 6) : Math.min(b.bottom + 6, innerHeight - h - 8)}px`
+  // It can grow while it is open, so it is held at the side of the button.
+  if (props.up) Object.assign(p.style, { bottom: `${innerHeight - b.top + 6}px`, maxHeight: `${b.top - 14}px` })
+  else {
+    const top = Math.min(b.bottom + 6, Math.max(8, innerHeight - h - 8))
+    Object.assign(p.style, { top: `${top}px`, maxHeight: `${innerHeight - top - 8}px` })
+  }
 }
 const close = (): void => panel.value?.hidePopover()
 onBeforeUnmount(() => removeEventListener('blur', close))
@@ -36,7 +41,7 @@ defineExpose({ close, show })
 .trigger { display: inline-flex; align-items: center; min-width: 0; border-radius: 7px; }
 .trigger:disabled { opacity: .6; }
 /* A menu in the top bar would otherwise count as a place to drag the window, and get no clicks. */
-.menu { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 200px; max-width: 320px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 44px #0006; }
+.menu { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 6px; overflow-y: auto; min-width: 200px; max-width: 320px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 44px #0006; }
 </style>
 
 <style>

@@ -11,6 +11,7 @@ import * as extensions from './extensions'
 import * as files from './files'
 import * as git from './git'
 import * as history from './history'
+import * as models from './models'
 import * as pty from './pty'
 import { allowRoot, isInside } from './roots'
 import * as sessions from './sessions'
@@ -66,6 +67,7 @@ handle('chat:image', async () => {
 handle('chat:paste-image', (data: Uint8Array, type: string) => files.keepImage(data, type))
 handle('claude:account', () => claude.account())
 handle('claude:usage', () => claude.usage())
+handle('claude:models', (fresh: boolean) => (fresh ? models.ask() : models.known()))
 handle('claude:stats', () => claude.stats())
 handle('claude:sign-out', () => claude.signOut())
 handle('folders:list', () => folders())
