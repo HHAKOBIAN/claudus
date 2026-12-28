@@ -2,13 +2,13 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { COMMANDS } from '../../../shared/commands'
 import { rank } from '../../../shared/fuzzy'
-import { canAttach } from '../../../shared/sessions'
-import { blank, chatting, newChat } from '../chat'
+import { newChat } from '../chat'
+import { canSend, runCommand } from '../commands'
 import { openFile } from '../docs'
 import { openBranches, openCommit, perform, push, run as git } from '../git'
-import { currentRef, toConversation } from '../mention'
+import { toConversation } from '../mention'
 import { change, running, settings, themeChoices } from '../settings'
-import { activePane, checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
+import { checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, state, toast, toggleTerminal } from '../store'
 import { checkUpdates, update } from '../updates'
 
 interface Item { title: string; about: string; group: string; code?: boolean; tag?: string; off?: boolean; run: () => unknown }
@@ -20,8 +20,6 @@ const at = ref(0)
 const files = ref<string[]>([])
 const own = ref<Item[]>([])
 
-/** Claude Code commands need a conversation to go to. */
-const canSend = computed(() => blank.value || (chatting.value ? !!selected.value && canAttach(selected.value) : activePane.value?.req.kind === 'attach' || (activePane.value?.req.kind === 'claude' && activePane.value.req.what === 'session')))
 const go = (o: typeof state.overlay) => (): void => void (state.overlay = o)
 
 const app = computed<Item[]>(() => {
@@ -32,7 +30,7 @@ const app = computed<Item[]>(() => {
     ['Next agent that needs you', `${needsYou.value.length} waiting`, nextWaiting, !!needsYou.value.length],
     ['Review changes', `${state.git.changes.length} changed files`, reviewChanges, !!state.git.changes.length],
     ['Terminal', 'Show or hide the terminal of this folder', toggleTerminal, !!root.value],
-    ['Extensions', 'Add, remove or make extensions', go('extensions')],
+    ['Extensions', 'Tools and skills for Claude, themes, panels', go('extensions')],
     ['Settings', 'Theme, text size, notifications', go('settings')],
     ['Check for updates', `Claudus ${update.current}`, checkUpdates],
     ['Help', 'How Claudus works, and shortcuts', go('help')]
@@ -64,13 +62,7 @@ const extra = computed<Item[]>(() =>
     e.manifest.commands.map((c) => ({
       title: c.title, about: c.about || c.text, group: e.manifest.name, off: c.run !== 'new-agent' && !canSend.value,
       tag: c.run === 'new-agent' ? 'new chat' : c.run === 'type' ? 'add text' : undefined,
-      run: () => {
-        const ref = c.text.includes('{file}') ? currentRef() : ''
-        if (ref === null) return toast(`Open a file first. ${c.title} is about the file in the editor.`)
-        const text = c.text.replaceAll('{file}', ref)
-        if (c.run !== 'new-agent') return toConversation(c.run === 'type' ? `${text} ` : text, c.run === 'here')
-        newChat({ prompt: text })
-      }
+      run: () => runCommand(c)
     }))
   )
 )

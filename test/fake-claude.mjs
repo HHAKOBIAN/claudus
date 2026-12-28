@@ -229,6 +229,33 @@ else if (command === 'stop') {
   }
   write('sessions.json', read('sessions.json').filter((s) => s.id !== args[1]))
 } else if (command === 'doctor') console.log('Installation looks healthy.')
+else if (command === '--version') console.log('2.1.358 (Claude Code)')
+else if (command === 'plugin') {
+  // Reads the folder with the list like the real one does.
+  const [, what, id = ''] = args
+  const has = existsSync(at('plugins.json')) ? read('plugins.json') : { from: '', all: [{ id: 'stripe@other-list', version: '0.11.17', scope: 'user', enabled: true }, { id: 'cc-plugin-privacy@builtin', version: 'unknown', scope: 'user', enabled: true }] }
+  const done = (all, more = {}) => {
+    write('plugins.json', { ...has, ...more, all })
+    log({ plugin: args.slice(1) })
+    console.log(JSON.stringify({ command: what, outcome: 'ok' }))
+  }
+  const fail = (message) => {
+    console.log(JSON.stringify({ command: what, outcome: 'failed', message }))
+    console.error(`✘ ${message}`)
+    process.exit(1)
+  }
+  if (what === 'list') console.log(JSON.stringify(has.all))
+  else if (what === 'marketplace') {
+    JSON.parse(readFileSync(join(args[3], '.claude-plugin/marketplace.json'), 'utf8'))
+    done(has.all, { from: args[3] })
+  } else if (what === 'install') {
+    const found = JSON.parse(readFileSync(join(has.from, '.claude-plugin/marketplace.json'), 'utf8')).plugins.find((p) => `${p.name}@claudus` === id)
+    if (!found || !existsSync(join(has.from, found.source))) fail(`Plugin "${id}" not found in marketplace "claudus".`)
+    if (existsSync(at('offline'))) fail('Could not write the settings file.')
+    done([...has.all, { id, version: found.version, scope: 'user', enabled: true, mcpServers: found.mcpServers }])
+  } else if (what === 'uninstall') done(has.all.filter((p) => p.id !== id))
+  else done(has.all.map((p) => (p.id === id ? { ...p, enabled: what === 'enable' } : p)))
+}
 else if (command === 'auth') {
   log({ auth: args.slice(1) })
   const base = { projectsDirectory: at('projects'), configDirectory: dir }

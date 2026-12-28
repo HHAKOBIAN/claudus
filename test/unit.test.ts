@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('node-pty', () => ({ spawn: vi.fn() }))
@@ -9,6 +10,7 @@ import * as pty from '../src/main/pty'
 import { allowRoot, isInside } from '../src/main/roots'
 import { starter } from '../src/main/starter'
 import { buildChat, modelName, parseLines, summarize, tokenText } from '../src/shared/chat'
+import { byName, CATALOG, marketplace, missing, outdated, parseAdded } from '../src/shared/catalog'
 import { COMMANDS } from '../src/shared/commands'
 import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
 import { rank } from '../src/shared/fuzzy'
@@ -343,5 +345,62 @@ describe('terminals', () => {
     expect(fake.resize).not.toHaveBeenCalled()
     fake.onExit.mock.calls[0][0]({ exitCode: 0 })
     expect(pty.anyOpen()).toBe(false)
+  })
+})
+
+describe('tools and skills', () => {
+  // Someone read these files before they got in. A new number here means: read them again.
+  const READ: Record<string, string> = {
+    'feature-dev': 'b9e0f743a90800d2', 'frontend-design': '922e07160b1acc5f', playground: '8aa7e0310d352f41', pdf: '6ec70fad9f92c1ec', xlsx: '991f1310b5ea1ba6'
+  }
+  it.each(CATALOG.filter((c) => !c.server))('offers $name exactly as it was read', ({ id, version, runs }) => {
+    const dir = join('catalog', id)
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => statSync(join(dir, f)).isFile()).map((f) => f.replaceAll('\\', '/')).sort()
+    const sum = createHash('sha256')
+    for (const f of files) sum.update(`${f}\0`).update(readFileSync(join(dir, f)))
+    expect(sum.digest('hex').slice(0, 16)).toBe(READ[id])
+    // Those from the other list are a skill alone, without this file.
+    const own = files.includes('.claude-plugin/plugin.json') ? JSON.parse(readFileSync(join(dir, '.claude-plugin/plugin.json'), 'utf8')) : { name: id }
+    expect(own.name).toBe(id)
+    if (own.version) expect(own.version).toBe(version)
+    // These could run something without being asked.
+    expect(files.filter((f) => /hooks|\.mcp\.json|\.lsp\.json|settings\.json|\.(?:sh|js|mjs|ts|exe)$/.test(f))).toEqual([])
+    // What comes with programs says so.
+    expect(files.some((f) => f.endsWith('.py'))).toBe(/Python programs/.test(runs))
+    expect(Object.keys(own).filter((k) => ['hooks', 'mcpServers', 'lspServers'].includes(k))).toEqual([])
+    expect(files.some((f) => /LICENSE/.test(f))).toBe(true)
+  })
+  it('has nothing in the folder that is not in the list', () => {
+    expect(readdirSync('catalog').sort()).toEqual(CATALOG.filter((c) => !c.server).map((c) => c.id).sort())
+  })
+  it('takes no name that Claude Code keeps for Anthropic', () => {
+    for (const c of CATALOG) expect(c.id).not.toMatch(/^(?:claude|anthropic|cc-plugin)/)
+  })
+  it('fixes the version of every program', () => {
+    for (const c of CATALOG) if (c.server && 'command' in c.server) expect(c.server.args[1]).toMatch(new RegExp(`^[@\\w/-]+@${c.version.replaceAll('.', '\\.')}$`))
+  })
+  it('starts programs in the way of each system', () => {
+    const start = (platform: string, chrome: boolean) => (marketplace(platform, chrome) as { plugins: { name: string; mcpServers: Record<string, { command: string; args: string[] }> }[] }).plugins.find((p) => p.name === 'playwright')!.mcpServers.playwright
+    expect(start('darwin', false)).toEqual({ command: 'npx', args: ['-y', '@playwright/mcp@0.0.88', '--isolated'] })
+    expect(start('win32', true)).toEqual({ command: 'cmd', args: ['/c', 'npx', '-y', '@playwright/mcp@0.0.88', '--isolated'] })
+    expect(start('win32', false).args.slice(-2)).toEqual(['--browser', 'msedge'])
+  })
+  it('reads what Claude Code has', () => {
+    const list = parseAdded(JSON.stringify([
+      { id: 'playwright@claudus', version: '0.0.88', scope: 'user', enabled: true },
+      { id: 'x@other', version: 'unknown', scope: 'user', enabled: false, errors: ['Marketplace other failed to load'] },
+      { id: 'cc-plugin-privacy@builtin', scope: 'user', enabled: true }, { id: 'y@other', scope: 'project', enabled: true }, { id: '--help' }, null
+    ]))
+    expect(list.map((a) => [a.id, a.version, a.on, a.error])).toEqual([['playwright@claudus', '0.0.88', true, undefined], ['x@other', '', false, 'Marketplace other failed to load']])
+    expect(() => parseAdded('error: unknown option')).toThrow('did not say')
+  })
+  it('knows what is missing on this computer', () => {
+    const parts = [{ id: 'node' as const, version: '20.1.0' }, { id: 'chrome' as const, version: '' }]
+    expect(missing(byName('playwright')!, parts, 'darwin')).toEqual(['node', 'chrome'])
+    expect(missing(byName('playwright')!, parts, 'win32')).toEqual(['node'])
+    expect(missing(byName('context7')!, parts, 'linux')).toEqual([])
+    expect(['24.1.0', '22.12.0', '22.11.9', '18.0.0', ''].map((version) => outdated({ id: 'node', version }))).toEqual([false, false, true, true, false])
+    expect(['3.15.3', '3.9.6'].map((version) => outdated({ id: 'python', version }))).toEqual([false, true])
+    expect(outdated({ id: 'git', version: '1.0' })).toBe(false)
   })
 })

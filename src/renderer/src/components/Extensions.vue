@@ -1,15 +1,30 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { adds, PERMISSIONS, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/catalog'
+import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
 import { extensions } from '../settings'
 import { dispatch, fail, openFolder, state, toast } from '../store'
+import { added, addedAs, letClaudeInstall, loadParts, loadTools, parts, toolsError } from '../tools'
+import ExtDetail from './ExtDetail.vue'
+import Icon from './Icon.vue'
+import MakeExtension from './MakeExtension.vue'
 import Modal from './Modal.vue'
+import ToolDetail from './ToolDetail.vue'
 
-const tab = ref<'installed' | 'add' | 'make'>(extensions.value.length ? 'installed' : 'add')
+type Tab = 'find' | 'yours' | 'make'
+/** The page of one thing, on top of the list it was opened from. */
+type Page = { kind: 'tool'; id: string } | { kind: 'ext'; id: string } | { kind: 'preview'; preview: Preview }
+const tab = ref<Tab>(extensions.value.some((e) => e.asks.length) ? 'yours' : 'find')
+const page = ref<Page | null>(null)
+const pageEl = ref<HTMLElement>()
 const examples = ref<Manifest[]>([])
 void window.api.extExamples().then((m) => (examples.value = m), fail)
-const installed = computed(() => new Set(extensions.value.map((e) => e.id)))
+void loadTools()
+void loadParts()
+
 const refresh = async (): Promise<void> => { extensions.value = await window.api.extensions() }
+const openLink = (url: string): void => void window.api.openLink(url)
+const infoOf = (id: string): ExtensionInfo | undefined => extensions.value.find((e) => e.id === id)
 const busy = ref('')
 async function act(what: string, run: () => Promise<unknown>): Promise<boolean> {
   if (busy.value) return false
@@ -24,195 +39,215 @@ async function act(what: string, run: () => Promise<unknown>): Promise<boolean> 
     busy.value = ''
   }
 }
+function show(to: Page | null): void {
+  if (page.value?.kind === 'preview' && to?.kind !== 'preview') void window.api.extCancel(page.value.preview.token)
+  page.value = to
+  // The keyboard and a screen reader go along.
+  if (to) void nextTick(() => pageEl.value?.focus())
+}
+onBeforeUnmount(() => show(null))
+function go(to: Tab): void {
+  show(null)
+  tab.value = to
+}
 
-// ---- Install: always shows what it adds and may do first ----
+// ---- Tools and skills for Claude ----
+const groups = [
+  { title: 'Tools for Claude', about: 'What Claude can use while it works, such as a browser.', items: CATALOG.filter((c) => c.server) },
+  { title: 'Skills for Claude', about: 'Good ways of working that Claude follows when they fit.', items: CATALOG.filter((c) => !c.server) }
+]
+async function tool(id: string, run: () => Promise<unknown>, done = ''): Promise<void> {
+  if (await act(id, async () => { await run(); await loadTools() }) && done) toast(done)
+}
+const addTool = (id: string): Promise<void> => tool(id, () => window.api.toolAdd(id))
+const turnTool = (id: string, on: boolean): Promise<void> => tool(id, () => window.api.toolEnable(id, on))
+async function removeTool(id: string): Promise<void> {
+  const name = nameOf(added.value.find((a) => a.id === id))
+  await tool(id, () => window.api.toolRemove(id), `${name} is removed.`)
+  if (page.value?.kind === 'tool' && !byName(page.value.id)) show(null)
+}
+const nameOf = (a?: Added): string => (a && (byName(a.name)?.name ?? a.name)) ?? ''
+/** Needed or wanted programs that aren't on this computer. */
+const gaps = computed(() => PARTS.filter((p) => parts.value.some((x) => x.id === p.id && (!x.version || outdated(x)))))
+const versionOf = (id: string): string => parts.value.find((p) => p.id === id)?.version ?? ''
+
+// ---- Extensions of Claudus ----
+const shown = computed<{ manifest?: Manifest; info?: ExtensionInfo; preview?: Preview }>(() => {
+  const p = page.value
+  if (p?.kind === 'preview') return { preview: p.preview }
+  return p?.kind === 'ext' ? { manifest: examples.value.find((m) => m.id === p.id), info: infoOf(p.id) } : {}
+})
 const link = ref('')
-const preview = ref<Preview | null>(null)
-const prepare = (what: string, from: InstallFrom): Promise<boolean> => act(what, async () => { preview.value = await window.api.extPrepare(from) })
+const prepare = (what: string, from: InstallFrom): Promise<boolean> => act(what, async () => {
+  const preview = await window.api.extPrepare(from)
+  if (preview) show({ kind: 'preview', preview })
+})
 async function install(): Promise<void> {
-  const p = preview.value!
-  if (!(await act('install', () => window.api.extInstall(p.token)))) return
-  preview.value = null
+  const p = page.value
+  if (!p || p.kind === 'tool') return
+  let id = p.kind === 'ext' ? p.id : p.preview.manifest.id
+  if (!(await act('install', async () => {
+    const token = p.kind === 'ext' ? (await window.api.extPrepare({ kind: 'example', id: p.id }))!.token : p.preview.token
+    id = await window.api.extInstall(token)
+    await refresh()
+  }))) return
   link.value = ''
-  await refresh()
-  tab.value = 'installed'
-  toast(p.manifest.panels.length ? `${p.manifest.name} is on. Its panel is next to Files and Changes.` : `${p.manifest.name} is on.`)
+  page.value = { kind: 'ext', id }
+  toast(`${infoOf(id)?.manifest?.name ?? id} is on.`)
 }
-function cancel(): void {
-  if (preview.value) void window.api.extCancel(preview.value.token)
-  preview.value = null
-}
-onBeforeUnmount(cancel)
-
-// ---- Installed ----
-const allow = ref<ExtensionInfo | null>(null)
-async function toggle(e: ExtensionInfo, on: boolean): Promise<void> {
-  // New permissions need a yes first.
-  if (on && e.asks.length) return void (allow.value = e)
+async function enable(e: ExtensionInfo, on: boolean): Promise<void> {
+  // What it asks for is on its page, with the button to allow it.
+  if (on && e.asks.length && page.value?.kind !== 'ext') return show({ kind: 'ext', id: e.id })
   await act(e.id, () => window.api.extEnable(e.id, on))
   await refresh()
 }
-async function agree(): Promise<void> {
-  const e = allow.value!
-  allow.value = null
-  await act(e.id, () => window.api.extEnable(e.id, true))
-  await refresh()
-}
-const removing = ref('')
 async function remove(e: ExtensionInfo): Promise<void> {
-  removing.value = ''
-  if (await act(e.id, () => window.api.extRemove(e.id))) toast(`${e.manifest?.name ?? e.id} was moved to the trash.`)
+  if (await act(e.id, () => window.api.extRemove(e.id))) {
+    show(null)
+    toast(`${e.manifest?.name ?? e.id} was moved to the trash.`)
+  }
   await refresh()
 }
-async function edit(e: ExtensionInfo, close: () => void): Promise<void> {
-  await act(e.id, async () => { show(await window.api.extEdit(e.id)); close() })
-}
-function show(path: string): void {
+function openFiles(path: string): void {
   state.folders = [path, ...state.folders.filter((f) => f !== path)]
   openFolder(path)
   state.showFiles = true
   state.sideTab = 'files'
 }
+const edit = (e: ExtensionInfo, close: () => void): Promise<boolean> => act(e.id, async () => { openFiles(await window.api.extEdit(e.id)); close() })
 
-// ---- Make one ----
-const name = ref('')
-const wish = ref('')
-const kind = ref<StarterKind>('panel')
-const KINDS: { key: StarterKind; name: string; about: string }[] = [
-  { key: 'panel', name: 'A panel', about: 'A small page next to your files' },
-  { key: 'commands', name: 'Commands', about: 'Prompts you use often, one click away' },
-  { key: 'theme', name: 'A theme', about: 'Your own colors' }
-]
-async function create(close: () => void, build: boolean): Promise<void> {
-  await act('create', async () => {
-    const path = await window.api.extCreate(name.value, kind.value)
-    close()
-    show(path)
-    if (build)
-      dispatch(path, {
-        prompt: `Build this Claudus extension in the current folder: ${wish.value.trim()}\n\nRead README.md first, it describes the format and everything an extension can do. claudus.json and a working starter are already here. Claudus reloads the extension each time a file is saved.`,
-        name: `Extension: ${name.value.trim()}`.slice(0, 100), model: '', effort: '', permissionMode: 'acceptEdits'
-      })
-    else toast('Your extension is on. Edit its files and save to see the result.')
-  })
-}
-const RUN = { here: 'Sends', type: 'Types', 'new-agent': 'New chat' }
+const typed = ref(false)
+const create = (name: string, kind: StarterKind, wish: string, close: () => void): Promise<boolean> => act('create', async () => {
+  const path = await window.api.extCreate(name, kind)
+  close()
+  openFiles(path)
+  if (wish)
+    dispatch(path, {
+      prompt: `Build this Claudus extension in the current folder: ${wish}\n\nRead README.md first, it describes the format and everything an extension can do. claudus.json and a working starter are already here. Claudus reloads the extension each time a file is saved.`,
+      name: `Extension: ${name.trim()}`.slice(0, 100), model: '', effort: '', permissionMode: 'acceptEdits'
+    })
+  else toast('Your extension is on. Edit its files and save to see the result.')
+})
 </script>
 
 <template>
-  <Modal title="Extensions" :width="680" :keep="!!(name || wish)" @close="state.overlay === 'extensions' && (state.overlay = null)">
+  <Modal title="Extensions" :width="760" :keep="typed && tab === 'make'" @close="state.overlay === 'extensions' && (state.overlay = null)">
     <template #default="{ close }">
-      <section v-if="preview" class="review">
-        <h3>{{ preview.replaces ? 'Update' : 'Install' }} {{ preview.manifest.name }}?</h3>
-        <p class="dim">Version {{ preview.manifest.version }}{{ preview.replaces ? `, replaces ${preview.replaces}` : '' }}{{ preview.manifest.author ? `, by ${preview.manifest.author}` : '' }}</p>
-        <p v-if="preview.manifest.description">{{ preview.manifest.description }}</p>
-        <p><strong>Adds</strong> {{ adds(preview.manifest) }}</p>
-        <div><strong>It will be able to</strong>
-          <ul v-if="preview.manifest.permissions.length" class="can"><li v-for="p in preview.manifest.permissions" :key="p">{{ PERMISSIONS[p] }}</li></ul>
-          <p v-else class="dim">Nothing else. It can't see your agents or files, or use the internet.</p>
-        </div>
-        <p v-if="preview.manifest.permissions.includes('network') && (preview.manifest.permissions.includes('files') || preview.manifest.permissions.includes('agents'))" class="careful">It can read your work and use the internet, so it could send your work somewhere. Only install it if you trust its author.</p>
-        <details v-if="preview.manifest.commands.length || preview.manifest.templates.length"><summary>What its commands send to Claude</summary>
-          <dl><template v-for="c in preview.manifest.commands" :key="c.title"><dt>{{ c.title }} <span class="dim">{{ RUN[c.run] }}</span></dt><dd class="mono">{{ c.text }}</dd></template>
-            <template v-for="t in preview.manifest.templates" :key="t.title"><dt>{{ t.title }} <span class="dim">Agent template</span></dt><dd class="mono">{{ t.prompt }}</dd></template></dl>
-        </details>
-        <div class="row end"><button class="btn" @click="cancel">Cancel</button><button class="btn primary" :disabled="!!busy" @click="install">{{ preview.replaces ? 'Update' : 'Install' }}</button></div>
-      </section>
-
-      <section v-else-if="allow" class="review">
-        <h3>Turn on {{ allow.manifest?.name }}?</h3>
-        <div><strong>It will be able to</strong><ul class="can"><li v-for="p in allow.manifest?.permissions" :key="p">{{ PERMISSIONS[p] }}</li></ul></div>
-        <div class="row end"><button class="btn" @click="allow = null">Cancel</button><button class="btn primary" @click="agree">Allow and turn on</button></div>
-      </section>
-
-      <template v-else>
-        <div class="tabs" role="tablist">
-          <button role="tab" :aria-selected="tab === 'installed'" :class="{ on: tab === 'installed' }" @click="tab = 'installed'">Installed <span class="dim">{{ extensions.length }}</span></button>
-          <button role="tab" :aria-selected="tab === 'add'" :class="{ on: tab === 'add' }" @click="tab = 'add'">Add</button>
-          <button role="tab" :aria-selected="tab === 'make'" :class="{ on: tab === 'make' }" @click="tab = 'make'">Make your own</button>
+      <div class="ext">
+        <div v-if="page" ref="pageEl" tabindex="-1" class="page">
+          <button class="btn quiet back" @click="show(null)"><Icon name="chevron" />Back</button>
+          <ToolDetail v-if="page.kind === 'tool'" :id="page.id" :busy="busy" @add="addTool" @enable="turnTool" @remove="removeTool" @close="close" />
+          <ExtDetail v-else :manifest="shown.manifest" :info="shown.info" :preview="shown.preview" :busy="busy" @install="install" @enable="(on) => enable(shown.info!, on)" @remove="remove(shown.info!)" @edit="edit(shown.info!, close)" @update="prepare(shown.info!.id, { kind: 'link', url: shown.info!.source! })" @close="close" />
         </div>
 
-        <template v-if="tab === 'installed'">
-          <p v-if="!extensions.length" class="dim none">Nothing installed yet. Extensions add themes, commands, agent templates and panels.</p>
-          <article v-for="e in extensions" :key="e.id">
-            <div class="grow">
-              <p><strong>{{ e.manifest?.name ?? e.id }}</strong> <span class="dim">{{ e.manifest?.version }}</span></p>
-              <p v-if="e.error" class="error">{{ e.error }}</p>
-              <template v-else><p class="dim">{{ e.manifest!.description }}</p><p v-if="e.asks.length" class="careful">Off until you allow what it asks for.</p></template>
-              <div class="row small">
-                <template v-if="removing === e.id"><span>Move it to the trash?</span><button class="btn danger" @click="remove(e)">Remove</button><button class="btn" @click="removing = ''">Keep</button></template>
-                <template v-else>
-                  <button class="btn quiet" @click="edit(e, close)">Edit</button>
-                  <button v-if="e.source" class="btn quiet" :disabled="!!busy" :title="e.source" @click="prepare(e.id, { kind: 'link', url: e.source })">{{ busy === e.id ? 'Checking…' : 'Update' }}</button>
-                  <button class="btn quiet" @click="removing = e.id">Remove</button>
-                </template>
-              </div>
-            </div>
-            <input v-if="e.manifest" type="checkbox" class="switch" role="switch" :aria-label="`Turn ${e.manifest.name} on or off`" :checked="e.on" :disabled="!!busy" @click.prevent="toggle(e, !e.on)" />
-          </article>
-        </template>
+        <template v-else>
+          <div class="tabs" role="tablist">
+            <button role="tab" :aria-selected="tab === 'find'" :class="{ on: tab === 'find' }" @click="go('find')">Discover</button>
+            <button role="tab" :aria-selected="tab === 'yours'" :class="{ on: tab === 'yours' }" @click="go('yours')">Yours <span class="dim">{{ extensions.length + added.length }}</span></button>
+            <button role="tab" :aria-selected="tab === 'make'" :class="{ on: tab === 'make' }" @click="go('make')">Make your own</button>
+          </div>
 
-        <template v-else-if="tab === 'add'">
-          <h3>Included with Claudus</h3>
-          <article v-for="m in examples" :key="m.id">
-            <div class="grow"><p><strong>{{ m.name }}</strong></p><p class="dim">{{ m.description }}</p></div>
-            <button class="btn" :disabled="!!busy || installed.has(m.id)" @click="prepare(m.id, { kind: 'example', id: m.id })">{{ installed.has(m.id) ? 'Installed' : 'Install' }}</button>
-          </article>
-          <h3>From a link</h3>
-          <form class="row" @submit.prevent="prepare('link', { kind: 'link', url: link })"><input v-model="link" type="text" spellcheck="false" placeholder="github.com/owner/repo" aria-label="Link to a git repository" /><button class="btn" :disabled="!link.trim() || !!busy">{{ busy === 'link' ? 'Downloading…' : 'Continue' }}</button></form>
-          <h3>From this computer</h3>
-          <div class="row"><p class="dim grow">A folder with a claudus.json in it.</p><button class="btn" :disabled="!!busy" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></div>
-        </template>
+          <div v-if="tab === 'find'" class="find">
+            <p v-if="toolsError" class="error">{{ toolsError }}</p>
+            <section v-for="g in groups" :key="g.title">
+              <h3>{{ g.title }}</h3><p class="dim">{{ g.about }}</p>
+              <div class="cards"><button v-for="c in g.items" :key="c.id" class="card" @click="show({ kind: 'tool', id: c.id })"><span class="top"><strong>{{ c.name }}</strong><span v-if="addedAs(c.id)" class="got"><Icon name="check" />Added</span></span><span>{{ c.about }}</span><small>{{ c.maker }}</small></button></div>
+            </section>
+            <section>
+              <h3>For Claudus</h3><p class="dim">Panels, colors and ready-made messages for this window.</p>
+              <div class="cards"><button v-for="m in examples" :key="m.id" class="card" @click="show({ kind: 'ext', id: m.id })"><span class="top"><strong>{{ m.name }}</strong><span v-if="infoOf(m.id)" class="got"><Icon name="check" />Added</span></span><span>{{ m.description }}</span><small>{{ m.author }} · {{ adds(m) }}</small></button></div>
+              <form class="row" @submit.prevent="prepare('link', { kind: 'link', url: link })"><input v-model="link" type="text" spellcheck="false" placeholder="One from the internet: github.com/owner/repo" aria-label="Link to a git repository" /><button class="btn" :disabled="!link.trim() || !!busy">{{ busy === 'link' ? 'Downloading…' : 'Continue' }}</button><button type="button" class="btn" :disabled="!!busy" title="A folder with a claudus.json in it" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></form>
+            </section>
+            <section v-if="parts.length" :class="{ first: gaps.some((g) => g.needed) }" aria-label="Your computer">
+              <h3>Your computer</h3><p class="dim">{{ gaps.length ? 'These programs let Claude do more.' : 'Everything that Claude and these tools need is here.' }}</p>
+              <ul>
+                <li v-for="p in gaps" :key="p.id"><Icon :name="p.needed ? 'warn' : 'plus'" class="gap" :class="{ needed: p.needed }" /><span class="grow"><strong>{{ p.name }}</strong> <span class="dim">{{ versionOf(p.id) ? `${versionOf(p.id)} is too old. ` : '' }}{{ p.about }}</span></span><button v-if="p.id !== 'claude'" class="btn" @click="close(), letClaudeInstall(p.id)">Let Claude {{ versionOf(p.id) ? 'update' : 'install' }} it</button><button class="btn" @click="openLink(p.get)">Download page</button></li>
+              </ul>
+              <p class="have"><span v-for="p in PARTS.filter((x) => !gaps.includes(x))" :key="p.id" :title="p.about"><Icon name="check" />{{ p.name }} <span class="dim">{{ versionOf(p.id) === 'installed' ? '' : versionOf(p.id) }}</span></span></p>
+            </section>
+            <p class="dim more">Claude Code's own list has hundreds more, from many makers. Claudus has not looked at those. Send <span class="mono">/plugin</span> on Claude Code's own screen to see them.</p>
+          </div>
 
-        <form v-else class="make" @submit.prevent="create(close, !!wish.trim())">
-          <label>Name<input v-model="name" type="text" maxlength="60" required placeholder="Release notes" /></label>
-          <fieldset><legend>Start with</legend>
-            <label v-for="k in KINDS" :key="k.key" class="kind" :class="{ on: kind === k.key }"><input v-model="kind" type="radio" name="kind" :value="k.key" class="sr" /><strong>{{ k.name }}</strong><span class="dim">{{ k.about }}</span></label>
-          </fieldset>
-          <label>What should it do? <span class="opt">Optional. Claude builds it for you.</span><textarea v-model="wish" placeholder="Show the TODO comments of the project, grouped by file. Clicking one opens it." /></label>
-          <div class="row end"><button type="button" class="btn" :disabled="!name.trim() || !!busy" @click="create(close, false)">Create and edit it myself</button><button class="btn primary" :disabled="!name.trim() || !wish.trim() || !!busy">Create and let Claude build it</button></div>
-        </form>
-      </template>
+          <div v-else-if="tab === 'yours'">
+            <p v-if="!extensions.length && !added.length" class="dim none">Nothing added yet. <button class="link" @click="go('find')">See what there is</button></p>
+            <template v-if="added.length"><h3>For Claude</h3>
+              <article v-for="a in added" :key="a.id"><button class="grow" @click="show({ kind: 'tool', id: byName(a.name) && addedAs(a.name) === a ? a.name : a.id })"><strong>{{ nameOf(a) }}</strong><span v-if="a.error" class="error">{{ a.error }}</span><span v-else class="dim">{{ byName(a.name)?.use ?? `From the list "${a.from}"` }}</span></button><input type="checkbox" class="switch" role="switch" :aria-label="`Turn ${nameOf(a)} on or off`" :checked="a.on" :disabled="!!busy" @click.prevent="turnTool(a.id, !a.on)" /></article>
+            </template>
+            <template v-if="extensions.length"><h3>For Claudus</h3>
+              <article v-for="e in extensions" :key="e.id"><button class="grow" @click="show({ kind: 'ext', id: e.id })"><strong>{{ e.manifest?.name ?? e.id }}</strong><span v-if="e.error" class="error">{{ e.error }}</span><span v-else-if="e.asks.length" class="careful">Off until you allow what it asks for.</span><span v-else class="dim">{{ adds(e.manifest!) }}</span></button><input v-if="e.manifest" type="checkbox" class="switch" role="switch" :aria-label="`Turn ${e.manifest.name} on or off`" :checked="e.on" :disabled="!!busy" @click.prevent="enable(e, !e.on)" /></article>
+            </template>
+          </div>
+
+          <MakeExtension v-else :busy="!!busy" @typed="typed = $event" @create="(n, k, wish) => create(n, k, wish, close)" />
+        </template>
+      </div>
     </template>
   </Modal>
 </template>
 
+<style>
+/* Shared by the lists and the pages of one thing. */
+.ext h3, .ext h4, .ext strong { margin: 0; font-weight: 600; color: var(--strong); font-size: inherit; }
+.ext .grow { flex: 1; min-width: 0; }
+.ext .error { color: var(--red); overflow-wrap: anywhere; user-select: text; }
+.ext .careful { color: var(--needs); }
+.ext .link { color: var(--accent); }
+.detail { display: grid; gap: 16px; }
+.detail header { display: flex; align-items: center; gap: 8px; }
+.ext .detail h3 { font-size: 17px; }
+.detail h4 + *, .detail p + .dim { margin-top: 3px; }
+.btn.danger { background: var(--red); color: var(--panel); }
+.detail .can { list-style: disc; padding-left: 18px; }
+.lack { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 9px; background: var(--needs-soft); }
+.lack svg { flex: none; color: var(--needs); }
+.tries { display: grid; gap: 4px; }
+.tries button { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.tries button:hover:not(:disabled) { background: var(--hover); }
+.tries button .dim { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tries.off button { padding: 3px 0; border: 0; }
+.tries i { width: 14px; height: 14px; margin-right: -14px; border-radius: 50%; border: 1px solid var(--line); }
+.tries i + .grow { padding-left: 10px; }
+.tries .do { color: var(--accent); }
+.tries svg { flex: none; color: var(--dim); }
+.detail dl:not(.texts) { display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; }
+.detail dt { color: var(--dim); }
+.detail dd .mono { display: block; font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.detail .note { margin-top: 10px; padding: 8px 12px; border-radius: 9px; background: var(--soft); }
+.detail summary { color: var(--dim); }
+.texts { display: grid; gap: 3px; max-height: 220px; overflow-y: auto; margin-top: 6px; }
+.texts dd { margin-bottom: 7px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dim); }
+</style>
 <style scoped>
-h3, strong { font-weight: 600; color: var(--strong); }
-.tabs { display: flex; gap: 2px; margin: 0 -8px 8px; }
+.ext { min-height: min(560px, 66vh); }
+.page { outline: none; }
+.back { margin: 0 0 10px -9px; }
+.back svg { rotate: 180deg; }
+.tabs { display: flex; gap: 2px; margin: 0 -8px 12px; }
 .tabs button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); }
 .tabs button:hover { background: var(--hover); }
 .tabs .on { background: var(--control); color: var(--strong); }
-h3:not(.review h3) { margin: 16px 0 6px; }
-.tabs + h3 { margin-top: 4px !important; }
-article { display: flex; align-items: center; gap: 16px; padding: 9px 0; }
-article + article { border-top: 1px solid var(--line); }
-.grow { flex: 1; min-width: 0; }
+.find { display: grid; gap: 22px; }
+.first { order: -1; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; margin-top: 8px; }
+.card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.card:hover { background: var(--hover); }
+.card small { margin-top: auto; padding-top: 2px; font-size: 12px; color: var(--dim); }
+.top { display: flex; justify-content: space-between; gap: 8px; }
+.got { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--green); }
+.got svg { width: 13px; }
+.row { display: flex; gap: 8px; margin-top: 8px; }
+.row input { height: 28px; }
+li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.gap { flex: none; color: var(--dim); }
+.needed { color: var(--needs); }
+.have { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
+.have > span { display: inline-flex; align-items: center; gap: 5px; }
+.have svg { color: var(--green); }
+.more { font-size: 12px; }
+article { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); }
+article .grow { display: grid; gap: 1px; margin: 0 -8px; padding: 9px 8px; border-radius: 7px; }
+article .grow:hover { background: var(--hover); }
+h3 + article { border-top: 0; }
+article ~ h3 { margin-top: 18px; }
 .none { padding: 10px 0; }
-.row { display: flex; align-items: center; gap: 8px; }
-.row.end { justify-content: flex-end; margin-top: 6px; }
-.small { margin: 4px 0 0 -9px; }
-.small > span { padding-left: 9px; }
-.small .btn { height: 24px; font-size: 12px; }
-.small .danger { background: var(--red); color: var(--panel); }
-.error { color: var(--red); overflow-wrap: anywhere; user-select: text; }
-.careful { color: var(--needs); }
-.review { display: grid; gap: 10px; }
-.review h3 { font-size: 15px; }
-.can { list-style: disc; padding-left: 18px; }
-summary { color: var(--dim); }
-dl { display: grid; gap: 3px; max-height: 220px; overflow-y: auto; margin-top: 6px; }
-dd { margin-bottom: 7px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dim); }
-.make { display: grid; gap: 14px; padding-top: 4px; }
-.make > label { display: grid; gap: 5px; color: var(--dim); }
-.make input, .make textarea { color: var(--text); }
-.make textarea { min-height: 76px; }
-.opt { color: var(--faint); }
-fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; }
-legend { padding: 0 0 5px; color: var(--dim); }
-.kind { position: relative; display: grid; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; }
-.kind .dim { font-size: 12px; }
-.kind:hover { background: var(--hover); }
-.kind.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.kind:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

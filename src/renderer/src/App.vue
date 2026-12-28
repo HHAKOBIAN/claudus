@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { startAccount } from './account'
 import AccountMenu from './components/AccountMenu.vue'
 import AgentList from './components/AgentList.vue'
@@ -81,6 +81,12 @@ window.api.onMenu((action) => {
     case 'close-file': return void (active.value && closeDoc(active.value))
   }
 })
+/** On top of an open window too, which would else cover it. */
+const toastEl = ref<HTMLElement>()
+watch(() => state.toast, () => {
+  toastEl.value?.hidePopover()
+  if (state.toast) toastEl.value?.showPopover()
+}, { flush: 'post' })
 function act(): void {
   const run = state.toast?.action?.run
   state.toast = null
@@ -126,7 +132,7 @@ function act(): void {
     <Settings v-if="state.overlay === 'settings'" />
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />
-    <div v-if="state.toast" class="toast" role="status">
+    <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">
       <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="act">{{ state.toast.action.label }}</button>
     </div>
   </div>
@@ -139,7 +145,7 @@ function act(): void {
 .bar button { -webkit-app-region: no-drag; }
 .bar :deep(button) { -webkit-app-region: no-drag; }
 /* The page gets no clicks from a place that drags the window, so a click there could not close a menu. */
-.app:has(:popover-open) .bar { -webkit-app-region: no-drag; }
+.app:has(.menu:popover-open) .bar { -webkit-app-region: no-drag; }
 .gap { flex: 1; }
 /* Only the search gets smaller in a small window. */
 .bar > :not(.find, .gap) { flex: none; }
@@ -157,5 +163,5 @@ function act(): void {
 .grip { flex: none; touch-action: none; }
 .grip.v { width: 6px; cursor: col-resize; }
 .grip.h { height: 6px; cursor: row-resize; }
-.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(620px, 90vw); padding: 10px 14px; border-radius: 10px; background: var(--control); border: 1px solid var(--line); color: var(--strong); box-shadow: 0 10px 34px #0006; z-index: 20; }
+.toast { position: fixed; inset: auto auto 22px 50%; margin: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(620px, 90vw); padding: 10px 14px; border-radius: 10px; background: var(--control); border: 1px solid var(--line); color: var(--strong); box-shadow: 0 10px 34px #0006; z-index: 20; }
 </style>

@@ -178,6 +178,6 @@ export function repoUrl(input: string): string {
 /** "1 panel, 2 commands", for lists. */
 export function adds(m: Manifest): string {
   const n = (count: number, one: string): string => (count ? `${count} ${one}${count > 1 ? 's' : ''}` : '')
-  return [n(m.panels.length, 'panel'), n(m.commands.length, 'command'), n(m.templates.length, 'agent template'), n(m.themes.length, 'theme')]
+  return [n(m.panels.length, 'panel'), n(m.commands.length, 'command'), n(m.templates.length, 'chat template'), n(m.themes.length, 'theme')]
     .filter(Boolean).join(', ') || 'nothing yet'
 }

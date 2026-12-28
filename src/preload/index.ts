@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { Added, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
@@ -44,6 +45,11 @@ const api = {
   extEdit: (id: string) => call<string>('ext:edit', id),
   extLoad: (id: string) => call<unknown>('ext:load', id),
   extSave: (id: string, value: unknown) => call<void>('ext:save', id, value),
+  tools: () => call<Added[]>('tools:list'),
+  computer: () => call<Part[]>('tools:computer'),
+  toolAdd: (id: string) => call<void>('tools:add', id),
+  toolEnable: (id: string, on: boolean) => call<void>('tools:enable', id, on),
+  toolRemove: (id: string) => call<void>('tools:remove', id),
   list: (root: string, path: string) => call<DirEntry[]>('files:list', root, path),
   read: (root: string, path: string) => call<FileContent>('files:read', root, path),
   hash: (root: string, path: string) => call<string | null>('files:hash', root, path),

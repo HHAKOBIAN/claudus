@@ -65,6 +65,7 @@ export const COMMANDS: Command[] = [
     { name: '/hooks', about: 'View hooks' },
     { name: '/skills', about: 'List skills and turn them on or off' },
     { name: '/plugin', about: 'Manage plugins' },
+    { name: '/reload-plugins --force', about: 'Use tools and skills you just added in this conversation too' },
     { name: '/sandbox', about: 'Toggle sandbox mode' }
   ]),
   ...g('Session', [

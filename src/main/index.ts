@@ -6,6 +6,7 @@ import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
 import type { DiffMode, PtyRequest } from '../shared/types'
+import * as catalog from './catalog'
 import * as claude from './claude'
 import * as extensions from './extensions'
 import * as files from './files'
@@ -121,6 +122,11 @@ handle('ext:edit', async (id: string) => {
 })
 handle('ext:load', (id: string) => extensions.loadData(id))
 handle('ext:save', (id: string, value: unknown) => extensions.saveData(id, value))
+handle('tools:list', () => catalog.list())
+handle('tools:computer', () => catalog.computer())
+handle('tools:add', (id: string) => catalog.add(id))
+handle('tools:enable', (id: string, on: boolean) => catalog.enable(id, on))
+handle('tools:remove', (id: string) => catalog.remove(id))
 handle('files:list', files.list)
 handle('files:read', files.read)
 handle('files:hash', files.hashOf)
@@ -279,6 +285,7 @@ void app.whenReady().then(() => {
   protocol.handle('ext', extensions.serve)
   claude.watchStats((all) => send('stats', all))
   extensions.start((all) => send('extensions', all))
+  void catalog.refresh().catch(() => {})
   updates.start((u) => {
     if (u.phase !== 'restarting') leaving = false
     send('update', u)

@@ -25,6 +25,7 @@ const keys: [string, string][] = [
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
+      <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>
       <li>With Remote on, you can follow and answer a chat from claude.ai or your phone.</li>
       <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>
     </ul>

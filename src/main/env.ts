@@ -13,6 +13,8 @@ let cached: Promise<NodeJS.ProcessEnv> | undefined
 export function shellEnv(): Promise<NodeJS.ProcessEnv> {
   return (cached ??= load())
 }
+/** Looks again next time, for programs that were installed meanwhile. */
+export const forgetEnv = (): void => void (cached = undefined)
 
 async function load(): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...process.env }

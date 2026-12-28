@@ -62,6 +62,10 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
+**More for Claude to work with**
+- **Extensions** offers tools and skills for Claude, each with examples to start from: a browser to try out your site (Playwright), speed and errors of a page (Chrome DevTools), current documentation (Context7), and skills by Anthropic. You see what each one runs and sends before you add it. [How they are chosen](docs/catalog.md)
+- It also shows which programs are missing on your computer, such as Node.js, and lets Claude install them if you want.
+
 **Yours to change**
 - Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one.
 
@@ -113,6 +117,7 @@ Electron, Vue, Monaco, xterm.js and node-pty.
 - `src/renderer`: the interface. `chat.ts` sends messages, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.
 - `examples/extensions`: the extensions included with the app.
+- `catalog`: unchanged copies of the skills offered for Claude. `src/shared/catalog.ts` lists them and the tools.
 
 `npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
 

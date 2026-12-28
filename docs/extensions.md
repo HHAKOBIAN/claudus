@@ -15,7 +15,7 @@ There is nothing to build or compile. Commands, templates and themes need no cod
 2. Give it a name and choose what to start with. You can also describe what it should do and let Claude build it.
 3. Edit the files and save. Claudus reloads the extension each time you save.
 
-The files are in Claudus's data folder, under `extensions/<id>/`. **Extensions**, **Installed**, **Edit** opens them.
+The files are in Claudus's data folder, under `extensions/<id>/`. To open them: **Extensions**, **Yours**, the extension, **Edit**.
 
 ## claudus.json
 

@@ -36,7 +36,9 @@ const install = (): void => void window.api.openLink('https://code.claude.com/do
       <div class="actions">
         <button class="btn primary" @click="pickFolder"><Icon name="files" />Open folder</button>
         <button class="btn quiet" @click="state.overlay = 'help'">How it works</button>
+        <button v-if="!first" class="btn quiet" @click="state.overlay = 'extensions'">Tools and skills</button>
       </div>
+      <button v-if="first" class="more" @click="state.overlay = 'extensions'"><Icon name="puzzle" /><span><strong>Give Claude more to work with</strong><span class="dim">A browser to try out your site, current documentation, and skills that were read before they got in the list.</span></span><Icon name="chevron" /></button>
       <section v-if="needsYou.length">
         <ul class="waiting"><li v-for="s in needsYou" :key="keyOf(s)"><button @click="select(keyOf(s))"><span class="dot needs" /><strong class="ellipsis">{{ displayName(s) }}</strong><span class="dim">{{ waitingText(s) }}</span></button></li></ul>
       </section>
@@ -57,6 +59,10 @@ section { order: 1; }
 ol { counter-reset: n; display: grid; gap: 10px; }
 ol li { counter-increment: n; display: grid; grid-template-columns: 26px 1fr; }
 ol li::before { content: counter(n); grid-row: 1 / 3; color: var(--dim); font-variant-numeric: tabular-nums; }
+.more { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.more:hover { background: var(--hover); }
+.more > span { flex: 1; display: grid; }
+.more svg { flex: none; color: var(--dim); }
 .waiting button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border-radius: 8px; background: var(--needs-soft); }
 .waiting button:hover { background: var(--hover); }
 .waiting li + li { margin-top: 4px; }
