@@ -7,7 +7,7 @@ import { parseChanges } from '../src/main/git'
 import { dispatchArgs } from '../src/main/pty'
 import { isInside } from '../src/main/roots'
 import { starter } from '../src/main/starter'
-import { buildChat, modelName, parseLines, tokenText } from '../src/shared/chat'
+import { buildChat, modelName, parseLines, summarize, tokenText } from '../src/shared/chat'
 import { COMMANDS } from '../src/shared/commands'
 import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
 import { rank } from '../src/shared/fuzzy'
@@ -49,6 +49,12 @@ describe('dispatch', () => {
     expect(() => dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
   })
   it('keeps a leading dash out of the flags', () => expect(dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
+  it('continues a chat in place, or in a copy, and only by a real id', () => {
+    const sessionId = '77777777-0000-4000-8000-000000000000'
+    expect(dispatchArgs(agent, { sessionId, copy: false })).toEqual(['--bg', `--resume=${sessionId}`, 'x'])
+    expect(dispatchArgs(agent, { sessionId, copy: true })).toEqual(['--bg', `--resume=${sessionId}`, '--fork-session', 'x'])
+    expect(() => dispatchArgs(agent, { sessionId: '--settings={}', copy: false })).toThrow()
+  })
 })
 describe('paths', () => {
   it('knows what is inside a folder', () => {
@@ -68,7 +74,7 @@ describe('git changes', () => {
 })
 describe('git status', () => {
   const read = (...rows: string[]) => parseStatus([...rows, ''].join('\0'))
-  const texts = (r: ReturnType<typeof read>, remote = 'GitLab'): string[] => explain({ ...r, remote }).map((l) => l.text)
+  const texts = (r: ReturnType<typeof read>, remote = 'GitLab'): string[] => explain({ ...r, remote, remoteId: 'origin' }).map((l) => l.text)
   const on = ['# branch.oid abc', '# branch.head main', '# branch.upstream origin/main']
 
   it('counts edited, new and staged files, and renames once', () => {
@@ -90,6 +96,17 @@ describe('git status', () => {
     const conflict = explain(read(...on, '# branch.ab +0 -0', 'u UU N... 1 1 1 1 a b c f.ts'))
     expect(conflict[0].text).toBe('1 file in conflict')
     expect(worst(conflict)).toBe('bad')
+  })
+  it('does not take the branch an agent started from for a published one', () => {
+    const own = read('# branch.oid abc', '# branch.head fix', '# branch.upstream origin/main', '# branch.ab +1 -3')
+    expect(texts(own)).toEqual(['Everything is committed', 'Branch not on GitLab', '3 new commits on origin/main'])
+  })
+  it('offers what can be done, and no commit in the middle of a merge', () => {
+    const acts = (r: ReturnType<typeof read>, more = {}): string[] => explain({ ...r, remote: 'GitLab', remoteId: 'origin', ...more }).flatMap((l) => l.acts ?? [])
+    expect(acts(read(...on, '# branch.ab +1 -0', '1 .M N... 1 1 1 a b f.ts'))).toEqual(['commit', 'push'])
+    expect(acts(read(...on, '# branch.ab +0 -1'))).toEqual(['pull'])
+    expect(acts(read(...on, '# branch.ab +1 -1'))).toEqual(['merge', 'rebase'])
+    expect(acts(read(...on, '# branch.ab +1 -1', 'u UU N... 1 1 1 1 a b c f.ts'), { unfinished: 'merge' })).toEqual(['ask', 'continue', 'abort'])
   })
   it('names the host, and never shows a password from the address', () => {
     expect(remoteName('git@gitlab.com:me/app.git')).toBe('GitLab')
@@ -160,6 +177,21 @@ describe('conversation', () => {
     )
     expect(c.items.map((i) => 'text' in i && i.text)).toEqual(['Hello', '/compact keep notes'])
   })
+  it('keeps reasoning apart, and shows the messages of a subagent only on request', () => {
+    const lines = parseLines([
+      { type: 'user', uuid: 'a', isSidechain: true, origin: { kind: 'agent' }, message: { content: 'Look for callers' } },
+      { type: 'assistant', uuid: 'b', parentUuid: 'a', isSidechain: true, message: { content: [{ type: 'thinking', thinking: 'Maybe in the cart' }, { type: 'thinking', thinking: '' }, { type: 'text', text: 'Two callers' }] } }
+    ].map((l) => JSON.stringify(l)).join('\n'))
+    expect(buildChat(lines).items).toEqual([])
+    expect(buildChat(lines, true).items.map((i) => i.kind)).toEqual(['user', 'thought', 'claude'])
+  })
+  it('names an earlier chat, and skips one without a message from a person', () => {
+    const user = (content: string, more = {}): object => ({ type: 'user', cwd: '/r', message: { content }, ...more })
+    expect(summarize([user('<command-name>/clear</command-name>', { isMeta: true }), user('Fix the\n cart')] as never)).toEqual({ title: 'Fix the cart', cwd: '/r' })
+    expect(summarize([user('Fix the cart'), { type: 'ai-title', aiTitle: 'Cart fix' }] as never).title).toBe('Cart fix')
+    expect(summarize([user('Fix the cart'), { type: 'custom-title', customTitle: 'Mine' }, { type: 'ai-title', aiTitle: 'Cart fix' }] as never).title).toBe('Mine')
+    expect(summarize([user('Done', { origin: { kind: 'task' } }), { type: 'ai-title', aiTitle: 'Task' }] as never).title).toBe('')
+  })
   it('survives lines it does not know', () => {
     expect(buildChat(parseLines('nonsense\n{"type":"new-thing"}\n[]\n{"type":"user"')).items).toEqual([])
   })
@@ -220,6 +252,8 @@ describe('settings', () => {
     expect(cleanSettings('x')).toEqual(DEFAULTS)
     expect(cleanSettings({ codeSize: 900, notify: 'yes' }).notify).toBe(DEFAULTS.notify)
     expect(cleanSettings({ codeSize: 900 }).codeSize).toBeLessThan(40)
+    expect(cleanSettings({ detail: 'none', permissionMode: 'bypassPermissions', model: 'x' })).toEqual(DEFAULTS)
+    expect(cleanSettings({ detail: 'final', remote: false })).toEqual({ ...DEFAULTS, detail: 'final', remote: false })
   })
 })
 describe('commands', () => {

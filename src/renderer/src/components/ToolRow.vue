@@ -2,11 +2,14 @@
 import { computed, ref } from 'vue'
 import type { ToolUse } from '../../../shared/chat'
 import { openFile } from '../docs'
+import { settings } from '../settings'
 import { root, selected } from '../store'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ tool: ToolUse }>()
-const open = ref(false)
+/** Opened or closed by hand. Until then the settings decide. */
+const chosen = ref<boolean>()
+const open = computed(() => chosen.value ?? ((settings.edits && !!props.tool.diff?.length) || (settings.output && !!props.tool.result && !props.tool.path)))
 const more = computed(() => !!(props.tool.detail || props.tool.result || props.tool.diff?.length))
 
 function show(): void {
@@ -20,7 +23,7 @@ function show(): void {
 <template>
   <div class="tool" :class="tool.state">
     <div class="line">
-      <button class="sum" :disabled="!more" :aria-expanded="more ? open : undefined" @click="open = !open">
+      <button class="sum" :disabled="!more" :aria-expanded="more ? open : undefined" @click="chosen = !open">
         <Icon name="chevron" class="chev" :class="{ down: open, off: !more }" /><span class="verb">{{ tool.verb }}</span>
         <span v-if="!tool.path" class="ellipsis target" :class="{ mono: tool.verb === 'Searched for' }">{{ tool.target }}</span>
       </button>

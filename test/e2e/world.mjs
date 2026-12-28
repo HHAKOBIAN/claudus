@@ -79,6 +79,11 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   writeFileSync(join(profile, 'settings.json'), JSON.stringify(settings))
   conversation(state, sessions[0], tree)
   conversation(state, sessions[1], repo, true)
+  helpers(state, sessions[0], tree)
+  // A chat from yesterday that no process has open any more.
+  const old = { id: 'past', sessionId: id(7) }
+  conversation(state, old, repo, true)
+  appendFileSync(join(state, 'projects', repo.replace(/[^a-zA-Z0-9]/g, '-'), `${old.sessionId}.jsonl`), JSON.stringify({ type: 'ai-title', aiTitle: 'Speed up the search page', sessionId: old.sessionId }) + '\n')
 
   // CLAUDUS_APP is the program of a finished build, to test that instead.
   const built = process.env.CLAUDUS_APP
@@ -86,7 +91,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     executablePath: built ? resolve(built) : electronPath,
     args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
     env: {
-      ...process.env, CLAUDUS_CLAUDE: resolve('test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
+      ...process.env, CLAUDUS_CLAUDE: resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
       GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1'
     }
   })
@@ -95,6 +100,13 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   electron.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-3000)))
   electron.on('exit', (code, signal) => (stderr += `\n[the app ended: ${signal ?? code}]`))
   const page = await app.firstWindow()
+  // The real trash of this computer stays out of it.
+  mkdirSync(at('trash'), { recursive: true })
+  await app.evaluate(({ shell }, trash) => {
+    const { renameSync } = process.getBuiltinModule('node:fs')
+    const { basename, join } = process.getBuiltinModule('node:path')
+    shell.trashItem = async (path) => renameSync(path, join(trash, `${basename(path)}-${Date.now()}`))
+  }, at('trash'))
   // Clicks and keys of whoever sits at this computer must not reach the test window.
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]
@@ -105,11 +117,13 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   const problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  page.setDefaultTimeout(8000)
+  // A slow machine needs more time: E2E_PATIENCE=3
+  const patience = Number(process.env.E2E_PATIENCE ?? 1)
+  page.setDefaultTimeout(8000 * patience)
 
   const log = () => readFileSync(join(state, 'log.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
   const until = async (what, fn) => {
-    for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(80) }
+    for (let i = 0; i < 100 * patience; i++) { if (await fn()) return; await page.waitForTimeout(80) }
     throw new Error(`Timed out: ${what}`)
   }
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
@@ -155,6 +169,20 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   return w
 }
 
+/** Subagents of this agent: one still works and has one of its own, one is done. */
+function helpers(state, s, cwd) {
+  const folder = join(state, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), s.sessionId, 'subagents')
+  mkdirSync(folder, { recursive: true })
+  const add = (id, meta, task, answer) => {
+    writeFileSync(join(folder, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'Explore', spawnDepth: 1, ...meta }))
+    const line = (type, content, n) => JSON.stringify({ type, uuid: `${id}-${n}`, parentUuid: n ? `${id}-${n - 1}` : null, isSidechain: true, agentId: id, sessionId: s.sessionId, cwd, origin: { kind: 'agent' }, message: { role: type, content } })
+    writeFileSync(join(folder, `agent-${id}.jsonl`), [line('user', task, 0), line('assistant', [{ type: 'text', text: answer }], 1)].join('\n') + '\n')
+  }
+  add('a1a1a1a1', { description: 'Find every caller' }, 'List the callers of formatPrice', 'Looking at the cart first.')
+  add('b2b2b2b2', { description: 'Check the cart page', parentAgentId: 'a1a1a1a1', spawnDepth: 2 }, 'Read cart.ts', 'It calls formatPrice twice.')
+  add('c3c3c3c3', { description: 'Read the currency docs', finished: true }, 'Read the docs', 'The docs say EUR is the default.')
+}
+
 /** What Claude Code would have written to disk for this agent. */
 function conversation(state, s, cwd, waiting = false) {
   const folder = join(state, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
@@ -165,7 +193,7 @@ function conversation(state, s, cwd, waiting = false) {
   const add = (type, content, more = {}) => {
     const uuid = `${s.id}-${++n}`
     appendFileSync(file, JSON.stringify({
-      type, uuid, parentUuid: last, sessionId: s.sessionId, cwd, ...more,
+      type, uuid, parentUuid: last, sessionId: s.sessionId, cwd, timestamp: new Date(Date.now() - 86400000).toISOString(), ...more,
       message: { role: type, content, ...(type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 12, cache_read_input_tokens: 58000, output_tokens: 700 } } : {}) }
     }) + '\n')
     last = uuid
@@ -181,6 +209,7 @@ function conversation(state, s, cwd, waiting = false) {
     return
   }
   add('user', 'Add a currency argument to formatPrice', { permissionMode: 'acceptEdits' })
+  add('assistant', [{ type: 'thinking', thinking: 'The cache key may need the currency too.', signature: 'x' }])
   add('assistant', [{ type: 'text', text: 'I\'ll check where it is used first.' }])
   use('t1', 'Grep', { pattern: 'formatPrice', path: 'src' }, 'src/price.ts\nsrc/price.test.ts')
   use('t2', 'Read', { file_path: join(cwd, 'src/price.ts') }, PRICE)

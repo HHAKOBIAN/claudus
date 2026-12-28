@@ -96,7 +96,7 @@ async function create(close: () => void, build: boolean): Promise<void> {
     else toast('Your extension is on. Edit its files and save to see the result.')
   })
 }
-const RUN = { here: 'Sends', type: 'Types', 'new-agent': 'New agent' }
+const RUN = { here: 'Sends', type: 'Types', 'new-agent': 'New chat' }
 </script>
 
 <template>

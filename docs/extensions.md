@@ -4,7 +4,7 @@ An extension is a folder with a `claudus.json` file. It can add any of these:
 
 - **themes**: colors for the whole app
 - **commands**: prompts you use often, listed under "Commands and files"
-- **templates**: starting points in the New agent window
+- **templates**: starting points for a new chat
 - **panels**: small web pages next to Files and Changes
 
 There is nothing to build or compile. Commands, templates and themes need no code at all.
@@ -60,7 +60,7 @@ If something is wrong in the file, **Extensions** says which field and why.
 | :- | :- |
 | `here` | Sends the text to the conversation on screen. This is the default. |
 | `type` | Adds the text to the message, so the person can finish it and send it |
-| `new-agent` | Opens the New agent window with the text filled in |
+| `new-agent` | Opens a new chat with the text filled in |
 
 Text can have line breaks (`\n`) only with `new-agent`.
 
@@ -161,7 +161,7 @@ Every call returns a promise. It fails with a clear message if something is not 
 | `claudus.readFile(path)` | `files` | The text of one file |
 | `claudus.openFile(path, { diff })` | `files` | Opens it in the editor. `diff: true` shows its changes. |
 | `claudus.type(text)` | `type` | Adds text to the message of the conversation on screen, without sending it |
-| `claudus.newAgent({ prompt, name, model, effort, permissionMode })` | `type` | Opens the New agent window, filled in |
+| `claudus.newAgent({ prompt, name, model, effort, permissionMode })` | `type` | Opens a new chat, filled in |
 | `claudus.openLink(url)` | `network` | Opens an https link in the browser |
 | `claudus.load()`, `claudus.save(value)` | none | Reads and keeps one JSON value for this extension, at most 1 MB. `load` gives `null` the first time. |
 | `claudus.toast(text)` | none | Shows a short message at the bottom |

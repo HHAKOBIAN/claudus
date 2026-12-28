@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { CODE_SIZES } from '../../../shared/settings'
+import { EFFORTS, MODELS } from '../../../shared/types'
 import { DARK, LIGHT } from '../../../shared/theme'
 import { change, resizeCode, settings, themeChoices } from '../settings'
 import { state } from '../store'
+import { REMOTE } from '../words'
 import Modal from './Modal.vue'
+import ViewOptions from './ViewOptions.vue'
+
+const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
+const value = (e: Event): string => (e.target as HTMLSelectElement).value
+const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
+const sendKey = window.api.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'
+const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', plan: 'Plan first', auto: 'Auto' }
 </script>
 
 <template>
@@ -25,8 +34,27 @@ import Modal from './Modal.vue'
         <div class="step"><button class="btn" aria-label="Smaller text" :disabled="settings.codeSize <= CODE_SIZES.min" @click="resizeCode(-1)">A−</button><button class="btn" aria-label="Larger text" :disabled="settings.codeSize >= CODE_SIZES.max" @click="resizeCode(1)">A+</button></div>
       </div>
       <label class="field">
+        <span><strong>Enter sends</strong><span class="dim block">When off, Enter makes a new line and {{ sendKey }} sends.</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.enterSends" @change="change({ enterSends: on($event) })" />
+      </label>
+      <label class="field">
         <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and Claudus is in the background.</span></span>
-        <input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: ($event.target as HTMLInputElement).checked })" />
+        <input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event) })" />
+      </label>
+
+      <h3 class="part">What the chat shows</h3>
+      <ViewOptions about />
+
+      <h3 class="part">New chats start with</h3>
+      <div class="three">
+        <label>Model<select :value="settings.model" @change="change({ model: value($event) })"><option v-for="m in MODELS" :key="m" :value="m">{{ m ? cap(m) : 'Default' }}</option></select></label>
+        <label>Effort<select :value="settings.effort" @change="change({ effort: value($event) })"><option v-for="m in EFFORTS" :key="m" :value="m">{{ m ? cap(m) : 'Default' }}</option></select></label>
+        <label>Permissions<select :value="settings.permissionMode" @change="change({ permissionMode: value($event) })"><option v-for="(name, m) in MODES" :key="m" :value="m">{{ name }}</option></select></label>
+      </div>
+      <p class="dim small">Default is what your Claude Code is set to.</p>
+      <label class="field">
+        <span><strong>Remote control</strong><span class="dim block">{{ REMOTE }}</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" />
       </label>
     </template>
   </Modal>
@@ -41,6 +69,11 @@ h3, strong { font-weight: 600; color: var(--strong); }
 .swatch { display: flex; align-items: center; justify-content: center; gap: 5px; height: 40px; border-radius: 5px; border: 1px solid var(--line); }
 .swatch i { width: 9px; height: 9px; border-radius: 50%; }
 .half { background: linear-gradient(110deg, var(--a) 50%, var(--b) 50%); }
+.part { margin: 20px 0 10px; font-size: 14px; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.three label { display: grid; gap: 5px; color: var(--dim); }
+.three select { height: 32px; color: var(--text); }
+.small { margin: 6px 0 10px; font-size: 12px; }
 .more { margin: 8px 0 14px; }
 .link { color: var(--accent); }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }

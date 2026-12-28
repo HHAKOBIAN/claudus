@@ -3,6 +3,7 @@ import type { ExtensionInfo, Permission } from '../../shared/extensions'
 import { bucketOf, displayName, keyOf } from '../../shared/sessions'
 import { cssVars } from '../../shared/theme'
 import { EFFORTS, MODELS, PERMISSION_MODES } from '../../shared/types'
+import { newChat } from './chat'
 import { openFile } from './docs'
 import { theme } from './settings'
 import { toConversation } from './mention'
@@ -41,12 +42,11 @@ function methodsFor(ext: ExtensionInfo, name: string): Map<string, Method> {
         const a = (value ?? {}) as Record<string, unknown>
         if (state.overlay) throw new Error('Another window is open')
         const pick = (v: unknown, list: readonly string[]): string => (typeof v === 'string' && list.includes(v) ? v : '')
-        state.draft = {
+        newChat({
           prompt: str(a.prompt, 'The prompt'),
           name: typeof a.name === 'string' ? oneLine(a.name).slice(0, 100) : '',
           model: pick(a.model, MODELS), effort: pick(a.effort, EFFORTS), permissionMode: pick(a.permissionMode, PERMISSION_MODES)
-        }
-        state.overlay = 'new'
+        })
       }
     },
     openLink: {

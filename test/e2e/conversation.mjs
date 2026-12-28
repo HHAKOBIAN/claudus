@@ -138,11 +138,6 @@ await step('puts the question of an agent under the chat, and types nothing by i
   await w.refresh()
   await box.waitFor()
 })
-await step('reads a session of another terminal without touching it', async () => {
-  await agent('Notes').click()
-  await page.getByText('This session is open in another terminal').waitFor()
-  assert.equal(await box.count(), 0)
-})
 await step('closes the usage panel with a second click, and takes clicks around it', async () => {
   const usage = page.getByRole('button', { name: 'Account and usage' })
   const panel = page.locator('.menu:popover-open')

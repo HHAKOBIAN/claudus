@@ -17,6 +17,11 @@ const write = (name, value) => {
 }
 const log = (x) => appendFileSync(at('log.jsonl'), JSON.stringify(x) + '\n')
 const patch = (id, change) => write('sessions.json', read('sessions.json').map((s) => (s.id === id ? { ...s, ...change } : s)))
+/** Every conversation that runs has a small file, which says where Remote Control has it. */
+const live = (s, on) => {
+  mkdirSync(at('sessions'), { recursive: true })
+  write(`sessions/${s.id}.json`, { sessionId: s.sessionId, updatedAt: Date.now(), bridgeSessionId: on ? 'session_01Test' : null })
+}
 const dim = (t) => `\x1b[2m${t}\x1b[0m`
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 
@@ -29,7 +34,7 @@ function transcript(s) {
   return {
     add(type, content, more = {}) {
       appendFileSync(file, JSON.stringify({
-        type, uuid: randomUUID(), parentUuid: lines().at(-1)?.uuid ?? null, sessionId: s.sessionId, ...more,
+        type, uuid: randomUUID(), parentUuid: lines().findLast((l) => l.uuid)?.uuid ?? null, sessionId: s.sessionId, cwd: s.cwd, timestamp: new Date().toISOString(), ...more,
         message: { role: type, content, ...(type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 20, cache_read_input_tokens: 61000, output_tokens: 900 } } : {}) }
       }) + '\n')
     }
@@ -57,10 +62,14 @@ function attach(id) {
   let typed = ''
   let pasting = false
   let screen = s.status === 'waiting' ? 'ask' : 'prompt'
+  let remote = !!s.remote
+  let choice = 1
   const draw = () => {
     const out = ['\x1b[2J\x1b[H' + dim(`[stand-in session: ${s.name ?? id}]`), '']
     if (screen === 'ask') out.push('\x1b[1mBash command\x1b[0m', '  npm test -- checkout', '', 'Do you want to proceed?', '\x1b[34m❯ 1. Yes\x1b[0m', '  2. Yes, and don\'t ask again for npm test', '  3. No, and tell Claude what to do differently', '', dim('Esc to cancel'))
     else if (screen === 'usage') out.push('\x1b[1mUsage\x1b[0m', '  Current week  47% used', '', dim('Esc to close'))
+    else if (screen === 'rc-on') out.push('Remote Control', '  Take this session with you.', '  ❯ 1. Enable Remote Control', '    2. Never mind', dim('enter to confirm · esc to cancel'))
+    else if (screen === 'rc-off') out.push('Remote Control', '  This session is available in the Claude mobile app.', `  ${choice === 0 ? '❯' : ' '} Disconnect this session`, `  ${choice === 1 ? '❯' : ' '} Continue`, dim('enter to select · esc to close'))
     else out.push(dim('─'.repeat(40)), `❯ ${typed.replaceAll('\n', '\r\n  ')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}`)
     process.stdout.write(out.join('\r\n'))
   }
@@ -72,6 +81,11 @@ function attach(id) {
     if (text === '/usage') {
       screen = 'usage'
       if (find().status !== 'busy') patch(id, { status: 'waiting', waitingFor: 'dialog open' })
+      return
+    }
+    if (text === '/remote-control') {
+      screen = remote ? 'rc-off' : 'rc-on'
+      choice = 1
       return
     }
     if (text.startsWith('/context')) {
@@ -101,6 +115,16 @@ function attach(id) {
         log({ answered: id })
         screen = 'prompt'
         patch(id, { status: 'busy', state: 'working', waitingFor: undefined })
+      } else if (screen.startsWith('rc-')) {
+        if (part === '\x1b[A') choice = 0
+        else if (part === '\r' || part === '\x1b') {
+          if (part === '\r' && (screen === 'rc-on' || choice === 0)) {
+            remote = screen === 'rc-on'
+            log({ remote: id, on: remote })
+            live(s, remote)
+          }
+          screen = 'prompt'
+        }
       } else if (part === '\x1b') {
         if (screen === 'usage') {
           screen = 'prompt'
@@ -123,7 +147,7 @@ function attach(id) {
 }
 
 const command = args.includes('--bg') ? 'bg' : args[0]
-if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, ...s }) => s)))
+if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, ...s }) => s)))
 else if (command === 'stop') {
   log({ stopped: args[1] })
   patch(args[1], { status: undefined, state: 'stopped' })
@@ -153,17 +177,35 @@ else if (command === 'auth') {
   console.log(read('account.json').email === 'grace@example.com'
     ? 'Current session: 5% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 8% used · day 1 of 7 · resets Jan 4 at 9am (Europe/Paris)'
     : 'Current session: 21% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 83% used · resets Jan 2, 2027 at 6pm (Europe/Paris)')
+} else if (command === '-p') {
+  // Words a commit message.
+  let input = ''
+  process.stdin.on('data', (d) => (input += d))
+  process.stdin.on('end', () => {
+    log({ asked: args, input })
+    console.log('Take a currency in formatPrice')
+  })
 } else if (command === 'bg') {
   const settings = args[args.indexOf('--settings') + 1]
-  log({ dispatch: args.filter((a, i) => a !== '--settings' && args[i - 1] !== '--settings'), cwd: process.cwd() })
+  log({ dispatch: args.filter((a, i) => a !== '--settings' && args[i - 1] !== '--settings'), cwd: process.cwd(), settings: { ...JSON.parse(settings), statusLine: undefined } })
   if (args.at(-1).includes('not trusted')) {
     console.error('Workspace not trusted. Run claude in this folder first.')
     process.exit(1)
   }
+  if (args.at(-1).includes('ask first')) {
+    // The question whether to trust a folder, which needs a person.
+    process.stdout.write('Do you trust the files in this folder?\r\n❯ 1. Yes, proceed\r\n  2. No, exit\r\n')
+    process.stdin.setRawMode(true)
+    await new Promise((r) => process.stdin.once('data', r))
+    process.stdin.pause()
+  }
   const id = randomUUID().slice(0, 8)
   const name = flag('name')
-  const s = { id, sessionId: randomUUID(), name, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), statusLine: JSON.parse(settings).statusLine.command }
+  const resume = flag('resume')
+  if (resume && !args.includes('--fork-session')) write('sessions.json', read('sessions.json').filter((x) => x.sessionId !== resume))
+  const s = { id, sessionId: resume && !args.includes('--fork-session') ? resume : randomUUID(), name: name ?? (resume ? 'Continued' : undefined), remote: JSON.parse(settings).remoteControlAtStartup, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), statusLine: JSON.parse(settings).statusLine.command }
   write('sessions.json', [...read('sessions.json'), s])
+  live(s, s.remote)
   transcript(s).add('user', args.at(-1).trim())
   transcript(s).add('assistant', [{ type: 'text', text: 'On it.' }])
   statusLine(s, 12)

@@ -3,12 +3,14 @@ import { computed } from 'vue'
 import { modelName, tokenText } from '../../../shared/chat'
 import { bucketOf, canAttach, displayName, statusText } from '../../../shared/sessions'
 import { EFFORTS, MODELS, type Session } from '../../../shared/types'
+import { REMOTE } from '../words'
 import { account, stats } from '../account'
-import { chat, chatting, mode, setMode, showTerminal, submit } from '../chat'
+import { canRemote, chat, chatting, mode, setMode, setRemote, showTerminal, submit, switching } from '../chat'
 import { removeAgent, reviewChanges, state, stopAgent } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 import Meter from './Meter.vue'
+import ViewOptions from './ViewOptions.vue'
 
 const props = defineProps<{ s: Session }>()
 const bucket = computed(() => bucketOf(props.s))
@@ -71,10 +73,16 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
           </template>
         </template>
       </Menu>
+      <button v-if="mine && canRemote && s.remote !== undefined" class="fact" :class="{ on: s.remote }" role="switch" :aria-checked="!!s.remote" aria-label="Remote control" :disabled="switching" :title="REMOTE" @click="setRemote(!s.remote)"><Icon name="remote" />Remote<span class="dim">{{ switching ? '…' : s.remote ? 'on' : 'off' }}</span></button>
+      <button v-if="s.remote" class="icon-btn small" title="Open this chat on claude.ai" aria-label="Open this chat on claude.ai" @click="openPr(s.remote)"><Icon name="out" /></button>
       <span v-if="cost" class="fact still" title="Estimated cost of this conversation">{{ cost }}</span>
     </div>
 
-    <button v-if="state.git.changes.length" class="btn changed" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }} changed</button>
+    <Menu v-if="chatting" label="What the chat shows">
+      <template #button><span class="icon-btn"><Icon name="eye" /></span></template>
+      <template #default><ViewOptions /></template>
+    </Menu>
+    <button v-if="state.git.changes.length" class="btn changed" title="Review the changes" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
     <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat'" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
     <button v-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
     <button v-else-if="mine" class="btn quiet" title="Take it off the list. Its conversation is kept, and its worktree is deleted when nothing would be lost." @click="removeAgent(s)">Remove</button>
@@ -93,14 +101,17 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 .fact:hover:not(.still) { background: var(--hover); }
 .fact svg { width: 12px; color: var(--dim); }
 .link { color: var(--accent); }
+.fact.on svg { color: var(--green); }
+.small { width: 24px; height: 26px; }
+.small svg { width: 13px; }
 .levels { display: flex; gap: 4px; padding: 4px 8px 6px; }
 .levels .btn { padding: 0 8px; height: 26px; font-size: 12px; }
 /* Not enough room for one row: the name and actions first, the facts underneath. */
 @container (max-width: 700px) {
   .bar { flex-wrap: wrap; row-gap: 2px; }
-  .who { flex-basis: calc(100% - 170px); }
+  .who { flex-basis: calc(100% - 200px); }
   .facts { order: 3; flex: 1 1 auto; min-width: 0; margin-left: -7px; }
   .changed { order: 4; height: 26px; }
 }
-@container (max-width: 440px) { .facts :deep(.track), .fact .dim { display: none; } }
+@container (max-width: 440px) { .facts :deep(.track), .fact .dim, .word { display: none; } }
 </style>

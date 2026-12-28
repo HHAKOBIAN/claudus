@@ -14,7 +14,7 @@ export interface ExtCommand {
   title: string
   about: string
   text: string
-  /** here: sent to the open conversation. type: typed but not sent. new-agent: fills in the New agent window. */
+  /** here: sent to the open conversation. type: typed but not sent. new-agent: opens a new chat, filled in. */
   run: 'here' | 'type' | 'new-agent'
 }
 export interface Template {

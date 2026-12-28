@@ -1,7 +1,8 @@
 /** One entry of `claude agents --json`. Fields follow the Claude Code docs. */
 export interface Session {
   cwd: string
-  kind: 'interactive' | 'background'
+  /** past: a conversation from before, which no process has open. */
+  kind: 'interactive' | 'background' | 'past'
   startedAt: number
   id?: string
   sessionId?: string
@@ -10,12 +11,29 @@ export interface Session {
   status?: 'busy' | 'waiting' | 'idle'
   state?: 'working' | 'blocked' | 'done' | 'failed' | 'stopped'
   waitingFor?: string
+  /** Its address on claude.ai while Remote Control is on, empty while it is off. Missing when Claude Code doesn't say. */
+  remote?: string
 }
 
 export type Bucket = 'needs' | 'working' | 'ready' | 'ended'
 
+/** Someone Claude gave a part of the work to. It can do the same in turn. */
+export interface Subagent {
+  id: string
+  /** The subagent that started it, empty when the conversation itself did. */
+  parent: string
+  name: string
+  type: string
+  model: string
+  working: boolean
+  /** Last sign of life, in ms. */
+  at: number
+}
+
 export interface SessionsUpdate {
   sessions: Session[]
+  /** By sessionId. */
+  subagents?: Record<string, Subagent[]>
   error?: string
 }
 
@@ -48,12 +66,23 @@ export interface DirEntry {
 
 export type WriteResult = { ok: true; hash: string } | { ok: false; conflict: true }
 
+/** A conversation Claude Code kept on this computer. */
+export interface PastChat {
+  sessionId: string
+  cwd: string
+  title: string
+  /** Last change, in ms. */
+  at: number
+}
+
 export interface NewAgent {
   prompt: string
   name: string
   model: string
   effort: string
   permissionMode: string
+  /** Claude Code's Remote Control: follow and answer from claude.ai or a phone. Undefined leaves it to Claude Code. */
+  remote?: boolean
 }
 
 export type PtyRequest =
@@ -61,7 +90,8 @@ export type PtyRequest =
   | { kind: 'shell'; root: string }
   | { kind: 'claude'; root: string; what: 'session' | 'doctor' }
   | { kind: 'login'; console: boolean }
-  | ({ kind: 'dispatch'; root: string } & NewAgent)
+  /** resume continues an earlier conversation. copy leaves the original alone, because it is open elsewhere. */
+  | ({ kind: 'dispatch'; root: string; resume?: { sessionId: string; copy: boolean } } & NewAgent)
 
 export interface PtyExit {
   id: string

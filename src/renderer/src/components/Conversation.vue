@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { bucketOf, canAttach, waitingText } from '../../../shared/sessions'
-import { chat, chatting, closeScreen, composer, pane as agentPane, showTerminal } from '../chat'
-import { activePane, attach, closePane, focusPane, openClaude, reattach, retry, selected, state } from '../store'
+import { blank, chat, chatting, closeScreen, composer, pane as agentPane, retry, showTerminal } from '../chat'
+import { settings } from '../settings'
+import { activePane, attach, closePane, focusPane, openClaude, reattach, selected, starting, state, subagent } from '../store'
+import { account } from '../account'
 import Chat from './Chat.vue'
 import Composer from './Composer.vue'
 import ConvHeader from './ConvHeader.vue'
 import Home from './Home.vue'
 import Icon from './Icon.vue'
+import NewChat from './NewChat.vue'
 import TerminalView from './TerminalView.vue'
 
 const pane = computed(() => activePane.value)
@@ -17,7 +20,9 @@ const asks = computed(() => !!selected.value && canAttach(selected.value) && buc
  * hidden: it still runs behind the chat and passes messages on.
  */
 const place = computed(() => {
+  if (starting.value) return 'hidden'
   if (!chatting.value) return 'full'
+  if (state.subagent) return 'hidden'
   return asks.value || agentPane.value?.peek ? 'dock' : 'hidden'
 })
 // An agent that starts to wait needs its live screen, even if it was only being read.
@@ -30,21 +35,29 @@ const next = computed(() => chat.todos.find((t) => t.state === 'in_progress') ??
 const done = computed(() => chat.todos.filter((t) => t.state === 'completed').length)
 /** A screen such as /usage, which only has to be closed. */
 const screenOpen = computed(() => !asks.value || selected.value?.waitingFor === 'dialog open')
+/** What a new chat needs first: Claude Code itself, and someone signed in. */
+const ready = computed(() => blank.value && !state.error && (!account.value || account.value.signedIn))
 const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title : ''))
 </script>
 
 <template>
   <main class="island conv" aria-label="Conversation">
     <ConvHeader v-if="selected && !state.activeExtra" :s="selected" />
-    <header v-else-if="name" class="plain"><strong class="ellipsis">{{ name }}</strong></header>
+    <header v-else-if="name && !starting" class="plain"><strong class="ellipsis">{{ name }}</strong></header>
 
+    <div v-if="chatting && state.subagent" class="sub">
+      <button class="btn" @click="state.subagent = ''"><Icon name="chevron" class="back" />Back to the chat</button>
+      <span class="ellipsis"><strong>{{ subagent?.name ?? 'Subagent' }}</strong> <span class="dim">{{ [subagent?.type, subagent?.working ? 'working' : 'finished'].filter(Boolean).join(', ') }}</span></span>
+    </div>
     <template v-if="chatting">
       <Chat />
-      <details v-if="next" class="todos">
+      <details v-if="!state.subagent && next && settings.tasks" class="todos">
         <summary><Icon name="check" /><span class="dim">{{ done }} of {{ chat.todos.length }} done</span><span class="ellipsis">{{ next.text }}</span></summary>
         <ul><li v-for="(t, i) in chat.todos" :key="i" :class="t.state">{{ t.text }}</li></ul>
       </details>
     </template>
+
+    <div v-if="starting" class="start" role="log" aria-label="Messages"><div class="said">{{ starting.req.prompt }}</div><p class="dim" role="status"><span class="dot working" />{{ starting.req.resume ? 'Opening the conversation' : 'Starting Claude' }}</p></div>
 
     <div v-if="place === 'dock'" class="ask" :class="{ needs: !screenOpen }">
       <span v-if="!screenOpen && selected"><strong>{{ waitingText(selected) }}.</strong> Answer here with the arrow keys and Enter.</span>
@@ -65,13 +78,22 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
       </div>
     </div>
 
-    <Composer v-if="chatting && place === 'hidden'" />
-    <Home v-if="!pane && !selected" />
+    <p v-if="chatting && state.subagent" class="dim only">Claude gave this subagent its task and reads its answer. You can write in the chat itself.</p>
+    <Composer v-else-if="chatting && place === 'hidden'" />
+    <NewChat v-if="ready" />
+    <Home v-else-if="!pane && !selected" />
   </main>
 </template>
 
 <style scoped>
 .conv { position: relative; display: flex; flex-direction: column; }
+.sub { display: flex; align-items: center; gap: 10px; flex: none; padding: 6px 14px 6px 8px; border-bottom: 1px solid var(--line); }
+.sub strong { font-weight: 600; color: var(--strong); }
+.back { width: 12px; transform: rotate(180deg); }
+.only { flex: none; padding: 10px 16px; text-align: center; border-top: 1px solid var(--line); }
+.start { flex: 1; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 860px; margin: 0 auto; padding: 14px 16px; overflow-y: auto; }
+.said { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 10px; background: var(--selected); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.start p { display: flex; align-items: center; gap: 8px; }
 .plain { display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .plain strong { font-weight: 600; color: var(--strong); }
 .terms { position: relative; min-height: 0; }

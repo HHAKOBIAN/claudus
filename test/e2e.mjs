@@ -3,9 +3,9 @@
 // One part: npm run e2e -- files
 import { spawn } from 'node:child_process'
 
-const PARTS = ['conversation', 'files', 'agents', 'extensions']
+const PARTS = ['conversation', 'chats', 'files', 'git', 'agents', 'extensions']
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : PARTS
-const LIMIT = 90000
+const LIMIT = 90000 * Number(process.env.E2E_PATIENCE ?? 1)
 
 const run = (part) => new Promise((done) => {
   const child = spawn(process.execPath, [`test/e2e/${part}.mjs`], { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })

@@ -1,9 +1,9 @@
 import { computed, reactive, watch } from 'vue'
 import { bucketOf, canAttach, displayName, keyOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
-import type { DiffMode, GitInfo, NewAgent, PtyRequest, Session } from '../../shared/types'
+import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
-export type Overlay = 'commands' | 'files' | 'tune' | 'new' | 'settings' | 'extensions' | 'help' | null
+export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | null
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {
@@ -19,7 +19,7 @@ export interface Pane {
   ready: boolean
   /** Permission mode written on the screen of Claude Code. */
   mode: string
-  /** A screen such as /context is open, so the terminal is shown under the chat. */
+  /** A screen such as /usage is open, or a starting agent asks something, so the terminal is shown. */
   peek: boolean
   exit?: number
 }
@@ -30,6 +30,10 @@ export const state = reactive({
   loaded: false,
   error: '',
   sessions: [] as Session[],
+  /** By sessionId. */
+  subagents: {} as Record<string, Subagent[]>,
+  /** The subagent whose work is on screen, instead of the conversation it belongs to. */
+  subagent: '',
   selected: null as string | null,
   folder: null as string | null,
   folders: [] as string[],
@@ -46,18 +50,22 @@ export const state = reactive({
   showFiles: true,
   /** 'files', 'changes' or 'ext:<id>:<number>' for a panel of an extension. */
   sideTab: 'files',
-  /** Text to start the New agent window with. */
-  draft: null as (Partial<NewAgent> & { root?: string }) | null,
+  /** An earlier conversation that was opened to read or continue. */
+  past: null as Session | null,
   repo: NO_REPO as RepoStatus,
   repoError: '',
+  /** The error is about a login that only a terminal can ask for. */
+  repoLogin: false,
   checking: false,
+  /** The git action that is running. */
+  doing: '',
   overlay: null as Overlay,
   /** 'terminal' for agents the person wants to see as Claude Code draws them. */
   view: {} as Record<string, 'chat' | 'terminal'>,
   toast: null as { text: string; action?: { label: string; run: () => void } } | null
 })
 
-export const selected = computed(() => state.sessions.find((s) => keyOf(s) === state.selected) ?? null)
+export const selected = computed(() => state.sessions.find((s) => keyOf(s) === state.selected) ?? (state.past && keyOf(state.past) === state.selected ? state.past : null))
 export const needsYou = computed(() => state.sessions.filter((s) => bucketOf(s) === 'needs'))
 export const root = computed(() => {
   const s = selected.value
@@ -69,9 +77,17 @@ export const activePane = computed(() =>
     : state.panes.find((p) => p.agent && p.agent === state.selected)
 )
 
+/** An agent that is being started. Its terminal stays hidden unless it asks something. */
+export const starting = computed(() => {
+  const p = activePane.value
+  return p?.req.kind === 'dispatch' && p.exit === undefined && !p.peek ? { id: p.id, req: p.req } : null
+})
+/** The project itself, also from inside a worktree of one of its agents. */
+export const projectOf = (p: string): string => p.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '')
+
 let n = 0
 const newId = (): string => `p${Date.now().toString(36)}-${++n}`
-const message = (e: unknown): string =>
+export const message = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -97,10 +113,20 @@ export function select(key: string): void {
   const s = state.sessions.find((x) => keyOf(x) === key)
   if (!s) return
   state.selected = key
+  state.subagent = ''
   state.activeExtra = null
   // Opening an agent that ended would start it again. Its conversation can be read without that.
   if (canAttach(s) && (s.status || bucketOf(s) === 'needs' || state.view[key] === 'terminal')) attach(s)
 }
+
+/** Shows what one subagent did. Only Claude writes to it, so there is nothing to send. */
+export function openSubagent(key: string, id: string): void {
+  select(key)
+  if (state.selected !== key) return
+  state.view[key] = 'chat'
+  state.subagent = id
+}
+export const subagent = computed(() => (state.subagent ? (state.subagents[selected.value?.sessionId ?? ''] ?? []).find((a) => a.id === state.subagent) ?? null : null))
 
 /** The live terminal of an agent. Messages go through it, also when only the chat is on screen. */
 export function attach(s: Session): Pane {
@@ -151,26 +177,43 @@ export function reviewChanges(): void {
 
 export function openFolder(path: string): void {
   state.selected = null
+  state.subagent = ''
   state.activeExtra = null
   state.folder = path
 }
 
-export function dispatch(at: string, agent: NewAgent): void {
-  const pane = addPane({ kind: 'dispatch', root: at, ...agent }, agent.name || 'Starting agent', at)
-  state.activeExtra = pane.id
+/** Opens an earlier conversation. Nothing runs until a message is sent. */
+export function openPast(c: PastChat): void {
+  state.past = { kind: 'past', sessionId: c.sessionId, cwd: c.cwd, name: c.title, startedAt: c.at, state: 'stopped' }
+  state.selected = c.sessionId
+  state.subagent = ''
+  state.activeExtra = null
 }
+
+/** Starts an agent, or continues an earlier conversation as one. */
+export function dispatch(at: string, agent: NewAgent, resume?: { sessionId: string; copy: boolean }): void {
+  const pane = addPane({ kind: 'dispatch', root: at, ...agent, resume }, agent.name || 'Starting', at)
+  state.activeExtra = pane.id
+  void watchStart(pane)
+}
+
+/** Claude Code can ask something first, such as whether to trust the folder. Then its screen has to be seen. */
+async function watchStart(pane: Pane): Promise<void> {
+  for (let i = 0; pane.exit === undefined && state.panes.some((p) => p.id === pane.id); i++) {
+    await new Promise((r) => setTimeout(r, 300))
+    if (i < 60 && !/❯|\btrust\b|\[y\/n\]/i.test(screens.get(pane.id)?.() ?? '')) continue
+    if (pane.exit === undefined) {
+      pane.peek = true
+      focusPane(pane.id)
+    }
+    return
+  }
+}
+/** Set by the chat, which then shows the first message until it is in the conversation. */
+export const hooks = { started: (_key: string, _text: string): void => {} }
 
 export function runDoctor(at: string): void {
   state.activeExtra = addPane({ kind: 'claude', root: at, what: 'doctor' }, 'Installation check', at).id
-}
-
-/** Puts a failed or unfinished request back in the New agent window. */
-export function retry(pane: Pane): void {
-  if (pane.req.kind !== 'dispatch') return
-  const { kind: _, ...agent } = pane.req
-  state.draft = agent
-  state.overlay = 'new'
-  closePane(pane.id)
 }
 
 let signedIn: { id: string; done: (ok: boolean, id: string) => void } | undefined
@@ -195,7 +238,9 @@ export async function paneExited(pane: Pane, code: number, agent?: string): Prom
   const wasShown = state.activeExtra === pane.id
   closePane(pane.id)
   const s = agent && state.sessions.find((x) => x.id === agent)
-  if (s && wasShown) select(keyOf(s))
+  if (!s) return toast('Started. It appears in the list in a moment.')
+  hooks.started(keyOf(s), pane.req.prompt)
+  if (wasShown) select(keyOf(s))
 }
 
 export async function removeAgent(s: Session): Promise<void> {
@@ -317,7 +362,7 @@ export async function refreshGit(): Promise<void> {
   try {
     const [info, repo] = await Promise.all([window.api.gitInfo(at, mode), window.api.repoStatus(at).catch(() => NO_REPO)])
     if (root.value === at && state.diffMode === mode && JSON.stringify(info) !== JSON.stringify(state.git)) state.git = info
-    if (root.value === at && !state.checking && JSON.stringify(repo) !== JSON.stringify(state.repo)) state.repo = repo
+    if (root.value === at && !state.checking && !state.doing && JSON.stringify(repo) !== JSON.stringify(state.repo)) state.repo = repo
   } catch {
     if (root.value === at) state.git = NO_GIT
   } finally {
@@ -333,10 +378,11 @@ export async function checkRepo(): Promise<void> {
   state.checking = true
   state.repoError = ''
   try {
-    const { status, error } = await window.api.repoCheck(at)
+    const { status, error, login } = await window.api.repoCheck(at)
     if (root.value !== at) return
     state.repo = status
     state.repoError = error ?? ''
+    state.repoLogin = !!login
   } catch (e) {
     if (root.value === at) state.repoError = message(e)
   } finally {
@@ -364,7 +410,10 @@ setInterval(() => { if (!document.hidden) void refreshGit() }, 2500)
 window.api.onSessions((u) => {
   state.loaded = true
   state.error = u.error ?? ''
-  if (!u.error) state.sessions = u.sessions
+  if (u.error) return
+  state.sessions = u.sessions
+  const next = u.subagents ?? {}
+  if (JSON.stringify(next) !== JSON.stringify(state.subagents)) state.subagents = next
 })
 window.api.onSelect(select)
 void window.api.folders().then((f) => (state.folders = f))

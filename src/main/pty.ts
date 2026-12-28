@@ -8,7 +8,7 @@ import { checkRoot } from './roots'
 
 const live = new Map<string, IPty>()
 
-export function dispatchArgs(a: NewAgent): string[] {
+export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
   const prompt = a.prompt.trim()
   if (!prompt) throw new Error('Write what the agent should do')
   const oneOf = (value: string, list: readonly string[]): string => {
@@ -16,6 +16,11 @@ export function dispatchArgs(a: NewAgent): string[] {
     return value
   }
   const args = ['--bg']
+  if (resume) {
+    if (!/^[0-9a-f-]{36}$/i.test(resume.sessionId)) throw new Error('Unknown conversation')
+    args.push(`--resume=${resume.sessionId}`)
+    if (resume.copy) args.push('--fork-session')
+  }
   if (a.name.trim()) args.push(`--name=${a.name.trim()}`)
   if (oneOf(a.model, MODELS)) args.push(`--model=${a.model}`)
   if (oneOf(a.effort, EFFORTS)) args.push(`--effort=${a.effort}`)
@@ -31,7 +36,7 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
       return { file: await claudePath(), args: ['attach', req.agent] }
     case 'dispatch':
-      return { file: await claudePath(), args: ['--settings', await agentSettings(), ...dispatchArgs(req)], cwd: checkRoot(req.root) }
+      return { file: await claudePath(), args: ['--settings', await agentSettings(req.remote), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
     case 'claude':

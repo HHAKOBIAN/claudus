@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { bucketOf, displayName, keyOf, waitingText } from '../../../shared/sessions'
-import type { Bucket, Session } from '../../../shared/types'
+import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
+import { newChat } from '../chat'
 import { extensions } from '../settings'
-import { closePane, forgetFolder, openFolder, pickFolder, select, state } from '../store'
+import { closePane, forgetFolder, openFolder, openSubagent, pickFolder, select, state } from '../store'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
@@ -33,18 +34,49 @@ function place(s: Session): string {
   const i = parts.lastIndexOf('worktrees')
   return i > 1 && parts[i - 1] === '.claude' ? `${parts[i - 2]} / ${parts.slice(i + 1).join('/')}` : (parts.at(-1) ?? s.cwd)
 }
+// ---- Subagents, as a tree under the chat they work for ----
+/** Opened or closed by hand. Until then the tree is open while a subagent works. */
+const shownBy = ref<Record<string, boolean>>({})
+const everyOne = ref<Record<string, boolean>>({})
+const subsOf = (s: Session): Subagent[] => state.subagents[s.sessionId ?? ''] ?? []
+const atWork = (s: Session): number => subsOf(s).filter((a) => a.working).length
+const treeOpen = (s: Session): boolean => shownBy.value[keyOf(s)] ?? (atWork(s) > 0 || (state.selected === keyOf(s) && !!state.subagent))
+const KEEP = 6
+function tree(s: Session): { rows: { sub: Subagent; depth: number }[]; more: number } {
+  const all = subsOf(s)
+  const ids = new Set(all.map((a) => a.id))
+  const under = new Map<string, Subagent[]>()
+  for (const a of all) {
+    const p = ids.has(a.parent) ? a.parent : ''
+    under.set(p, [...(under.get(p) ?? []), a])
+  }
+  const alive = (a: Subagent): boolean => a.working || (under.get(a.id) ?? []).some(alive)
+  const rows: { sub: Subagent; depth: number }[] = []
+  let more = 0
+  const add = (list: Subagent[], depth: number): void => {
+    // Those at work first, then the latest. A long job can have hundreds.
+    const sorted = [...list].sort((a, b) => Number(alive(b)) - Number(alive(a)) || b.at - a.at)
+    sorted.forEach((sub, i) => {
+      if (!everyOne.value[keyOf(s)] && i >= KEEP && !alive(sub) && sub.id !== state.subagent) return void more++
+      rows.push({ sub, depth })
+      if (depth < 8) add(under.get(sub.id) ?? [], depth + 1)
+    })
+  }
+  add(under.get('') ?? [], 0)
+  return { rows, more }
+}
 const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 </script>
 
 <template>
   <nav class="agents island" aria-label="Agents">
     <div class="top">
-      <button class="btn new" @click="state.overlay = 'new'"><Icon name="plus" />New agent</button>
+      <button class="btn new" @click="newChat()"><Icon name="plus" />New chat</button>
       <input v-if="state.sessions.length > 8" v-model="find" type="text" placeholder="Find an agent" aria-label="Find an agent" />
     </div>
     <div class="scroll">
       <p v-if="state.error" class="note">{{ state.error }}</p>
-      <p v-else-if="state.loaded && !state.sessions.length && !extras.length" class="note">No agents yet. A Claude Code session you have open in a terminal joins them when you type /background in it.</p>
+      <p v-else-if="state.loaded && !state.sessions.length && !extras.length" class="note">No chats running. Start one, or open a folder to see its earlier chats.</p>
 
       <div v-for="p in extras" :key="p.id" class="row" :class="{ on: state.activeExtra === p.id }">
         <button class="main" @click="state.activeExtra = p.id">
@@ -62,10 +94,17 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
               <span class="dot" :class="g.bucket" />
               <span class="body">
                 <span class="ellipsis name">{{ displayName(s) }}</span>
-                <span class="ellipsis" :class="g.bucket === 'needs' ? 'why' : 'dim'">{{ g.bucket === 'needs' ? waitingText(s) : s.kind === 'interactive' ? `${place(s)}, in another terminal` : place(s) }}</span>
+                <span class="ellipsis" :class="g.bucket === 'needs' ? 'why' : 'dim'">{{ g.bucket === 'needs' ? waitingText(s) : s.kind === 'interactive' ? `${place(s)}, in another window` : place(s) }}</span>
               </span>
               <span class="age dim">{{ age(s.startedAt) }}</span>
             </button>
+            <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
+            <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
+              <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
+                <button :class="{ on: state.subagent === sub.id, done: !sub.working }" :title="[sub.name, sub.type, sub.working ? 'Working' : 'Finished'].filter(Boolean).join('\n')" @click="openSubagent(keyOf(s), sub.id)"><span class="dot" :class="sub.working ? 'working' : 'ready'" /><span class="ellipsis">{{ sub.name }}</span></button>
+              </li>
+              <li v-if="tree(s).more"><button class="dim" @click="everyOne[keyOf(s)] = true">Show {{ tree(s).more }} more</button></li>
+            </ul>
           </div>
         </template>
       </section>
@@ -109,6 +148,14 @@ h3.needs { color: var(--needs); }
 .name { font-size: 13px; color: var(--strong); }
 .why { color: var(--needs); }
 .age { font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.subs { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 3px 24px; font-size: 12px; color: var(--dim); }
+.subs:hover { color: var(--text); }
+.subs span { margin-left: -5px; }
+.tree { margin-left: 29px; padding: 0 4px 5px 0; border-left: 1px solid var(--line); }
+.tree button { display: flex; align-items: center; gap: 7px; width: 100%; height: 23px; padding: 0 7px; border-radius: 6px; font-size: 12px; }
+.tree button:hover, .tree .on { background: var(--hover); color: var(--strong); }
+.tree .done { color: var(--dim); }
+.tree .dot { width: 6px; height: 6px; }
 .act { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--hover); }
 .row:hover .act, .act:focus-visible { opacity: 1; }
 footer { display: grid; padding: 6px; border-top: 1px solid var(--line); }

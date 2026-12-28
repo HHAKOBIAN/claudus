@@ -4,11 +4,13 @@ import { pathToFileURL } from 'node:url'
 import { displayName, keyOf, waitingText } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
+import type { GitAct } from '../shared/repo'
 import type { DiffMode, PtyRequest } from '../shared/types'
 import * as claude from './claude'
 import * as extensions from './extensions'
 import * as files from './files'
 import * as git from './git'
+import * as history from './history'
 import * as pty from './pty'
 import { allowRoot, isInside } from './roots'
 import * as sessions from './sessions'
@@ -54,8 +56,9 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R):
 handle('sessions:refresh', () => watcher?.refresh())
 handle('sessions:stop', (id: string) => sessions.stop(id))
 handle('sessions:remove', (id: string) => sessions.remove(id))
-handle('chat:follow', (sessionId: string, cwd: string) => transcript.follow(sessionId, cwd, (u) => send('chat', u)))
+handle('chat:follow', (sessionId: string, cwd: string, subagent: string) => transcript.follow(sessionId, cwd, subagent, (u) => send('chat', u)))
 handle('chat:close', () => transcript.close())
+handle('chat:past', (root: string) => history.list(root))
 handle('chat:image', async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
   return r.canceled ? [] : r.filePaths
@@ -109,6 +112,9 @@ handle('git:files', git.files)
 handle('git:worktrees', git.worktrees)
 handle('git:status', (root: string) => git.status(root))
 handle('git:check', (root: string) => git.check(root))
+handle('git:branches', (root: string) => git.branches(root))
+handle('git:act', (root: string, what: GitAct) => git.act(root, what, (file) => shell.trashItem(file)))
+handle('git:message', async (root: string, paths: string[]) => claude.commitMessage(await git.patch(root, paths)))
 handle('pty:open', (id: string, req: PtyRequest, cols: number, rows: number) =>
   pty.open(id, req, cols, rows, (d) => send('pty:data', id, d), (e) => send('pty:exit', e)))
 handle('pty:input', pty.input)
@@ -130,7 +136,7 @@ function menu(): void {
     {
       label: 'File',
       submenu: [
-        item('New Agent…', 'new-agent', `${mod}+N`),
+        item('New Chat', 'new-chat', `${mod}+N`),
         item('Open Folder…', 'open-folder', `${mod}+O`),
         { type: 'separator' },
         item('Go to File…', 'go-to-file', `${mod}+P`),
@@ -151,6 +157,17 @@ function menu(): void {
         item('Add Selection to Conversation', 'mention', `${mod}+L`),
         { type: 'separator' },
         item('Next Agent That Needs You', 'next', `${mod}+J`)
+      ]
+    },
+    {
+      label: 'Git',
+      submenu: [
+        item('Commit…', 'git-commit', mac ? 'Cmd+Shift+K' : undefined),
+        item('Pull', 'git-pull'),
+        item('Push', 'git-push'),
+        { type: 'separator' },
+        item('Switch Branch…', 'git-branch'),
+        item('Check the Remote', 'git-check')
       ]
     },
     {
@@ -178,6 +195,8 @@ function createWindow(): void {
     titleBarStyle: mac ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 15 },
     autoHideMenuBar: true,
+    // The other systems take it from the installed app.
+    ...(process.platform === 'linux' ? { icon: join(app.getAppPath(), 'build/icon.png') } : {}),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {

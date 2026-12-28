@@ -47,6 +47,6 @@ export const statusText = (s: Session): string =>
   ({
     needs: waitingText(s),
     working: 'Working',
-    ready: s.kind === 'interactive' ? 'Open in another terminal' : 'Ready for your next message',
-    ended: s.state === 'failed' ? 'Stopped because of an error' : 'Stopped'
+    ready: s.kind === 'interactive' ? 'Open in another window' : 'Ready for your next message',
+    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : 'Stopped'
   })[bucketOf(s)]

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { keyOf } from '../../../shared/sessions'
-import { active, openFile } from '../docs'
 import { running } from '../settings'
 import { root, selected, state } from '../store'
+import Changes from './Changes.vue'
 import ExtensionPanel from './ExtensionPanel.vue'
 import RepoPanel from './RepoPanel.vue'
 import TreeNode from './TreeNode.vue'
@@ -14,10 +14,6 @@ const opened = ref(new Set<string>())
 const tab = computed(() => (state.sideTab.startsWith('ext:') && !panels.value.some((p) => p.key === state.sideTab) ? 'files' : state.sideTab))
 watch(tab, (t) => { if (t.startsWith('ext:')) opened.value.add(t) }, { immediate: true })
 
-const split = (p: string): [string, string] => {
-  const i = p.lastIndexOf('/')
-  return [p.slice(i + 1), i < 0 ? '' : p.slice(0, i)]
-}
 const label = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const roots = computed(() => [...new Set([root.value, ...state.worktrees].filter((r): r is string => !!r))])
 function pick(e: Event): void {
@@ -25,7 +21,6 @@ function pick(e: Event): void {
   if (selected.value) state.rootFor[keyOf(selected.value)] = path
   else state.folder = path
 }
-const WORD = { M: 'Edited', A: 'New', D: 'Deleted', '?': 'New' }
 </script>
 
 <template>
@@ -49,17 +44,8 @@ const WORD = { M: 'Edited', A: 'New', D: 'Deleted', '?': 'New' }
             <select v-model="state.diffMode"><option value="uncommitted">the last commit</option><option value="branch">the main branch</option></select>
           </label>
         </div>
-        <div class="scroll">
-          <TreeNode v-if="tab === 'files'" :key="root" :root="root" path="" :depth="0" role="tree" />
-          <template v-else>
-            <p v-if="!state.git.isRepo" class="note">This folder is not a git repository, so there is nothing to compare.</p>
-            <p v-else-if="!state.git.changes.length" class="note">No changes since {{ state.git.base === 'last commit' ? 'the last commit' : state.git.base || 'the start' }}.</p>
-            <button v-for="ch in state.git.changes" :key="ch.path" class="change" :class="{ on: active?.path === ch.path }" :title="ch.path" @click="openFile(ch.path, true)">
-              <span class="ellipsis"><span class="n">{{ split(ch.path)[0] }}</span> <span class="dim">{{ split(ch.path)[1] }}</span></span>
-              <span class="counts"><i v-if="ch.status !== 'M'" :class="ch.status === 'D' ? 'r' : 'a'">{{ WORD[ch.status] }}</i><template v-else><i v-if="ch.added" class="a">+{{ ch.added }}</i><i v-if="ch.removed" class="r">−{{ ch.removed }}</i><i v-if="!ch.added && !ch.removed" class="dim">Edited</i></template></span>
-            </button>
-          </template>
-        </div>
+        <div v-if="tab === 'files'" class="scroll"><TreeNode :key="root" :root="root" path="" :depth="0" role="tree" /></div>
+        <Changes v-else :key="`changes ${root}`" />
         <RepoPanel />
       </template>
     </template>
@@ -80,11 +66,4 @@ select { height: 26px; padding: 0 6px; font-size: 13px; color: var(--text); }
 .scroll { flex: 1; min-height: 60px; overflow-y: auto; padding: 2px 6px 10px; }
 .ext { flex: 1; min-height: 0; }
 .note { padding: 8px 14px; color: var(--dim); }
-.change { display: flex; justify-content: space-between; gap: 8px; width: 100%; height: 27px; align-items: center; padding: 0 8px; border-radius: 6px; }
-.change:hover { background: var(--hover); }
-.change.on { background: var(--selected); }
-.n { color: var(--strong); }
-.counts { display: flex; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
-i { font-style: normal; }
-.a { color: var(--green); } .r { color: var(--red); }
 </style>

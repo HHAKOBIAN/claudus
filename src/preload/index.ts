@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
-import type { RepoCheck, RepoStatus } from '../shared/repo'
+import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Settings } from '../shared/settings'
 import type { Account, Limit, SessionStats } from '../shared/usage'
-import type { DiffMode, DirEntry, FileContent, GitInfo, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
+import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
 
 const call = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args)
 const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void): void => {
@@ -16,8 +16,9 @@ const api = {
   refresh: () => call<SessionsUpdate | undefined>('sessions:refresh'),
   stopAgent: (id: string) => call<void>('sessions:stop', id),
   removeAgent: (id: string) => call<void>('sessions:remove', id),
-  followChat: (sessionId: string, cwd: string) => call<void>('chat:follow', sessionId, cwd),
+  followChat: (sessionId: string, cwd: string, subagent: string) => call<void>('chat:follow', sessionId, cwd, subagent),
   closeChat: () => call<void>('chat:close'),
+  pastChats: (root: string) => call<PastChat[]>('chat:past', root),
   pickImages: () => call<string[]>('chat:image'),
   pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
   account: () => call<Account>('claude:account'),
@@ -52,6 +53,9 @@ const api = {
   worktrees: (root: string) => call<string[]>('git:worktrees', root),
   repoStatus: (root: string) => call<RepoStatus>('git:status', root),
   repoCheck: (root: string) => call<RepoCheck>('git:check', root),
+  branches: (root: string) => call<Branch[]>('git:branches', root),
+  gitAct: (root: string, what: GitAct) => call<RepoCheck>('git:act', root, what),
+  commitMessage: (root: string, paths: string[]) => call<string>('git:message', root, paths),
   ptyOpen: (id: string, req: PtyRequest, cols: number, rows: number) => call<void>('pty:open', id, req, cols, rows),
   ptyInput: (id: string, data: string) => call<void>('pty:input', id, data),
   ptyResize: (id: string, cols: number, rows: number) => call<void>('pty:resize', id, cols, rows),

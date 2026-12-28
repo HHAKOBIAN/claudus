@@ -11,13 +11,6 @@ const frame = (title) => page.frameLocator(`iframe[title^="${title}"]`)
 /** The button under the list of permissions. */
 const agree = (name) => page.locator('dialog .review').getByRole('button', { name })
 const message = page.getByLabel('Message', { exact: true })
-mkdirSync(at('trash'))
-// The real trash of this computer stays out of it.
-await app.evaluate(({ shell }, trash) => {
-  const { renameSync } = process.getBuiltinModule('node:fs')
-  const { basename, join } = process.getBuiltinModule('node:path')
-  shell.trashItem = async (path) => renameSync(path, join(trash, `${basename(path)}-${Date.now()}`))
-}, at('trash'))
 
 await step('shows what an extension may do before it is installed', async () => {
   await agent('Price currency').click()
@@ -79,10 +72,11 @@ await step('adds themes, commands and templates, while open panels stay as they 
   await page.keyboard.press('Enter')
   await until('command sent', () => sent('aaaa1111').length === 1)
   assert.match(sent('aaaa1111')[0], /^Explain @src\/price\.ts: what it does/)
-  await menu('new-agent')
+  await menu('new-chat')
   await page.getByRole('button', { name: 'Review my changes' }).click()
-  assert.equal(await page.getByLabel('Permissions').inputValue(), 'plan')
-  await page.keyboard.press('Escape')
+  await page.locator('.fact', { hasText: /^Plan/ }).waitFor()
+  assert.match(await page.getByLabel('Message', { exact: true }).inputValue(), /changes/)
+  await page.getByLabel('Message', { exact: true }).fill('')
 })
 await step('makes a new one and reloads it when a file is saved', async () => {
   await menu('extensions')

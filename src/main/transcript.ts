@@ -2,6 +2,7 @@ import { open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildChat, parseLines, type ChatUpdate } from '../shared/chat'
 import { projectsDir } from './claude'
+import { transcriptOf } from './subagents'
 
 /** Long conversations are read from here to the end. */
 const TAIL = 6 * 1024 * 1024
@@ -21,8 +22,8 @@ async function locate(sessionId: string, cwd: string): Promise<string | undefine
 let stopCurrent = (): void => {}
 export const close = (): void => stopCurrent()
 
-/** Follows the conversation on screen. Only one is followed at a time. */
-export function follow(sessionId: string, cwd: string, send: (u: ChatUpdate) => void): void {
+/** Follows the conversation on screen, or one of its subagents. Only one is followed at a time. */
+export function follow(sessionId: string, cwd: string, subagent: string, send: (u: ChatUpdate) => void): void {
   stopCurrent()
   if (!/^[0-9a-z-]{8,64}$/i.test(sessionId)) return
   let stopped = false
@@ -37,7 +38,7 @@ export function follow(sessionId: string, cwd: string, send: (u: ChatUpdate) => 
   let sent: string[] | undefined
 
   async function look(): Promise<void> {
-    file ??= await locate(sessionId, cwd)
+    file ??= await (subagent ? transcriptOf(sessionId, cwd, subagent) : locate(sessionId, cwd))
     if (!file) {
       if (!sent) publish(true)
       return
@@ -67,14 +68,14 @@ export function follow(sessionId: string, cwd: string, send: (u: ChatUpdate) => 
 
   function publish(missing: boolean): void {
     if (stopped) return
-    const { items, ...more } = buildChat(entries)
+    const { items, ...more } = buildChat(entries, !!subagent)
     const shown = items.slice(-SHOWN)
     const now = shown.map((i) => JSON.stringify(i))
     // Send only what changed: almost always the last few items.
     let from = 0
     while (sent && from < now.length && now[from] === sent[from]) from++
     sent = now
-    send({ sessionId, from, items: shown.slice(from), cut: cut || items.length > SHOWN, missing, ...more })
+    send({ sessionId, subagent, from, items: shown.slice(from), cut: cut || items.length > SHOWN, missing, ...more })
   }
 
   const loop = async (): Promise<void> => {

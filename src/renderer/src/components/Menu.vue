@@ -23,7 +23,8 @@ async function toggled(e: Event): Promise<void> {
 }
 const close = (): void => panel.value?.hidePopover()
 onBeforeUnmount(() => removeEventListener('blur', close))
-defineExpose({ close })
+const show = (): void => panel.value?.showPopover()
+defineExpose({ close, show })
 </script>
 
 <template>

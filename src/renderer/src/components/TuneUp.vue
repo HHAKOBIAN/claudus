@@ -33,11 +33,11 @@ const standalone = (c: Command): boolean => c.name.startsWith('/doctor') || c.na
 <template>
   <Modal title="Tune up Claude Code" :width="660" @close="state.overlay === 'tune' && (state.overlay = null)">
     <template #default="{ close }">
-      <p class="dim intro">Checks that make Claude Code cheaper and better. In a new agent, a check does not fill up the conversation you are in.</p>
+      <p class="dim intro">Checks that make Claude Code cheaper and better. In a new chat, a check does not fill up the conversation you are in.</p>
       <ul>
         <li v-for="c in TUNE_UP" :key="c.name">
           <div><strong>{{ TITLES[c.name] }}</strong> <span class="mono dim cmd">{{ c.name }}</span><span v-if="c.tokens" class="tag" title="Claude does work for this, so it counts toward your usage">uses your plan</span><p class="dim">{{ c.about }}</p></div>
-          <button v-if="standalone(c)" class="btn" :disabled="!root" @click="close(), apart(c)">New agent</button>
+          <button v-if="standalone(c)" class="btn" :disabled="!root" @click="close(), apart(c)">New chat</button>
           <button class="btn" :disabled="!canRunHere" :title="canRunHere ? 'Runs in the conversation on screen' : 'Open an agent first'" @click="close(), here(c)">Run here</button>
         </li>
         <li><div><strong>Installation check</strong> <span class="mono dim cmd">claude doctor</span><p class="dim">Works without an agent</p></div><button class="btn" :disabled="!root" @click="close(), runDoctor(root!)">Run</button></li>

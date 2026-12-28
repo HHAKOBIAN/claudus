@@ -5,15 +5,21 @@ import { rank } from '../../../shared/fuzzy'
 import { canAttach } from '../../../shared/sessions'
 import type { ProjectCommand } from '../../../shared/types'
 import { account, signIn } from '../account'
-import { addRef, composer, draft, interrupt, items, sending, submit, working } from '../chat'
+import { addRef, asMention, composer, draft, interrupt, items, sending, submit, working } from '../chat'
 import { active } from '../docs'
-import { asMention, currentRef } from '../mention'
+import { currentRef } from '../mention'
+import { settings } from '../settings'
 import { fail, selected, state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 
 const box = ref<HTMLTextAreaElement>()
 const s = computed(() => selected.value)
+/** Someone has it open in a terminal or another editor, so a message here goes on in a copy. */
+const elsewhere = computed(() => !!s.value && !canAttach(s.value) && s.value.kind !== 'past')
+const folder = computed(() => s.value?.cwd ?? state.folder)
+const sendKey = window.api.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'
+const hint = computed(() => working.value && !elsewhere.value ? 'Add a message. Claude reads it as soon as it can.' : !s.value ? 'What should Claude do?' : elsewhere.value ? 'Continue in a copy' : 'Message Claude')
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 const empty = computed(() => !draft.value.text.trim() && !draft.value.refs.length && !draft.value.images.length)
 
@@ -41,7 +47,7 @@ const hide = (): void => { turn++; hints.value = [] }
 async function suggest(): Promise<void> {
   const mine = ++turn
   const before = draft.value.text.slice(0, box.value?.selectionStart ?? 0)
-  const cwd = s.value?.cwd
+  const cwd = folder.value
   const slash = /^\/(\S*)$/.exec(before)
   const mention = /(?:^|\s)@([^\s@]*)$/.exec(before)
   let next: Hint[] = []
@@ -91,9 +97,9 @@ function key(e: KeyboardEvent): void {
   if (e.isComposing) return
   const n = hints.value.length
   if (n && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) at.value = (at.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
-  else if (n && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && draft.value.text.trim() !== hints.value[at.value].value))) take(hints.value[at.value])
+  else if (n && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && draft.value.text.trim() !== hints.value[at.value].value))) take(hints.value[at.value])
   else if (n && e.key === 'Escape') hide()
-  else if (e.key === 'Enter' && !e.shiftKey) void send()
+  else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (settings.enterSends && !e.shiftKey))) void send()
   else if (e.key === 'Escape' && working.value) void interrupt()
   else if ((e.key === 'ArrowUp' && (!draft.value.text || back >= 0)) || (e.key === 'ArrowDown' && back >= 0)) {
     const said = items.value.flatMap((i) => (i.kind === 'user' && i.text ? [i.text] : [])).reverse()
@@ -137,9 +143,9 @@ function type(ch: string): void {
 </script>
 
 <template>
-  <div v-if="s && !canAttach(s)" class="away dim">This session is open in another terminal. Type <span class="mono">/background</span> there to continue it here.</div>
-  <div v-else-if="account && !account.signedIn" class="away"><span class="dim">Sign in to Claude Code to send messages.</span><button class="btn primary" @click="signIn()">Sign in</button></div>
+  <div v-if="account && !account.signedIn" class="away"><span class="dim">Sign in to Claude Code to send messages.</span><button class="btn primary" @click="signIn()">Sign in</button></div>
   <form v-else class="composer" @submit.prevent="send">
+    <p v-if="elsewhere" class="note dim">Open in another window. Your message goes on in a copy here, and the original stays as it is.</p>
     <div v-if="hints.length" class="hints" role="listbox" aria-label="Suggestions">
       <button v-for="(h, i) in hints" :key="h.value" type="button" role="option" :aria-selected="i === at" :class="{ on: i === at }" :ref="(e) => { if (i === at) (e as HTMLElement | null)?.scrollIntoView({ block: 'nearest' }) }" @mousemove="at = i" @mousedown.prevent="take(h)"><span class="mono ellipsis">{{ h.value }}</span><span class="dim ellipsis">{{ h.about }}</span></button>
     </div>
@@ -157,9 +163,9 @@ function type(ch: string): void {
           <button type="button" class="entry" @click="close(), type('/')"><Icon name="command" /><strong>A command</strong><small>Or type /</small></button>
         </template>
       </Menu>
-      <textarea ref="box" v-model="draft.text" rows="1" spellcheck="false" aria-label="Message" :placeholder="working ? 'Add a message. Claude reads it as soon as it can.' : 'Message Claude'" @input="suggest" @keydown="key" @paste="pasted" @blur="hide" />
-      <button v-if="working && empty" type="button" class="round stop" title="Stop the answer (Esc)" aria-label="Stop the answer" @click="interrupt"><Icon name="stop" /></button>
-      <button v-else class="round" :disabled="empty || sending" title="Send (Enter)" aria-label="Send"><span v-if="sending" class="dot working" /><Icon v-else name="send" /></button>
+      <textarea ref="box" v-model="draft.text" rows="1" spellcheck="false" aria-label="Message" :placeholder="hint" @input="suggest" @keydown="key" @paste="pasted" @blur="hide" />
+      <button v-if="working && empty && !elsewhere" type="button" class="round stop" title="Stop the answer (Esc)" aria-label="Stop the answer" @click="interrupt"><Icon name="stop" /></button>
+      <button v-else class="round" :disabled="empty || sending" :title="`Send (${settings.enterSends ? 'Enter' : sendKey})`" aria-label="Send"><span v-if="sending" class="dot working" /><Icon v-else name="send" /></button>
     </div>
   </form>
 </template>
@@ -182,5 +188,5 @@ textarea { flex: 1; min-width: 0; min-height: 28px; height: 28px; padding: 4px 2
 .hints .on { background: var(--active); }
 .hints .mono { font-size: 12.5px; color: var(--strong); }
 .away { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; padding: 10px 14px; border-top: 1px solid var(--line); }
-.away > .mono { margin: 0 -8px; color: var(--text); }
+.note { padding: 6px 10px 0; font-size: 12px; }
 </style>

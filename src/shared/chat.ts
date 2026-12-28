@@ -20,8 +20,9 @@ export interface ToolUse {
   diff?: string[]
 }
 export type ChatItem =
-  | { id: string; kind: 'user'; text: string; images: number }
-  | { id: string; kind: 'claude'; text: string }
+  | { id: string; kind: 'user'; text: string; images: number; at?: number }
+  | { id: string; kind: 'claude'; text: string; at?: number }
+  | { id: string; kind: 'thought'; text: string }
   | { id: string; kind: 'tool'; tool: ToolUse }
   | { id: string; kind: 'note'; text: string; bad?: boolean }
 
@@ -35,6 +36,8 @@ export interface Chat {
 }
 export interface ChatUpdate extends Omit<Chat, 'items'> {
   sessionId: string
+  /** Set when this is the work of a subagent of that session. */
+  subagent: string
   /** Replace everything from this position on. */
   from: number
   items: ChatItem[]
@@ -122,16 +125,38 @@ function userItem(id: string, raw: string, images: number): ChatItem | undefined
 }
 
 /** Rewinding leaves the abandoned messages in the file, so follow the links back from the last one. */
-function current(entries: Obj[]): Set<string> {
-  const byId = new Map(entries.filter((e) => e.uuid && !e.isSidechain).map((e) => [str(e.uuid), e]))
-  const last = entries.findLast((e) => (e.type === 'user' || e.type === 'assistant') && e.uuid && !e.isSidechain)
+function current(entries: Obj[], side: boolean): Set<string> {
+  const byId = new Map(entries.filter((e) => e.uuid && (side || !e.isSidechain)).map((e) => [str(e.uuid), e]))
+  const last = entries.findLast((e) => (e.type === 'user' || e.type === 'assistant') && e.uuid && (side || !e.isSidechain))
   const keep = new Set<string>()
   for (let at = last; at && !keep.has(str(at.uuid)); at = byId.get(str(at.parentUuid) || str(at.logicalParentUuid))) keep.add(str(at.uuid))
   return keep
 }
 
-export function buildChat(entries: Obj[]): Chat {
-  const keep = current(entries)
+/** The name of a conversation for a list: the one the person gave, Claude Code's own, or the first message. */
+export function summarize(entries: Obj[]): { title: string; cwd: string } {
+  let given = ''
+  let made = ''
+  let first = ''
+  let cwd = ''
+  for (const e of entries) {
+    given = str(e.customTitle) || given
+    made = str(e.aiTitle) || made
+    if (e.type !== 'user' || e.isSidechain) continue
+    cwd ||= str(e.cwd)
+    const from = str(obj(e.origin).kind)
+    if (first || e.isMeta || e.isCompactSummary || (from && from !== 'human')) continue
+    const item = userItem('', blocks(obj(e.message).content).filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n'), 0)
+    if (item?.kind === 'user') first = item.text
+  }
+  // Without a message from a person there is nothing to go back to.
+  const title = first ? given || made || first : given
+  return { title: title.replace(/\s+/g, ' ').trim().slice(0, 140), cwd }
+}
+
+/** side: these are the lines of a subagent, which are marked as a side branch. */
+export function buildChat(entries: Obj[], side = false): Chat {
+  const keep = current(entries, side)
   const items: ChatItem[] = []
   const tools = new Map<string, ToolUse>()
   const tasks = new Map<string, Todo>()
@@ -140,10 +165,11 @@ export function buildChat(entries: Obj[]): Chat {
   let tokens = 0
   let model = ''
   let mode = ''
+  const when = (e: Obj): { at?: number } => { const at = Date.parse(str(e.timestamp)); return at ? { at } : {} }
   const todoState = (v: unknown): Todo['state'] => (v === 'completed' || v === 'in_progress' ? v : 'pending')
 
   for (const e of entries) {
-    if (e.isSidechain) continue
+    if (e.isSidechain && !side) continue
     const id = str(e.uuid)
     const message = obj(e.message)
 
@@ -161,12 +187,12 @@ export function buildChat(entries: Obj[]): Chat {
       if (!keep.has(id)) continue
       if (typeof e.permissionMode === 'string') mode = e.permissionMode
       const from = str(obj(e.origin).kind)
-      if (e.isMeta || (from && from !== 'human')) continue
+      if (e.isMeta || (from && from !== 'human' && !side)) continue
       if (e.isCompactSummary) continue
       const content = blocks(message.content)
       const text = content.filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n')
       const item = userItem(id, text, content.filter((b) => b.type === 'image').length)
-      if (item) items.push(item)
+      if (item) items.push(item.kind === 'user' ? { ...item, ...when(e) } : item)
     } else if (e.type === 'assistant') {
       if (!keep.has(id)) continue
       const usage = obj(message.usage)
@@ -177,7 +203,9 @@ export function buildChat(entries: Obj[]): Chat {
       blocks(message.content).forEach((b, i) => {
         const key = `${id}-${i}`
         if (b.type === 'text' && str(b.text).trim()) {
-          items.push(e.isApiErrorMessage ? { id: key, kind: 'note', text: str(b.text), bad: true } : { id: key, kind: 'claude', text: str(b.text) })
+          items.push(e.isApiErrorMessage ? { id: key, kind: 'note', text: str(b.text), bad: true } : { id: key, kind: 'claude', text: str(b.text), ...when(e) })
+        } else if (b.type === 'thinking' && str(b.thinking).trim()) {
+          items.push({ id: key, kind: 'thought', text: str(b.thinking).trim() })
         } else if (b.type === 'tool_use') {
           const name = str(b.name)
           const input = obj(b.input)

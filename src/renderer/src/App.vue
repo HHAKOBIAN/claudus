@@ -8,14 +8,15 @@ import Extensions from './components/Extensions.vue'
 import FilesPanel from './components/FilesPanel.vue'
 import Help from './components/Help.vue'
 import Icon from './components/Icon.vue'
-import NewAgentDialog from './components/NewAgentDialog.vue'
 import Palette from './components/Palette.vue'
 import Settings from './components/Settings.vue'
 import Shells from './components/Shells.vue'
 import TuneUp from './components/TuneUp.vue'
 import { active, closeDoc, save, tabs } from './docs'
+import { newChat } from './chat'
+import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
-import { needsYou, nextWaiting, pickFolder, state, toggleTerminal, type Overlay } from './store'
+import { checkRepo, needsYou, nextWaiting, pickFolder, state, toast, toggleTerminal, type Overlay } from './store'
 
 startAccount()
 
@@ -49,12 +50,13 @@ function drag(e: PointerEvent, what: keyof typeof size): void {
   }, { once: true })
 }
 
-/** Two of the windows can hold something typed, so another one doesn't replace them. */
-const show = (o: Overlay): void => { if (state.overlay !== 'new' && state.overlay !== 'extensions') state.overlay = o }
+/** This window can hold something typed, so another one doesn't replace it. */
+const show = (o: Overlay): void => { if (state.overlay !== 'extensions') state.overlay = o }
+const inRepo = (fn: () => unknown): void => void (state.repo.isRepo ? fn() : toast('Open a folder with a git repository first.'))
 
 window.api.onMenu((action) => {
   switch (action) {
-    case 'new-agent': return show('new')
+    case 'new-chat': return void (state.overlay !== 'extensions' && ((state.overlay = null), newChat()))
     case 'open-folder': return void pickFolder()
     case 'go-to-file': return show('files')
     case 'commands': return show('commands')
@@ -65,6 +67,11 @@ window.api.onMenu((action) => {
     case 'extensions': return show('extensions')
     case 'help': return show('help')
     case 'terminal': return toggleTerminal()
+    case 'git-commit': return inRepo(openCommit)
+    case 'git-pull': return inRepo(() => perform('pull'))
+    case 'git-push': return inRepo(push)
+    case 'git-branch': return inRepo(openBranches)
+    case 'git-check': return inRepo(checkRepo)
     case 'files': return void (state.showFiles = !state.showFiles)
     case 'save': return void (active.value && save(active.value))
     case 'close-file': return void (active.value && closeDoc(active.value))
@@ -111,7 +118,6 @@ function act(): void {
 
     <Palette v-if="state.overlay === 'commands' || state.overlay === 'files'" />
     <TuneUp v-if="state.overlay === 'tune'" />
-    <NewAgentDialog v-if="state.overlay === 'new'" />
     <Settings v-if="state.overlay === 'settings'" />
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />

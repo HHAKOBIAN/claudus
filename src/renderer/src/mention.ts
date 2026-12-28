@@ -1,4 +1,4 @@
-import { chatting, addRef, submit, insert } from './chat'
+import { addRef, asMention, blank, chatting, insert, submit } from './chat'
 import { active, editorRef } from './docs'
 import { activePane, root, selected, sendToClaude, toast } from './store'
 
@@ -15,20 +15,28 @@ export function currentRef(): string | null {
   const at = activePane.value?.root ?? selected.value?.cwd ?? root.value
   return `${at === doc.root ? doc.path : `${doc.root}/${doc.path}`}${lines}`
 }
-export const asMention = (ref: string): string => (/\s/.test(ref) ? `@"${ref}"` : `@${ref}`)
 
 /** Adds the open file, or its selected lines, to the message. Only ever because the person asked. */
 export async function mention(): Promise<void> {
   const ref = currentRef()
   if (!ref) return toast('Open a file first.')
-  if (chatting.value) addRef(ref)
+  if (chatting.value || blank.value) addRef(ref)
   else await sendToClaude(`${asMention(ref)} `, false)
 }
 
 /** Runs a command, or types text, in whatever conversation is on screen. */
 export async function toConversation(text: string, enter: boolean): Promise<boolean> {
-  if (!chatting.value) return sendToClaude(text, enter)
+  if (!chatting.value && !blank.value) return sendToClaude(text, enter)
   if (enter) return submit(text)
   insert(text)
   return true
+}
+
+/** Writes a request about the open file, or its selected lines. The person sends it. */
+export function askAbout(what: string): void {
+  const ref = currentRef()
+  if (!ref) return void toast('Open a file first.')
+  if (!chatting.value && !blank.value) return void sendToClaude(`${what} ${asMention(ref)} `, false)
+  insert(what)
+  addRef(ref)
 }

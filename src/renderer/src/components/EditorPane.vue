@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { active, activate, closeDoc, editorRef, keepMine, models, reload, save, tabs, toggleDiff, type Doc } from '../docs'
 import { editorOptions, monaco, textSize } from '../monaco'
 import { settings } from '../settings'
-import { mention } from '../mention'
+import { askAbout, mention } from '../mention'
 import Icon from './Icon.vue'
 
 const plainEl = ref<HTMLElement>()
@@ -12,6 +12,12 @@ let plain: monaco.editor.IStandaloneCodeEditor
 let diff: monaco.editor.IStandaloneDiffEditor
 const views = new Map<string, monaco.editor.ICodeEditorViewState | null>()
 let shown: string | undefined
+/** These write a message about the selected lines. The person reads and sends it. */
+const ASKS = [
+  ['explain', 'Ask Claude to Explain This', 'Explain what this does and why it is written this way. Change nothing.'],
+  ['fix', 'Ask Claude to Fix This', 'Find what is wrong here and fix it.'],
+  ['test', 'Ask Claude to Test This', 'Write tests for this and run them.']
+]
 const name = (d: Doc): string => d.path.split('/').pop()!
 
 function show(): void {
@@ -62,6 +68,7 @@ onMounted(async () => {
       id: 'claudus.mention', label: 'Add to the Message', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
       run: () => void mention()
     })
+    for (const [i, [id, label, text]] of ASKS.entries()) e.addAction({ id: `claudus.${id}`, label, contextMenuGroupId: 'navigation', contextMenuOrder: i + 1, run: () => askAbout(text) })
   }
   const stops = [
     watch([() => active.value?.key, () => active.value?.diff], show, { immediate: true, flush: 'post' }),

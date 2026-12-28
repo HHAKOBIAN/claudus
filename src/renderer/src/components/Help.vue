@@ -5,7 +5,7 @@ import Modal from './Modal.vue'
 const mac = window.api.platform === 'darwin'
 const m = mac ? '⌘' : 'Ctrl+Shift+'
 const keys: [string, string][] = [
-  ['Run a command or find anything', `${m}K`], ['New agent', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
+  ['Run a command or find anything', `${m}K`], ['New chat', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
   ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Files', `${m}E`],
   ['Settings', `${m},`], ['Extensions', mac ? '⇧⌘X' : 'Ctrl+Shift+X'], ['Stop the answer', 'Esc'], ['New line in a message', mac ? '⇧↩' : 'Shift+Enter']
 ]
@@ -13,7 +13,7 @@ const keys: [string, string][] = [
 
 <template>
   <Modal title="How Claudus works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
-    <p>Each agent is a Claude Code conversation that works in the background. You can run several, switch between them, and close Claudus while they work.</p>
+    <p>Each chat is a Claude Code agent that works in the background. You can run several, switch between them, and close Claudus while they work.</p>
     <dl class="states">
       <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it and answer under the chat.</dd></div>
       <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>
@@ -24,6 +24,8 @@ const keys: [string, string][] = [
     <ul class="tips">
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
+      <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
+      <li>With Remote on, you can follow and answer a chat from claude.ai or your phone.</li>
       <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>
     </ul>
     <h3>Shortcuts</h3>

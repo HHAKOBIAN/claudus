@@ -1,35 +1,42 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { ChatItem, Todo } from '../../shared/chat'
 import { bucketOf, canAttach, keyOf } from '../../shared/sessions'
-import { attach, fail, focusPane, screens, selected, state, toast, type Pane } from './store'
+import type { NewAgent } from '../../shared/types'
+import { account } from './account'
+import { settings } from './settings'
+import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, projectOf, root, screens, selected, state, subagent, toast, type Pane } from './store'
 
 export const items = shallowRef<ChatItem[]>([])
-export const chat = reactive({ sessionId: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', cut: false, missing: false, loaded: false })
+export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', cut: false, missing: false, loaded: false })
 
 export interface Draft { text: string; refs: string[]; images: string[] }
 const drafts = reactive({} as Record<string, Draft>)
 /** What is written for the agent on screen. Nothing gets in here unless the person adds it. */
-export const draft = computed<Draft>(() => (drafts[state.selected ?? ''] ??= { text: '', refs: [], images: [] }))
+const draftFor = (key: string): Draft => (drafts[key] ??= { text: '', refs: [], images: [] })
+const newKey = (folder: string | null): string => `new:${folder ?? ''}`
+export const draft = computed<Draft>(() => draftFor(state.selected ?? newKey(state.folder)))
 /** Sent, but not in the conversation yet. */
 export const pending = ref<{ key: string; text: string }[]>([])
-export const waitingHere = computed(() => pending.value.filter((p) => p.key === state.selected))
+export const waitingHere = computed(() => (state.subagent ? [] : pending.value.filter((p) => p.key === state.selected)))
 export const sending = ref(false)
 
 /** The agent on screen is shown as a chat, not as a terminal. */
 export const chatting = computed(() => !!selected.value && !state.activeExtra && state.view[state.selected ?? ''] !== 'terminal')
-export const working = computed(() => !!selected.value && bucketOf(selected.value) === 'working')
+/** A folder is open and no agent, so the next message starts a chat there. */
+export const blank = computed(() => !selected.value && !state.activeExtra && !!state.folder)
+export const working = computed(() => !!selected.value && (state.subagent ? !!subagent.value?.working : bucketOf(selected.value) === 'working'))
 export const pane = computed<Pane | undefined>(() => state.panes.find((p) => p.agent && p.agent === state.selected))
 export const mode = computed(() => pane.value?.mode || chat.mode)
 
-watch(() => [selected.value?.sessionId, selected.value?.cwd] as const, ([id, cwd]) => {
-  if (id === chat.sessionId) return
-  Object.assign(chat, { sessionId: id ?? '', todos: [], tokens: 0, model: '', mode: '', cut: false, missing: !id, loaded: !id })
+watch(() => [selected.value?.sessionId, selected.value?.cwd, state.subagent] as const, ([id, cwd, sub]) => {
+  if (id === chat.sessionId && sub === chat.subagent) return
+  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', cut: false, missing: !id, loaded: !id })
   items.value = []
-  void (id && cwd ? window.api.followChat(id, cwd) : window.api.closeChat())
+  void (id && cwd ? window.api.followChat(id, cwd, sub) : window.api.closeChat())
 }, { immediate: true })
 
-window.api.onChat(({ sessionId, from, items: changed, ...rest }) => {
-  if (sessionId !== chat.sessionId) return
+window.api.onChat(({ sessionId, subagent: sub, from, items: changed, ...rest }) => {
+  if (sessionId !== chat.sessionId || sub !== chat.subagent) return
   items.value = [...items.value.slice(0, from), ...changed]
   Object.assign(chat, rest, { loaded: true })
   const said = changed.flatMap((i) => (i.kind === 'user' ? [i.text] : []))
@@ -50,6 +57,80 @@ export function insert(text: string): void {
 }
 export function addRef(ref: string): void {
   if (!draft.value.refs.includes(ref)) draft.value.refs.push(ref)
+  composer.focus()
+}
+
+// ---- New chats ----
+
+type Options = Omit<NewAgent, 'prompt'>
+/** It goes through claude.ai, so it needs a login there. */
+export const canRemote = computed(() => account.value?.method === 'claude.ai')
+/** Picked for the next new chat only. What isn't picked comes from the settings. */
+const picked = reactive({} as Partial<Options>)
+export const options = computed<Options>(() => ({
+  name: '', model: settings.model, effort: settings.effort, permissionMode: settings.permissionMode, remote: canRemote.value ? settings.remote : undefined, ...picked
+}))
+export const pick = (change: Partial<Options>): void => void Object.assign(picked, change)
+function forgetPicks(): void {
+  for (const k of Object.keys(picked) as (keyof Options)[]) delete picked[k]
+}
+
+/** Opens an empty chat. With a prompt, that text waits in the message for the person to send it. */
+export function newChat({ prompt, root: from, ...rest }: Partial<NewAgent> & { root?: string } = {}): void {
+  const at = projectOf(from ?? root.value ?? state.folders[0] ?? state.sessions[0]?.cwd ?? '')
+  if (!at) return void pickFolder()
+  openFolder(at)
+  forgetPicks()
+  pick(Object.fromEntries(Object.entries(rest).filter(([, v]) => v)))
+  if (prompt) draft.value.text = draft.value.text.trim() ? `${draft.value.text.trimEnd()}\n\n${prompt}` : prompt
+  composer.focus()
+}
+
+/** Goes to another project and takes the unsent message along. */
+export function moveChat(to: string): void {
+  const from = draft.value
+  const next = draftFor(newKey(to))
+  if (!next.text.trim()) next.text = from.text
+  next.images.push(...from.images.filter((i) => !next.images.includes(i)))
+  drafts[newKey(state.folder)] = { text: '', refs: [], images: [] }
+  state.folder = to
+  composer.focus()
+}
+
+export const asMention = (ref: string): string => (/\s/.test(ref) ? `@"${ref}"` : `@${ref}`)
+
+/** The first message starts the agent. For an earlier chat, or one that is open elsewhere, it goes on from there. */
+function start(text: string, images: string[]): boolean {
+  const s = selected.value
+  const at = s ? s.cwd : state.folder
+  if (!at) return false
+  if (s && !s.sessionId) {
+    toast('Claude Code has not said yet which conversation this is. Try again in a moment.')
+    return false
+  }
+  const prompt = [...images.map(asMention), text].filter(Boolean).join(' ')
+  if (s) dispatch(at, { prompt, name: '', model: '', effort: '', permissionMode: '', remote: canRemote.value ? settings.remote : undefined }, { sessionId: s.sessionId!, copy: s.kind !== 'past' })
+  else {
+    dispatch(at, { ...options.value, prompt })
+    forgetPicks()
+  }
+  return true
+}
+hooks.started = (key, text) => {
+  // The chat opens a moment before Claude Code has written the message down.
+  const mine = { key, text }
+  pending.value.push(mine)
+  setTimeout(() => (pending.value = pending.value.filter((x) => x !== mine)), 60000)
+}
+
+/** Puts the text of a chat that could not start back in the message. */
+export function retry(p: Pane): void {
+  if (p.req.kind !== 'dispatch') return
+  const { prompt, resume, root: at, name, model, effort, permissionMode } = p.req
+  closePane(p.id)
+  if (!resume) return newChat({ root: at, prompt, name, model, effort, permissionMode })
+  state.activeExtra = null
+  draft.value.text = prompt
   composer.focus()
 }
 
@@ -75,11 +156,8 @@ async function promptReady(p: Pane): Promise<boolean> {
 export async function submit(text: string, images: string[] = [], force = false): Promise<boolean> {
   const s = selected.value
   const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim()
-  if (!s || (!clean && !images.length) || sending.value) return false
-  if (!canAttach(s)) {
-    toast('This session is open in another terminal. Type /background there to continue it here.')
-    return false
-  }
+  if ((!clean && !images.length) || sending.value) return false
+  if (!s || !canAttach(s)) return start(clean, images)
   const key = keyOf(s)
   sending.value = true
   try {
@@ -188,6 +266,55 @@ export async function setMode(target: string): Promise<void> {
   }
   p.mode = modeOn(screens.get(p.id)?.() ?? '') || p.mode
   if (p.mode !== target) toast('This mode is not available in this conversation.')
+}
+
+export const switching = ref(false)
+/**
+ * Turns Remote Control on or off for the conversation on screen, with Claude Code's own command.
+ * Each key is only pressed when the choice it confirms is on the screen.
+ */
+export async function setRemote(on: boolean): Promise<void> {
+  const s = selected.value
+  if (!s || !canAttach(s) || switching.value) return
+  if (bucketOf(s) === 'needs') return toast('Answer the question first. Then you can switch Remote Control.')
+  const p = attach(s)
+  switching.value = true
+  try {
+    if (!(await promptReady(p))) return toast('Claude Code is not ready yet. Try again in a moment.')
+    if (p.draft) return toast('There is unsent text in the terminal of this chat. Send or delete it first.')
+    const seen = (re: RegExp): boolean => re.test(screens.get(p.id)?.() ?? '')
+    const until = async (re: RegExp, tries = 40): Promise<boolean> => {
+      for (let i = 0; i < tries && !seen(re); i++) await wait(100)
+      return seen(re)
+    }
+    const press = (key: string): Promise<void> => window.api.ptyInput(p.id, key)
+    await press('/remote-control')
+    await wait(200)
+    await press('\r')
+    const ASK = /[❯>]\s*(1\.\s*)?Enable Remote Control/
+    const OPEN = /Disconnect this session/
+    await until(new RegExp(`${ASK.source}|${OPEN.source}`))
+    if (on && seen(ASK)) await press('\r')
+    else if (!on && seen(OPEN)) {
+      for (let i = 0; i < 3 && !seen(/[❯>]\s*Disconnect this session/); i++) {
+        await press('\x1b[A')
+        await wait(200)
+      }
+      if (seen(/[❯>]\s*Disconnect this session/)) await press('\r')
+    } else if (seen(ASK) || seen(OPEN)) await press('\x1b')
+    const is = async (): Promise<boolean> => {
+      await window.api.refresh()
+      return !!state.sessions.find((x) => x.id === s.id)?.remote === on
+    }
+    for (let i = 0; i < 12 && (promptGone(p) || !(await is())); i++) await wait(400)
+    // Something else is on screen, such as the reason why it can't be turned on.
+    if (promptGone(p)) void showScreen(p)
+    else if (!(await is())) toast(on ? 'Remote Control is still connecting, or not available for this account.' : 'Remote Control is still on. Try again in a moment.')
+  } catch (e) {
+    fail(e)
+  } finally {
+    switching.value = false
+  }
 }
 
 export function showTerminal(on: boolean): void {

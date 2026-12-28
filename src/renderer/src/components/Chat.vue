@@ -8,19 +8,55 @@ import { showTerminal } from '../chat'
 import Icon from './Icon.vue'
 import ToolRow from './ToolRow.vue'
 
-type Row = Exclude<ChatItem, { kind: 'tool' }> | { id: string; kind: 'tools'; tools: ToolUse[] }
+type Row = Exclude<ChatItem, { kind: 'tool' }> | { id: string; kind: 'tools'; tools: ToolUse[] } | { id: string; kind: 'work'; text: string }
+type Tools = Extract<Row, { kind: 'tools' }>
 
 /** Steps that follow each other form one group, so a long job stays readable. */
-const rows = computed<Row[]>(() => {
+function group(list: ChatItem[]): Row[] {
   const out: Row[] = []
-  for (const i of items.value) {
+  for (const i of list) {
     const last = out[out.length - 1]
     if (i.kind !== 'tool') out.push(i)
-    else if (last?.kind === 'tools') last.tools.push(i.tool)
+    else if (last?.kind === 'tools' && settings.detail !== 'all') last.tools.push(i.tool)
     else out.push({ id: i.id, kind: 'tools', tools: [i.tool] })
   }
   return out
+}
+/** One turn as its answer, with a line in front that opens the way there. */
+function answer(turn: ChatItem[], live: boolean): Row[] {
+  const lastStep = turn.findLastIndex((i) => i.kind === 'tool' || i.kind === 'thought')
+  const texts = turn.filter((i, n) => i.kind === 'claude' && n > lastStep)
+  const kept = new Set<ChatItem>(live ? [] : texts.length ? texts : turn.filter((i) => i.kind === 'claude').slice(-1))
+  const way = turn.filter((i) => !kept.has(i) && i.kind !== 'note')
+  const rest = turn.filter((i) => kept.has(i) || i.kind === 'note') as Row[]
+  if (!way.length) return rest
+  const id = `way-${way[0].id}`
+  const tools = way.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []))
+  return [{ id, kind: 'work', text: tools.length ? summary(tools) : 'Before the answer' }, ...(open.has(id) ? group(way) : []), ...rest]
+}
+const rows = computed<Row[]>(() => {
+  const list = settings.reasoning ? items.value : items.value.filter((i) => i.kind !== 'thought')
+  if (settings.detail !== 'final') return group(list)
+  const out: Row[] = []
+  let from = 0
+  for (let n = 0; n <= list.length; n++) {
+    if (n < list.length && list[n].kind !== 'user') continue
+    out.push(...answer(list.slice(from, n), n === list.length && working.value))
+    if (n < list.length) out.push(list[n] as Row)
+    from = n + 1
+  }
+  return out
 })
+/** With only the answers on screen, this is how to see that something happens. */
+const doing = computed(() => {
+  const last = items.value.at(-1)
+  return settings.detail === 'final' && last?.kind === 'tool' ? `${last.tool.verb} ${last.tool.target}` : ''
+})
+const time = (at: number): string => {
+  const d = new Date(at)
+  const clock = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? clock : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${clock}`
+}
 const open = reactive(new Set<string>())
 const count = (n: number, one: string): string => (n ? `${n} ${one}${n > 1 ? 's' : ''}` : '')
 function summary(tools: ToolUse[]): string {
@@ -37,8 +73,8 @@ function summary(tools: ToolUse[]): string {
   return parts[0].toUpperCase() + parts.slice(1)
 }
 /** While Claude works, the group it is in stays open at its last steps. */
-const folded = (r: Row & { kind: 'tools' }, last: boolean): boolean => r.tools.length > 3 && !open.has(r.id) && !(last && working.value)
-const shown = (r: Row & { kind: 'tools' }, last: boolean): ToolUse[] => (last && working.value && !open.has(r.id) ? r.tools.slice(-3) : r.tools)
+const folded = (r: Tools, last: boolean): boolean => r.tools.length > 3 && !open.has(r.id) && !(last && working.value)
+const shown = (r: Tools, last: boolean): ToolUse[] => (last && working.value && !open.has(r.id) ? r.tools.slice(-3) : r.tools)
 
 const el = ref<HTMLElement>()
 const inner = ref<HTMLElement>()
@@ -51,12 +87,13 @@ function scrolled(): void {
 let observer: ResizeObserver | undefined
 onMounted(() => {
   // New messages, a wider window or an opened step: stay at the end unless the person scrolled up.
-  observer = new ResizeObserver(() => { if (atEnd.value) toEnd() })
+  observer = new ResizeObserver(() => { if (atEnd.value && settings.follow) toEnd() })
   observer.observe(inner.value!)
   observer.observe(el.value!)
 })
 onBeforeUnmount(() => observer?.disconnect())
-watch(() => chat.sessionId, () => { atEnd.value = true; open.clear(); void nextTick(toEnd) })
+watch(() => chat.sessionId + chat.subagent, () => { atEnd.value = true; open.clear(); void nextTick(toEnd) })
+watch(() => chat.loaded, (yes) => { if (yes) void nextTick(toEnd) })
 watch(() => waitingHere.value.length, (n, before) => { if (n > before) { atEnd.value = true; void nextTick(toEnd) } })
 const copy = (text: string): void => void navigator.clipboard.writeText(text)
 </script>
@@ -69,8 +106,11 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
         <p v-if="chat.loaded && !rows.length && !waitingHere.length" class="note">{{ chat.missing ? 'This conversation has no messages yet.' : 'No messages yet.' }}</p>
 
         <template v-for="(r, i) in rows" :key="r.id">
+          <time v-if="settings.times && (r.kind === 'user' || r.kind === 'claude') && r.at" class="time" :class="{ mine: r.kind === 'user' }">{{ time(r.at) }}</time>
           <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text ? '\n' : '' }}</span>{{ r.text }}</div>
           <div v-else-if="r.kind === 'claude'" class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
+          <p v-else-if="r.kind === 'thought'" class="thought" title="Claude's reasoning">{{ r.text }}</p>
+          <button v-else-if="r.kind === 'work'" class="fold" :aria-expanded="open.has(r.id)" title="How Claude got there" @click="open.has(r.id) ? open.delete(r.id) : open.add(r.id)"><Icon name="chevron" :class="{ down: open.has(r.id) }" />{{ r.text }}</button>
           <pre v-else-if="r.kind === 'note'" class="note out" :class="{ bad: r.bad }">{{ r.text }}</pre>
           <div v-else class="tools">
             <button v-if="folded(r, i === rows.length - 1)" class="fold" @click="open.add(r.id)"><Icon name="chevron" />{{ summary(r.tools) }}</button>
@@ -83,7 +123,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
         </template>
 
         <div v-for="p in waitingHere" :key="p.text" class="user wait" title="Claude reads this when it is ready">{{ p.text }}</div>
-        <p v-if="working" class="busy" role="status"><span class="dot working" />Claude is working</p>
+        <p v-if="working" class="busy" role="status"><span class="dot working" /><span class="ellipsis">Claude is working{{ doing && `: ${doing}` }}</span></p>
       </div>
     </div>
     <button v-if="!atEnd" class="btn end" @click="toEnd"><Icon name="down" />Latest</button>
@@ -100,6 +140,9 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .claude { position: relative; user-select: text; }
 .copy { position: absolute; top: -4px; right: -8px; opacity: 0; background: var(--panel); }
 .claude:hover .copy, .copy:focus-visible { opacity: 1; }
+.thought { padding-left: 11px; border-left: 2px solid var(--line); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.time { font-size: 11px; color: var(--dim); margin-bottom: -7px; }
+.time.mine { align-self: flex-end; }
 .tools { display: grid; min-width: 0; }
 .fold { display: flex; align-items: center; gap: 5px; min-height: 22px; color: var(--dim); }
 .fold:hover { color: var(--text); }

@@ -3,11 +3,12 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { COMMANDS } from '../../../shared/commands'
 import { rank } from '../../../shared/fuzzy'
 import { canAttach } from '../../../shared/sessions'
-import { chatting } from '../chat'
+import { blank, chatting, newChat } from '../chat'
 import { openFile } from '../docs'
+import { openBranches, openCommit, perform, push, run as git } from '../git'
 import { currentRef, toConversation } from '../mention'
 import { change, running, settings, themeChoices } from '../settings'
-import { activePane, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
+import { activePane, checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
 
 interface Item { title: string; about: string; group: string; code?: boolean; tag?: string; off?: boolean; run: () => unknown }
 const mode = state.overlay === 'files' ? 'files' : 'commands'
@@ -19,12 +20,12 @@ const files = ref<string[]>([])
 const own = ref<Item[]>([])
 
 /** Claude Code commands need a conversation to go to. */
-const canSend = computed(() => (chatting.value ? !!selected.value && canAttach(selected.value) : activePane.value?.req.kind === 'attach' || (activePane.value?.req.kind === 'claude' && activePane.value.req.what === 'session')))
+const canSend = computed(() => blank.value || (chatting.value ? !!selected.value && canAttach(selected.value) : activePane.value?.req.kind === 'attach' || (activePane.value?.req.kind === 'claude' && activePane.value.req.what === 'session')))
 const go = (o: typeof state.overlay) => (): void => void (state.overlay = o)
 
 const app = computed<Item[]>(() => {
   const list: [string, string, () => unknown, boolean?][] = [
-    ['New agent', 'Start a task in the background', go('new')],
+    ['New chat', 'Start with an empty message', () => newChat()],
     ['Go to file', 'Open a file of this folder', go('files'), !!root.value],
     ['Open folder', 'Choose a project', pickFolder],
     ['Next agent that needs you', `${needsYou.value.length} waiting`, nextWaiting, !!needsYou.value.length],
@@ -40,18 +41,33 @@ const app = computed<Item[]>(() => {
     ...(query.value ? themes.filter((t) => t.key !== settings.theme).map((t) => ({ title: `Theme: ${t.name}`, about: 'Change the colors', group: 'Claudus', run: () => change({ theme: t.key }) })) : [])
   ]
 })
+const repo = computed<Item[]>(() => {
+  const s = state.repo
+  if (!s.isRepo) return []
+  const changed = !!(s.staged || s.modified || s.untracked)
+  const list: [string, string, () => unknown, boolean][] = [
+    ['Commit…', 'Choose files and write a message', openCommit, changed && !s.unfinished],
+    ['Push', s.ahead ? `Send ${s.ahead} to ${s.remote}` : `Send your commits to ${s.remote}`, push, !!s.remote && !s.detached],
+    ['Pull', `Get what is new on ${s.remote}`, () => perform('pull'), !!s.upstream],
+    ['Switch or create a branch…', `Now on ${s.branch || 'no branch'}`, openBranches, true],
+    ['Check the remote', `Ask ${s.remote} for news. Changes nothing here`, checkRepo, !!s.remote],
+    ['Set changes aside', 'Keeps them in a stash until you bring them back', () => git({ do: 'stash' }, 'Your changes are set aside.'), changed && !s.unfinished],
+    ['Bring back changes', s.stash, () => perform('unstash'), !!s.stashes && !s.unfinished],
+    ['Take back the last commit', 'Its changes stay, uncommitted', () => git({ do: 'undo' }, 'The commit is taken back. Its changes are still here.'), !s.empty && !s.unfinished]
+  ]
+  return list.filter(([, , , show]) => show).map(([title, about, run]) => ({ title: `Git: ${title}`, about, run, group: 'Git' }))
+})
 const extra = computed<Item[]>(() =>
   running.value.flatMap((e) =>
     e.manifest.commands.map((c) => ({
       title: c.title, about: c.about || c.text, group: e.manifest.name, off: c.run !== 'new-agent' && !canSend.value,
-      tag: c.run === 'new-agent' ? 'new agent' : c.run === 'type' ? 'add text' : undefined,
+      tag: c.run === 'new-agent' ? 'new chat' : c.run === 'type' ? 'add text' : undefined,
       run: () => {
         const ref = c.text.includes('{file}') ? currentRef() : ''
         if (ref === null) return toast(`Open a file first. ${c.title} is about the file in the editor.`)
         const text = c.text.replaceAll('{file}', ref)
         if (c.run !== 'new-agent') return toConversation(c.run === 'type' ? `${text} ` : text, c.run === 'here')
-        state.draft = { prompt: text, root: root.value ?? undefined }
-        state.overlay = 'new'
+        newChat({ prompt: text })
       }
     }))
   )
@@ -66,7 +82,7 @@ const all = computed<Item[]>(() => {
   if (mode === 'files') return files.value.map((p) => ({ title: p, about: '', group: '', run: () => openFile(p) }))
   const talk = [...extra.value, ...own.value.map((i) => ({ ...i, off: !canSend.value })), ...claude.value]
   const paths = query.value.trim().length > 1 && !query.value.startsWith('/') ? files.value.map((p) => ({ title: p, about: '', group: 'Files', run: () => openFile(p) })) : []
-  return [...app.value, ...talk, ...paths]
+  return [...app.value, ...repo.value, ...talk, ...paths]
 })
 
 onMounted(async () => {

@@ -1,3 +1,8 @@
+import { EFFORTS, MODELS, PERMISSION_MODES } from './types'
+
+/** final: only the answer. steps: also what Claude did, in short groups. all: every step by itself. */
+export type Detail = 'final' | 'steps' | 'all'
+
 export interface Settings {
   /** 'system', 'dark', 'light' or the key of a theme from an extension. */
   theme: string
@@ -7,20 +12,48 @@ export interface Settings {
   notify: boolean
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
+  detail: Detail
+  /** Claude's reasoning, as far as Claude Code gives a summary of it. */
+  reasoning: boolean
+  /** Edits are open in the chat. */
+  edits: boolean
+  /** Output of commands is open in the chat. */
+  output: boolean
+  tasks: boolean
+  times: boolean
+  /** Keep the newest message in view. */
+  follow: boolean
+  /** Otherwise Enter makes a new line, and Enter with Cmd or Ctrl sends. */
+  enterSends: boolean
+  /** What a new chat starts with. Empty means whatever Claude Code is set to. */
+  model: string
+  effort: string
+  permissionMode: string
+  /** New chats start with Claude Code's Remote Control on. */
+  remote: boolean
 }
 
 export const CODE_SIZES = { min: 10, max: 20 }
-export const DEFAULTS: Settings = { theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f' }
+export const DEFAULTS: Settings = {
+  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f',
+  detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
+  model: '', effort: '', permissionMode: '', remote: true
+}
 
 /** The file can be edited by hand, so anything unusable falls back to the default. */
 export function cleanSettings(value: unknown): Settings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Settings, unknown>>
+  const yes = (k: 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+  const one = <T extends string>(x: unknown, list: readonly T[], other: T): T => (list.includes(x as T) ? (x as T) : other)
   return {
     theme: typeof v.theme === 'string' && v.theme.length < 200 ? v.theme : DEFAULTS.theme,
     codeSize: typeof v.codeSize === 'number' && Number.isFinite(v.codeSize)
       ? Math.round(Math.min(CODE_SIZES.max, Math.max(CODE_SIZES.min, v.codeSize)))
       : DEFAULTS.codeSize,
-    notify: typeof v.notify === 'boolean' ? v.notify : DEFAULTS.notify,
-    background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background
+    background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background,
+    detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
+    notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
+    follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'),
+    model: one(v.model, MODELS, ''), effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
   }
 }
