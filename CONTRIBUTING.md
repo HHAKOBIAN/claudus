@@ -32,4 +32,6 @@ npm run e2e
 - **Extensions stay in their frame.** A new call in `bridge.ts` needs a permission that people understand before they install.
 - **Few dependencies.** Explain in the pull request why a new one is worth it.
 
+The icon is drawn in `build/icon.svg`. The `.png` and `.icns` next to it are made from it.
+
 If you change how Claudus talks to Claude Code, try it once with the real one too. The stand-in in `test/fake-claude.mjs` only knows what we taught it.
