@@ -10,7 +10,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-15, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     defaults:
       run: { shell: bash }
@@ -29,7 +29,7 @@ jobs:
         env: { NO_SANDBOX: 1, E2E_PATIENCE: 2, CLAUDUS_APP: /opt/Claudus/claudus }
       - if: runner.os == 'macOS'
         run: node test/e2e.mjs
-        env: { E2E_PATIENCE: 2, CLAUDUS_APP: dist/mac-arm64/Claudus.app/Contents/MacOS/Claudus }
+        env: { E2E_PATIENCE: 5, CLAUDUS_APP: dist/mac-arm64/Claudus.app/Contents/MacOS/Claudus }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

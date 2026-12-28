@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
+        os: [ubuntu-latest, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run: { shell: bash }
@@ -26,8 +26,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1600x1000x24" npm run e2e
         env: { NO_SANDBOX: 1 }
+      # These Macs draw without a graphics card, so everything takes longer.
       - if: runner.os == 'macOS'
         run: npm run e2e
+        env: { E2E_PATIENCE: 5 }
       # Windows only starts real programs, so the stand-in for Claude Code becomes one.
       # PowerShell, because bash would hide how Windows spells its variables.
       - if: runner.os == 'Windows'
