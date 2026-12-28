@@ -13,9 +13,20 @@ const write = (name, value) => {
   // The app reads these files at any moment, so they are replaced in one step.
   const tmp = at(`${name}.${process.pid}`)
   writeFileSync(tmp, JSON.stringify(value))
-  renameSync(tmp, at(name))
+  // Windows refuses this for a moment while someone reads the old file.
+  for (let left = 50; ; left--) {
+    try { return renameSync(tmp, at(name)) } catch (e) {
+      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
 }
 const log = (x) => appendFileSync(at('log.jsonl'), JSON.stringify(x) + '\n')
+process.on('uncaughtException', (e) => {
+  log({ crashed: args, why: String(e.stack ?? e) })
+  console.error(e)
+  process.exit(1)
+})
 const patch = (id, change) => write('sessions.json', read('sessions.json').map((s) => (s.id === id ? { ...s, ...change } : s)))
 /** Every conversation that runs has a small file, which says where Remote Control has it. */
 const live = (s, on) => {

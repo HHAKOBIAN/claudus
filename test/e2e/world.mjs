@@ -151,7 +151,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
         console.log('ok   ', name)
       } catch (e) {
         await shot(`failure-${part}`).catch(() => {})
-        console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nApp: ${stderr}`)
+        console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
         // Closing it the normal way could wait forever on a question about unsaved changes.
         kill()
         process.exit(1)
