@@ -87,14 +87,15 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
 
   // CLAUDUS_APP is the program of a finished build, to test that instead.
   const built = process.env.CLAUDUS_APP
-  const app = await _electron.launch({
+  const how = {
     executablePath: built ? resolve(built) : electronPath,
     args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
     env: {
       ...process.env, CLAUDUS_CLAUDE: resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
       GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1'
     }
-  })
+  }
+  const app = await _electron.launch(how)
   const electron = app.process()
   let stderr = ''
   electron.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-3000)))
@@ -132,7 +133,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
   const w = {
     /** Errors a test causes on purpose. */
     expected: [],
-    app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
+    how, app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
     /** Chooses something from the menu bar, once the window before it has closed. */
     async menu(a) {
       await until('no open window', async () => (await page.locator('dialog').count()) === 0)
@@ -159,7 +160,11 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     },
     async close() {
       await w.step('has no errors in the console', () => assert.deepEqual(problems.filter((p) => !w.expected.some((e) => e.test(p))), []))
-      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 4000).unref())])
+      await w.step('quits cleanly, also with agents and terminals open', async () => {
+        const ended = new Promise((r) => electron.once('exit', (code, signal) => r(signal ?? code)))
+        app.close().catch(() => {})
+        assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(() => r('still open'), 6000 * patience))]), 0)
+      })
       kill()
       rmSync(base, { recursive: true, force: true, maxRetries: 3 })
       console.log(`${part}: ${steps} steps passed`)

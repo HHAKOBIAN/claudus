@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { rmSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+import { open } from './world.mjs'
+
+const w = await open('quit')
+const { how, step, repo } = w
+
+/** Starts the app without a debugger, because one that is connected changes how the app ends. Then opens terminals and quits. */
+async function quitWith(waits) {
+  const app = spawn(how.executablePath, ['--remote-debugging-port=0', ...how.args], { env: how.env, stdio: ['ignore', 'ignore', 'pipe'] })
+  const ended = new Promise((r) => app.once('exit', (code, signal) => r(signal ?? code)))
+  const late = new Promise((r) => setTimeout(() => r('still open'), 30000 * Number(process.env.E2E_PATIENCE ?? 1)).unref())
+  try {
+    let said = ''
+    const port = await Promise.race([late, ended, new Promise((r) => app.stderr.on('data', (d) => {
+      said += d
+      const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(said)
+      if (m) r(Number(m[1]))
+    }))])
+    assert.ok(port > 1000, `the app did not start: ${port}\n${said}`)
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
+    let page
+    while (!(page = browser.contexts()[0]?.pages().find((p) => p.url().startsWith('app://')))) await new Promise((r) => setTimeout(r, 50))
+    await page.getByText('Price currency', { exact: true }).waitFor()
+    await page.evaluate(async ([root, waits]) => {
+      for (const [i, wait] of waits.entries()) {
+        await window.api.ptyOpen(`q${i}`, { kind: 'shell', root }, 80, 24)
+        await window.api.ptyInput(`q${i}`, `trap 'sleep ${wait}; exit' HUP; while :; do sleep 0.01; done\r`)
+      }
+    }, [repo, waits])
+    await page.waitForTimeout(500)
+    app.kill('SIGTERM')
+    return await Promise.race([ended, late])
+  } finally { app.kill('SIGKILL') }
+}
+
+// Windows has no signal that asks a program to end.
+if (process.platform !== 'win32') {
+  await new Promise((r) => { w.app.process().once('exit', r); w.app.close().catch(() => {}) })
+  await step('quits while programs in its terminals are still ending', async () => {
+    for (let i = 0; i < 3; i++) assert.equal(await quitWith([0, 0.02, 0.05, 0.1, 0.2, 0.4]), 0)
+  })
+  await step('quits when a program in a terminal does not want to end', async () => {
+    assert.equal(await quitWith([0, 60]), 0)
+  })
+}
+rmSync(w.base, { recursive: true, force: true, maxRetries: 3 })
+console.log('quit: done')
+process.exit(0)

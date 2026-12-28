@@ -78,3 +78,16 @@ export const resize = (id: string, cols: number, rows: number): void => {
 }
 export const close = (id: string): void => live.get(id)?.kill()
 export const closeAll = (): void => live.forEach((p) => p.kill())
+export const anyOpen = (): boolean => live.size > 0
+
+/** Ends every terminal and waits until they are gone. What does not react gets no choice. */
+export async function endAll(): Promise<void> {
+  const gone = async (ms: number): Promise<void> => {
+    for (const end = Date.now() + ms; live.size && Date.now() < end;) await new Promise((r) => setTimeout(r, 20))
+  }
+  closeAll()
+  await gone(1500)
+  // Windows has no signals, and there the first call already ends the program.
+  if (process.platform !== 'win32') live.forEach((p) => p.kill('SIGKILL'))
+  await gone(500)
+}

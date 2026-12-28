@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, protocol, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { displayName, keyOf, waitingText } from '../shared/sessions'
@@ -28,6 +28,9 @@ let watcher: ReturnType<typeof sessions.watch> | undefined
 let unsaved = 0
 /** Closes for an update, and whoever has unsaved files agreed to that. */
 let leaving = false
+
+// After a crash, macOS asks whether to reopen the windows, and nothing opens until someone answers. Claudus starts with one new window anyway.
+if (mac) systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true })
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -283,6 +286,18 @@ void app.whenReady().then(() => {
   folders().forEach(allowRoot)
   menu()
   createWindow()
+  // Holding up the quit would cancel the shutdown of the computer.
+  powerMonitor.on('shutdown', () => { hurry = true })
   app.on('activate', () => { if (!win) createWindow() })
 })
 app.on('window-all-closed', () => { if (!mac) app.quit() })
+// A terminal that ends while the app is being taken down makes it crash, so they go first.
+let hurry = false
+app.on('will-quit', (e) => {
+  if (hurry || !pty.anyOpen()) return
+  e.preventDefault()
+  void pty.endAll().then(() => {
+    hurry = true
+    app.quit()
+  })
+})

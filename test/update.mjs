@@ -55,7 +55,9 @@ await app.evaluate(({ app }, url) => {
 }, `http://127.0.0.1:${server.address().port}`)
 
 await step('finds and downloads the newer version', async () => {
-  await w.agent('Price currency').waitFor()
+  // With an agent open, there is also a terminal that has to end first.
+  await w.agent('Price currency').click()
+  await page.getByRole('log').getByText('now takes a currency').waitFor()
   await menu('updates')
   await page.locator('.bar').getByRole('button', { name: 'Update to 99.0.0' }).click()
   await page.locator('.bar').getByRole('button', { name: 'Restart to update' }).waitFor({ timeout: 60000 * patience })
