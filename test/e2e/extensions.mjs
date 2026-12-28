@@ -46,7 +46,9 @@ await step('runs a panel that sees the changes and keeps what it saved', async (
 await step('closes a menu when a panel is clicked', async () => {
   await page.getByRole('button', { name: 'Account and usage' }).click()
   await page.locator('.menu:popover-open').waitFor()
-  await frame('Review').getByText('of 4 files reviewed').click()
+  // The bottom of the panel: on a small screen the menu covers the top.
+  const { x, y, height } = await page.locator('iframe[title^="Review"]').boundingBox()
+  await page.mouse.click(x + 12, y + height - 12)
   await until('closed', async () => (await page.locator('.menu:popover-open').count()) === 0)
 })
 await step('lets a panel write a message, but not send it', async () => {
