@@ -18,6 +18,9 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           curl -fsSL https://claudus.hakobi-tech.com/install.sh | sh
+          # What macOS decides about a download from the browser: signed, and checked by Apple.
+          spctl --assess --type execute -vv /Applications/Claudus.app
+          xcrun stapler validate /Applications/Claudus.app
           node test/e2e.mjs
         env: { E2E_PATIENCE: 5, CLAUDUS_APP: /Applications/Claudus.app/Contents/MacOS/Claudus }
       - if: runner.os == 'Linux'

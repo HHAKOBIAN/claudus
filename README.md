@@ -22,10 +22,10 @@ Download the file for your system from [the latest release](https://github.com/H
 | Debian, Ubuntu | `Claudus-linux-amd64.deb` (ARM: `Claudus-linux-arm64.deb`) |
 | Other Linux | `Claudus-linux-x86_64.AppImage` (ARM: `Claudus-linux-arm64.AppImage`) |
 
-The installers are not signed yet, so your system warns you the first time:
+The first time you open it:
 
-- **Mac:** open Claudus once and close the message. Then go to System Settings, Privacy & Security, and choose **Open Anyway**.
-- **Windows:** choose **More info**, then **Run anyway**.
+- **Mac:** macOS asks whether you want to open an app from the internet. Choose **Open**. Claudus is signed by HAKOBI-TECH LTD and checked by Apple.
+- **Windows:** the installer is not signed yet, so Windows shows a warning. Choose **More info**, then **Run anyway**.
 
 `SHA256SUMS` in the release lets you check that a download is complete and unchanged.
 
