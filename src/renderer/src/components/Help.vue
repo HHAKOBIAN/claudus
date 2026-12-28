@@ -13,7 +13,7 @@ const keys: [string, string][] = [
 
 <template>
   <Modal title="How Claudus works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
-    <p>Each chat is a Claude Code agent that works in the background. You can run several, switch between them, and close Claudus while they work.</p>
+    <p>Claudus shows what Claude Code does, so you can follow the work, check it and lose less time. Each chat runs in the background: start the next one meanwhile, or close Claudus while they work.</p>
     <dl class="states">
       <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it and answer under the chat.</dd></div>
       <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>

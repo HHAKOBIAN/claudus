@@ -2,7 +2,7 @@
   "name": "claudus",
   "productName": "Claudus",
   "version": "0.1.0",
-  "description": "An open-source code editor for people who run several Claude Code agents at once.",
+  "description": "An open-source code editor that shows what Claude Code does and helps you work faster with it.",
   "license": "MIT",
   "author": "Claudus contributors",
   "homepage": "https://claudus.hakobi-tech.com",
@@ -64,7 +64,7 @@
       "category": "Development",
       "artifactName": "Claudus-linux-${arch}.${ext}",
       "maintainer": "Claudus contributors",
-      "synopsis": "Editor for several Claude Code agents at once",
+      "synopsis": "See what Claude Code does and work faster with it",
       "syncDesktopName": true
     },
     "toolsets": {

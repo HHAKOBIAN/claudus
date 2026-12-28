@@ -2,7 +2,7 @@
 
 # Claudus
 
-A code editor for running several Claude Code agents at once. Agents on the left, the chat in the middle, the agent's files and git on the right, a terminal underneath.
+See what Claude Code does, and work faster with it. Claudus is a code editor built around Claude Code: follow each step, check every change, answer questions right away, and start the next task meanwhile.
 
 ![Claudus](docs/screenshot.png)
 
@@ -31,29 +31,29 @@ The installers are not signed yet, so your system warns you the first time:
 
 ## What it does
 
-**Chats and agents**
-- **New chat** opens an empty chat. Write, press Enter, and Claude works in the background while you start another one.
-- Lists every agent, those waiting for you first, each with its subagents and what they did. Notifies you when one needs an answer.
-- Earlier chats can be opened and continued. A chat that is open in another window continues in a copy.
-- **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
-
-**Conversation**
-- Messages on top, one input line at the bottom. Type `/` for commands and `@` for files, or paste an image.
-- Only what you add goes with a message. The file open in the editor is never sent by itself.
-- The eye button chooses what you see: only final answers, short steps or everything, with or without reasoning, edits, command output, tasks and times.
+**Follow the work**
+- Every step while it happens: what Claude reads, edits and runs, what its commands print, and how far it is with its tasks.
+- The eye button chooses how much you see: only final answers, short steps or everything, with or without reasoning.
+- Subagents appear under the agent that started them. Open one to read what it did.
 - Shows the model, the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.
-- When an agent asks something, Claude Code's own question appears under the messages. One button shows its full screen, so everything Claude Code can do works.
 
-**Files and git**
-- Shows the files and changes of the worktree that agent is editing. Select code and ask Claude to explain, fix or test it.
+**Check and commit**
+- The files and changes of the worktree Claude is editing, next to the chat. Select code and ask Claude to explain, fix or test it.
 - Says in plain words where the repository stands, with the button that helps: commit, push, pull, publish, merge.
 - Commits only the files you choose. Claude can write the message if you ask.
 - Never force-pushes. Changes you throw away go to the trash.
-- Never overwrites an agent's edit. If a file changed on disk while you were editing, it asks which version to keep.
+- Never overwrites Claude's edit. If a file changed on disk while you were editing, it asks which version to keep.
+
+**Lose less time**
+- Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
+- Claude Code's own question appears under the messages, and you answer it there. One button shows its full screen, so everything Claude Code can do works.
+- **New chat** opens an empty chat. Type `/` for commands and `@` for files, or paste an image. Only what you add goes with a message, never the file that happens to be open.
+- Earlier chats can be opened and continued. A chat that is open in another window continues in a copy.
+- **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
+- **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
 **Yours to change**
 - Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one.
-- **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
 | Action | macOS | Linux and Windows |
 | :- | :- | :- |

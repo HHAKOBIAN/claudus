@@ -30,7 +30,7 @@ const install = (): void => void window.api.openLink('https://code.claude.com/do
       <ol v-if="first">
         <li><strong>Open a folder</strong><span class="dim">The project Claude should work on.</span></li>
         <li><strong>Write to Claude</strong><span class="dim">It works in the background, so you can start another chat or do something else.</span></li>
-        <li><strong>Answer and review</strong><span class="dim">A chat with a question moves to “Needs you”. What Claude edited is under Changes.</span></li>
+        <li><strong>Follow and check</strong><span class="dim">The chat shows each step, and Changes what Claude edited. If it asks something, the chat moves to “Needs you”.</span></li>
       </ol>
       <p v-else-if="!needsYou.length" class="dim">You see its conversation here and its files on the right.</p>
       <div class="actions">

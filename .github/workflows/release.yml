@@ -10,7 +10,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [macos-15, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-15-intel, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     defaults:
       run: { shell: bash }
@@ -27,9 +27,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb ./dist/Claudus-linux-*.deb
           xvfb-run -a -s "-screen 0 1600x1000x24" node test/e2e.mjs
         env: { NO_SANDBOX: 1, E2E_PATIENCE: 3, CLAUDUS_APP: /opt/Claudus/claudus }
+      # An Intel Mac builds both kinds and can start one of them. ci.yml covers M chips.
       - if: runner.os == 'macOS'
         run: node test/e2e.mjs
-        env: { E2E_PATIENCE: 5, CLAUDUS_APP: dist/mac-arm64/Claudus.app/Contents/MacOS/Claudus }
+        env: { E2E_PATIENCE: 5, CLAUDUS_APP: dist/mac/Claudus.app/Contents/MacOS/Claudus }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
