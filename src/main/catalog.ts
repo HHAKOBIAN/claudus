@@ -2,10 +2,10 @@ import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { byName, CATALOG, isPluginId, marketplace, parseAdded, PARTS, type Added, type Part, type PartId } from '../shared/catalog'
 import { ownDir } from './claude'
-import { claudePath, forgetEnv, run, shellEnv } from './env'
+import { claudePath, findProgram, forgetEnv, run, shellEnv } from './env'
 import { inUserData } from './store'
 
 const win = process.platform === 'win32'
@@ -85,10 +85,7 @@ async function chrome(): Promise<string> {
 async function version(program: string): Promise<string> {
   const env = await shellEnv()
   // Without Apple's tools, macOS answers a question about its git or Python with a window that offers to install them.
-  if (process.platform === 'darwin' && ['git', 'python3'].includes(program)) {
-    const first = env.PATH?.split(delimiter).find((d) => existsSync(join(d, program)))
-    if (first === '/usr/bin' && !(await run('xcode-select', ['-p']).then(() => true, () => false))) return ''
-  }
+  if (process.platform === 'darwin' && ['git', 'python3'].includes(program) && !(await findProgram(program))) return ''
   const out = await run(program, ['--version'], { env, timeout: 10000 }).then((r) => r.stdout, () => '')
   return /\d+(?:\.\d+)+/.exec(out)?.[0] ?? ''
 }

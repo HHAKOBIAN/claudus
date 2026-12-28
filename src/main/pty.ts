@@ -5,8 +5,10 @@ import { dispatchedId } from '../shared/sessions'
 import { homedir } from 'node:os'
 import { agentSettings } from './claude'
 import { claudePath, shellEnv } from './env'
+import { commandOf } from './project'
 import { checkRoot } from './roots'
 
+const windows = process.platform === 'win32'
 const live = new Map<string, IPty>()
 /** Told to end, and not gone yet. On Windows, a second call or a new size would touch memory that is already free. */
 const ending = new WeakSet<IPty>()
@@ -14,10 +16,31 @@ const running = (id: string): IPty | undefined => {
   const p = live.get(id)
   return p && !ending.has(p) ? p : undefined
 }
+const until = async (done: () => boolean, ms: number): Promise<void> => {
+  for (const last = Date.now() + ms; !done() && Date.now() < last;) await new Promise((r) => setTimeout(r, 20))
+}
+
+/**
+ * On Windows, node-pty has a thread for each terminal that waits for its program to end. They change one list without
+ * a lock, and the terminal says it has closed before its thread is done. So two that end together, or an app that is
+ * gone too early, make it crash. They end one after another here, and count as gone once the thread has said so.
+ */
+const threads = new Set<IPty>()
+const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined
+const threadsLeft = (): boolean => {
+  threads.forEach((p) => { if (gone(p)) threads.delete(p) })
+  return threads.size > 0
+}
+let queue = Promise.resolve()
+
 function end(p: IPty): void {
   if (ending.has(p)) return
   ending.add(p)
-  p.kill()
+  if (!windows) return p.kill()
+  queue = queue.then(() => {
+    if (!gone(p)) p.kill()
+    return until(() => gone(p), 1000)
+  }).catch(() => {})
 }
 
 export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
@@ -43,7 +66,7 @@ export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: bo
   return args
 }
 
-async function commandFor(req: PtyRequest): Promise<{ file: string; args: string[]; cwd?: string }> {
+async function commandFor(req: PtyRequest): Promise<{ file: string; args: string[] | string; cwd?: string }> {
   switch (req.kind) {
     case 'attach':
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
@@ -60,6 +83,14 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
         ? { file: 'powershell.exe', args: [], cwd: checkRoot(req.root) }
         : { file: env.SHELL || '/bin/sh', args: ['-l'], cwd: checkRoot(req.root) }
     }
+    case 'run': {
+      const { command, cwd } = await commandOf(req.root, req.id)
+      // PowerShell refuses npm's script on a new computer, and its old version does not know "&&".
+      return process.platform === 'win32'
+        ? { file: 'cmd.exe', args: `/d /s /c "${command}"`, cwd }
+        // As in a terminal of your own, so that what your shell sets up is there, such as JAVA_HOME.
+        : { file: (await shellEnv()).SHELL || '/bin/sh', args: ['-ilc', command], cwd }
+    }
   }
 }
 
@@ -69,9 +100,10 @@ export async function open(
 ): Promise<void> {
   if (live.has(id)) throw new Error('That terminal is already open')
   const { file, args, cwd } = await commandFor(req)
-  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus' }
+  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus', BASH_SILENCE_DEPRECATION_WARNING: '1' }
   const pty = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: cwd ?? process.cwd(), env })
   live.set(id, pty)
+  if (windows) threads.add(pty)
   let tail = ''
   pty.onData((data) => {
     if (req.kind === 'dispatch') tail = (tail + data).slice(-16000)
@@ -92,16 +124,17 @@ export const close = (id: string): void => {
   if (p) end(p)
 }
 export const closeAll = (): void => live.forEach(end)
-export const anyOpen = (): boolean => live.size > 0
+export const anyOpen = (): boolean => live.size > 0 || threadsLeft()
 
 /** Ends every terminal and waits until they are gone. What does not react gets no choice. */
 export async function endAll(): Promise<void> {
-  const gone = async (ms: number): Promise<void> => {
-    for (const end = Date.now() + ms; live.size && Date.now() < end;) await new Promise((r) => setTimeout(r, 20))
-  }
   closeAll()
-  await gone(1500)
-  // Windows has no signals, and there the first call already ends the program.
-  if (process.platform !== 'win32') live.forEach((p) => p.kill('SIGKILL'))
-  await gone(500)
+  if (windows) {
+    await until(() => !threadsLeft(), 6000)
+    // The last thread has said it, and needs a moment to finish.
+    return void (await new Promise((r) => setTimeout(r, 100)))
+  }
+  await until(() => !live.size, 1500)
+  live.forEach((p) => p.kill('SIGKILL'))
+  await until(() => !live.size, 500)
 }

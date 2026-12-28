@@ -9,6 +9,7 @@ import FilesPanel from './components/FilesPanel.vue'
 import Help from './components/Help.vue'
 import Icon from './components/Icon.vue'
 import Palette from './components/Palette.vue'
+import RunButton from './components/RunButton.vue'
 import Settings from './components/Settings.vue'
 import Shells from './components/Shells.vue'
 import TuneUp from './components/TuneUp.vue'
@@ -17,6 +18,7 @@ import { active, closeDoc, save, tabs } from './docs'
 import { newChat } from './chat'
 import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
+import { act as runTask, stopUsual } from './run'
 import { checkRepo, needsYou, nextWaiting, pickFolder, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates, startUpdates } from './updates'
 
@@ -71,6 +73,8 @@ window.api.onMenu((action) => {
     case 'help': return show('help')
     case 'updates': return void checkUpdates()
     case 'terminal': return toggleTerminal()
+    case 'run': case 'build': case 'test': return void runTask(action)
+    case 'stop-run': return stopUsual()
     case 'git-commit': return inRepo(openCommit)
     case 'git-pull': return inRepo(() => perform('pull'))
     case 'git-push': return inRepo(push)
@@ -101,6 +105,7 @@ function act(): void {
       <button class="find" @click="show('commands')"><Icon name="search" /><span>Commands and files</span><kbd>{{ mod }}K</kbd></button>
       <span class="gap" />
       <UpdateButton />
+      <RunButton />
       <AccountMenu />
       <button class="btn quiet" title="Checks that make Claude Code cheaper and better" @click="show('tune')"><Icon name="tune" /><span class="label">Tune up</span></button>
       <button class="btn quiet" :class="{ on: state.showTerminal }" title="Terminal (Ctrl+`)" :aria-pressed="state.showTerminal" @click="toggleTerminal"><Icon name="terminal" /><span class="label">Terminal</span></button>

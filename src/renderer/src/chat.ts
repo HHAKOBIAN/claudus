@@ -14,7 +14,11 @@ export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[],
 export interface Draft { text: string; refs: string[]; images: string[] }
 const drafts = reactive({} as Record<string, Draft>)
 /** What is written for the agent on screen. Nothing gets in here unless the person adds it. */
-const draftFor = (key: string): Draft => (drafts[key] ??= { text: '', refs: [], images: [] })
+const draftFor = (key: string): Draft => {
+  drafts[key] ??= { text: '', refs: [], images: [] }
+  // Read again, because "??=" gives back the plain object, and the window does not follow changes of that one.
+  return drafts[key]
+}
 const newKey = (folder: string | null): string => `new:${folder ?? ''}`
 export const draft = computed<Draft>(() => draftFor(state.selected ?? newKey(state.folder)))
 /** Sent, but not in the conversation yet. */

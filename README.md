@@ -47,6 +47,12 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Pick the model by its version, set the effort on a slider, and switch Ultracode on or off, also in a chat that is running.
 - Shows the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.
 
+**Run what Claude built**
+- **Run** starts the project on screen, and turns into **Stop** while it runs. The arrow next to it has build, test, checks and the project's other scripts. Each one shows the command it runs, and nothing runs until you click.
+- It knows JavaScript and TypeScript (npm, pnpm, Yarn, Bun), Python (Django, FastAPI, Flask), Java and Kotlin (Gradle, Maven, Spring Boot, Android), C# (.NET), Go, Rust, PHP (Laravel), Ruby (Rails), Flutter, Swift, C and C++ (CMake, Make) and Docker Compose, also when a project has several parts.
+- Missing packages are installed first, for example in a fresh worktree. If a program such as Go is missing, it says so and where to get it.
+- When a server is up, one click opens it in your browser. When something fails, one click puts the output into your message to Claude.
+
 **Check and commit**
 - The files and changes of the worktree Claude is editing, next to the chat. Select code and ask Claude to explain, fix or test it.
 - Says in plain words where the repository stands, with the button that helps: commit, push, pull, publish, merge.
@@ -79,6 +85,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Commit | ⇧⌘K | in the Git menu |
 | Save | ⌘S | Ctrl+S |
 | Terminal | Ctrl+` | Ctrl+` |
+| Run the project | ⌘R | Ctrl+Shift+R |
+| Build the project | ⌘B | Ctrl+Shift+B |
 
 **Help** in the app lists the rest.
 
@@ -112,7 +120,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, and installs updates (`updates.ts`). File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.

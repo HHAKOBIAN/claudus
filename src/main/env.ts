@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { accessSync, constants, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -43,6 +43,28 @@ async function load(): Promise<NodeJS.ProcessEnv> {
     .filter(Boolean)
     .join(delimiter)
   return env
+}
+
+/** Where a program is, empty when this computer does not have it. */
+export async function findProgram(name: string): Promise<string> {
+  const dirs = ((await shellEnv()).PATH ?? '').split(delimiter).filter(Boolean)
+  const ends = win ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : ['']
+  const runs = (file: string): boolean => {
+    try {
+      accessSync(file, constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const file = dirs.flatMap((d) => ends.map((e) => join(d, name + e))).find(runs) ?? ''
+  // macOS has stand-ins for these. They open a window that offers to install the real one.
+  if (process.platform === 'darwin' && file.startsWith('/usr/bin/')) {
+    const ok = (program: string, ...args: string[]): Promise<boolean> => run(program, args).then(() => true, () => false)
+    if (name === 'java' && !(await ok('/usr/libexec/java_home'))) return ''
+    if (['git', 'python3', 'swift', 'make'].includes(name) && !(await ok('xcode-select', '-p'))) return ''
+  }
+  return file
 }
 
 export class ClaudeMissing extends Error {

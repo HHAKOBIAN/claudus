@@ -1,6 +1,7 @@
 import { computed, reactive, watch } from 'vue'
 import { bucketOf, canAttach, displayName, inFolder, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
+import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
 export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | null
@@ -24,6 +25,12 @@ export interface Pane {
   /** A screen such as /usage is open, or a starting agent asks something, so the terminal is shown. */
   peek: boolean
   exit?: number
+  /** What this terminal runs, for one that was opened by a button. */
+  task?: Task
+  /** The address its server says it has. */
+  url?: string
+  /** The person asked it to end. */
+  stopping?: boolean
 }
 
 const NO_GIT: GitInfo = { isRepo: false, branch: '', base: '', changes: [] }
@@ -338,17 +345,30 @@ export async function sendToClaude(text: string, enter: boolean, force = false):
 export const focusers = new Map<string, () => void>()
 /** What is on the screen of each terminal, as text. */
 export const screens = new Map<string, () => string>()
+/** What is selected in a terminal, else the last lines it printed. */
+export const outputs = new Map<string, (lines: number) => string>()
 export const focusPane = (id: string): void => void requestAnimationFrame(() => focusers.get(id)?.())
 
 // ---- Shells ----
 
 export function newShell(): void {
   if (!root.value) return toast('Open an agent or a folder first.')
-  const title = root.value.split(/[\\/]/).filter(Boolean).pop() ?? 'Terminal'
-  const pane: Pane = { id: newId(), req: { kind: 'shell', root: root.value }, title, root: root.value, draft: false, ready: false, mode: '', peek: false }
-  state.shells.push(pane)
-  state.activeShell = pane.id
+  addShell({ kind: 'shell', root: root.value }, folderName(root.value), root.value)
+}
+export const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? 'Terminal'
+
+/** Opens a terminal underneath, in the place of an earlier one if there is one. */
+export function addShell(req: PtyRequest, title: string, at: string, task?: Task, before?: Pane): void {
+  const pane: Pane = { id: newId(), req, title, root: at, task, draft: false, ready: false, mode: '', peek: false }
+  const i = before ? state.shells.findIndex((p) => p.id === before.id) : -1
+  if (i < 0) state.shells.push(pane)
+  else state.shells.splice(i, 1, pane)
+  showShell(pane.id)
+}
+export function showShell(id: string): void {
+  state.activeShell = id
   state.showTerminal = true
+  focusPane(id)
 }
 
 export function closeShell(id: string): void {

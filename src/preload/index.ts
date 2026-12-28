@@ -5,6 +5,7 @@ import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from 
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
 import type { Settings } from '../shared/settings'
+import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
 import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
@@ -50,6 +51,7 @@ const api = {
   toolAdd: (id: string) => call<void>('tools:add', id),
   toolEnable: (id: string, on: boolean) => call<void>('tools:enable', id, on),
   toolRemove: (id: string) => call<void>('tools:remove', id),
+  stacks: (root: string, fresh: boolean) => call<Stack[]>('project:stacks', root, fresh),
   list: (root: string, path: string) => call<DirEntry[]>('files:list', root, path),
   read: (root: string, path: string) => call<FileContent>('files:read', root, path),
   hash: (root: string, path: string) => call<string | null>('files:hash', root, path),

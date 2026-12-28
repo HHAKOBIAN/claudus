@@ -7,6 +7,7 @@ import { canSend, runCommand } from '../commands'
 import { openFile } from '../docs'
 import { openBranches, openCommit, perform, push, run as git } from '../git'
 import { toConversation } from '../mention'
+import { labelOf, start, taskList } from '../run'
 import { change, running, settings, themeChoices } from '../settings'
 import { checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, state, toast, toggleTerminal } from '../store'
 import { checkUpdates, update } from '../updates'
@@ -57,6 +58,7 @@ const repo = computed<Item[]>(() => {
   ]
   return list.filter(([, , , show]) => show).map(([title, about, run]) => ({ title: `Git: ${title}`, about, run, group: 'Git' }))
 })
+const project = computed<Item[]>(() => taskList.value.map((t) => ({ title: labelOf(t), about: t.command, group: 'Project', run: () => start(t) })))
 const extra = computed<Item[]>(() =>
   running.value.flatMap((e) =>
     e.manifest.commands.map((c) => ({
@@ -76,7 +78,7 @@ const all = computed<Item[]>(() => {
   if (mode === 'files') return files.value.map((p) => ({ title: p, about: '', group: '', run: () => openFile(p) }))
   const talk = [...extra.value, ...own.value.map((i) => ({ ...i, off: !canSend.value })), ...claude.value]
   const paths = query.value.trim().length > 1 && !query.value.startsWith('/') ? files.value.map((p) => ({ title: p, about: '', group: 'Files', run: () => openFile(p) })) : []
-  return [...app.value, ...repo.value, ...talk, ...paths]
+  return [...app.value, ...project.value, ...repo.value, ...talk, ...paths]
 })
 
 onMounted(async () => {

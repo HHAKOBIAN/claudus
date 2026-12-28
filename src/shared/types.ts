@@ -90,6 +90,8 @@ export interface NewAgent {
 export type PtyRequest =
   | { kind: 'attach'; agent: string }
   | { kind: 'shell'; root: string }
+  /** Runs, builds or tests a project. id is one of its tasks (stacks.ts). */
+  | { kind: 'run'; root: string; id: string }
   | { kind: 'claude'; root: string; what: 'session' | 'doctor' }
   | { kind: 'login'; console: boolean }
   /** resume continues an earlier conversation. copy leaves the original alone, because it is open elsewhere. */

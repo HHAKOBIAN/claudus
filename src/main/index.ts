@@ -13,6 +13,7 @@ import * as files from './files'
 import * as git from './git'
 import * as history from './history'
 import * as models from './models'
+import * as project from './project'
 import * as pty from './pty'
 import { allowRoot, isInside } from './roots'
 import * as sessions from './sessions'
@@ -127,6 +128,7 @@ handle('tools:computer', () => catalog.computer())
 handle('tools:add', (id: string) => catalog.add(id))
 handle('tools:enable', (id: string, on: boolean) => catalog.enable(id, on))
 handle('tools:remove', (id: string) => catalog.remove(id))
+handle('project:stacks', (root: string, fresh: boolean) => project.stacks(root, fresh))
 handle('files:list', files.list)
 handle('files:read', files.read)
 handle('files:hash', files.hashOf)
@@ -199,6 +201,16 @@ function menu(): void {
         item('Add Selection to Conversation', 'mention', `${mod}+L`),
         { type: 'separator' },
         item('Next Agent That Needs You', 'next', `${mod}+J`)
+      ]
+    },
+    {
+      label: 'Project',
+      submenu: [
+        item('Run', 'run', `${mod}+R`),
+        item('Build', 'build', `${mod}+B`),
+        item('Test', 'test'),
+        { type: 'separator' },
+        item('Stop', 'stop-run')
       ]
     },
     {

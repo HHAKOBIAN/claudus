@@ -3,10 +3,11 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bucketOf, keyOf } from '../../../shared/sessions'
+import { localUrl } from '../../../shared/stacks'
 import { listen, unlisten } from '../ptys'
 import { modeOn, ultracodeOn } from '../chat'
 import { settings, theme } from '../settings'
-import { fail, focusers, focusPane, paneExited, screens, state, type Pane } from '../store'
+import { fail, focusers, focusPane, outputs, paneExited, screens, state, type Pane } from '../store'
 import { terminalTheme } from '../theme'
 
 /** quiet: it runs behind the chat, so it must not take the keyboard. */
@@ -65,6 +66,23 @@ onMounted(async () => {
     return Array.from({ length: t.rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) ?? '').join('\n')
   }
   screens.set(pane.id, screen)
+  outputs.set(pane.id, (lines) => {
+    if (t.hasSelection()) return t.getSelection()
+    const b = t.buffer.active
+    const all: string[] = []
+    for (let i = 0; i < b.length; i++) {
+      const line = b.getLine(i)
+      // A long line goes on in the next row.
+      if (line?.isWrapped && all.length) all[all.length - 1] += line.translateToString(true)
+      else all.push(line?.translateToString(true) ?? '')
+    }
+    return all.join('\n').trimEnd().split('\n').slice(-lines).join('\n')
+  })
+  let said = ''
+  const findUrl = (d: string): void => {
+    said = (said + d).slice(-2000)
+    pane.url = localUrl(said)
+  }
   let reading: ReturnType<typeof setTimeout> | undefined
   const readMode = (): void => {
     reading ??= setTimeout(() => {
@@ -76,7 +94,7 @@ onMounted(async () => {
     }, 250)
   }
   listen(pane.id, {
-    data: (d) => { pane.ready = true; t.write(d, pane.agent ? readMode : undefined) },
+    data: (d) => { pane.ready = true; if (pane.task && !pane.url) findUrl(d); t.write(d, pane.agent ? readMode : undefined) },
     exit: (e) => { void paneExited(pane, e.code, e.agent); emit('exited') }
   })
   try {
@@ -104,6 +122,7 @@ onBeforeUnmount(() => {
   unlisten(pane.id)
   focusers.delete(pane.id)
   screens.delete(pane.id)
+  outputs.delete(pane.id)
   void window.api.ptyClose(pane.id)
   term?.dispose()
 })
