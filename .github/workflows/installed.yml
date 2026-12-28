@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
           curl -fsSL https://claudus.hakobi-tech.com/install.sh | sh
           xvfb-run -a -s "-screen 0 1600x1000x24" node test/e2e.mjs
-        env: { NO_SANDBOX: 1, E2E_PATIENCE: 2, CLAUDUS_APP: /opt/Claudus/claudus }
+        env: { NO_SANDBOX: 1, E2E_PATIENCE: 3, CLAUDUS_APP: /opt/Claudus/claudus }
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
@@ -33,4 +33,4 @@ jobs:
           npx --yes bun@1.5.0 build --compile test/fake-claude.mjs --outfile test/claude.exe
           $env:CLAUDUS_APP = "$env:LOCALAPPDATA\Programs\claudus\Claudus.exe"
           node test/e2e.mjs
-        env: { E2E_PATIENCE: 2, FAKE_CLAUDE: test/claude.exe }
+        env: { E2E_PATIENCE: 3, FAKE_CLAUDE: test/claude.exe }

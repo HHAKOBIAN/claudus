@@ -1,7 +1,8 @@
 // Runs the built app against a stand-in for Claude Code and a real git repository.
-// Each part has its own app, folder and settings, so they run at the same time.
+// Each part has its own app, folder and settings, so they run at the same time, as many as this computer can draw.
 // One part: npm run e2e -- files
 import { spawn } from 'node:child_process'
+import { availableParallelism } from 'node:os'
 
 const PARTS = ['conversation', 'chats', 'files', 'git', 'agents', 'extensions']
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : PARTS
@@ -23,7 +24,10 @@ const run = (part) => new Promise((done) => {
     done(code === 0)
   })
 })
-const results = await Promise.all(chosen.map(run))
+const results = []
+const waiting = [...chosen.keys()]
+const work = async () => { while (waiting.length) { const i = waiting.shift(); results[i] = await run(chosen[i]) } }
+await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work))
 if (results.includes(false)) {
   console.error(`\nFailed: ${chosen.filter((_, i) => !results[i]).join(', ')}`)
   process.exit(1)

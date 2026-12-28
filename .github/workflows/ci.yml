@@ -25,7 +25,7 @@ jobs:
       # Electron's sandbox needs user namespaces, which this Ubuntu image does not allow.
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1600x1000x24" npm run e2e
-        env: { NO_SANDBOX: 1 }
+        env: { NO_SANDBOX: 1, E2E_PATIENCE: 3 }
       # These Macs draw without a graphics card, so everything takes longer.
       - if: runner.os == 'macOS'
         run: npm run e2e
@@ -35,7 +35,7 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: npx --yes bun@1.5.0 build --compile test/fake-claude.mjs --outfile test/claude.exe && npm run e2e
-        env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 2 }
+        env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 3 }
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: 'failed-${{ matrix.os }}', path: shots, if-no-files-found: ignore }
