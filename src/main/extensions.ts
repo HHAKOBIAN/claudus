@@ -1,0 +1,274 @@
+import { app, net, shell } from 'electron'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, watch as watchDir } from 'node:fs'
+import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { join, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import guide from '../../docs/extensions.md?raw'
+import apiCss from '../extension-api/flottille.css?raw'
+import apiJs from '../extension-api/flottille.js?raw'
+import {
+  isExtensionId, MANIFEST, parseManifest, repoUrl, toId,
+  type ExtensionInfo, type InstallFrom, type Manifest, type Permission, type Preview, type StarterKind
+} from '../shared/extensions'
+import { run, shellEnv } from './env'
+import { isInside } from './roots'
+import { starter } from './starter'
+import { inUserData, readJson, writeJson } from './store'
+
+const SKIP = new Set(['.git', 'node_modules', '.DS_Store'])
+
+/** What the user agreed to. An extension that asks for more is off until they agree again. */
+interface Entry { enabled: boolean; granted: Permission[]; source?: string }
+
+export const dir = (): string => inUserData('extensions')
+const staging = (): string => inUserData('extensions-staging')
+const examplesDir = (): string => join(app.getAppPath(), 'examples', 'extensions')
+const stateFile = (): string => inUserData('extensions.json')
+const dataFile = (id: string): string => inUserData('extension-data', `${id}.json`)
+
+function entries(): Record<string, Entry> {
+  const v = readJson(stateFile())
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, Entry>) : {}
+}
+function setEntry(id: string, entry: Entry | undefined): void {
+  const all = entries()
+  if (entry) all[id] = entry
+  else delete all[id]
+  writeJson(stateFile(), all)
+}
+const checkId = (id: unknown): string => {
+  if (!isExtensionId(id)) throw new Error('Unknown extension')
+  return id
+}
+
+async function readManifest(folder: string): Promise<Manifest> {
+  const file = join(folder, MANIFEST)
+  const info = await stat(file).catch(() => null)
+  if (!info?.isFile()) throw new Error(`There is no ${MANIFEST} in this folder, so it is not a Flottille extension.`)
+  if (info.size > 512 * 1024) throw new Error(`${MANIFEST} is too large.`)
+  const m = parseManifest(await readFile(file, 'utf8'))
+  for (const p of m.panels) if (!existsSync(join(folder, p.page))) throw new Error(`${MANIFEST} names ${p.page}, but that file is missing.`)
+  return m
+}
+
+// ---- What is installed ----
+
+async function load(id: string): Promise<ExtensionInfo> {
+  const path = join(dir(), id)
+  const entry = Object.hasOwn(entries(), id) ? entries()[id] : undefined
+  const info: ExtensionInfo = { id, path, on: false, asks: [], source: entry?.source, rev: '' }
+  try {
+    const manifest = await readManifest(path)
+    if (manifest.id !== id) throw new Error(`The folder is named "${id}" but ${MANIFEST} says "${manifest.id}". They must match.`)
+    const granted = Array.isArray(entry?.granted) ? entry.granted : []
+    info.manifest = manifest
+    info.asks = manifest.permissions.filter((p) => !granted.includes(p))
+    info.on = !!entry?.enabled && !info.asks.length
+  } catch (e) {
+    info.error = (e as Error).message
+  }
+  return info
+}
+
+/** Name, time and size of each file. When these are the same, so is the extension. */
+async function stamps(folder: string, depth = 0): Promise<string[]> {
+  const found = (await readdir(folder, { withFileTypes: true }).catch(() => [])).filter((e) => !SKIP.has(e.name)).slice(0, 500)
+  const all = await Promise.all(found.map(async (e) => {
+    const path = join(folder, e.name)
+    if (e.isDirectory()) return depth < 8 ? stamps(path, depth + 1) : []
+    const s = await stat(path).catch(() => null)
+    return s ? [`${path} ${s.mtimeMs} ${s.size}`] : []
+  }))
+  return all.flat().sort()
+}
+
+export async function list(): Promise<ExtensionInfo[]> {
+  const found = await readdir(dir(), { withFileTypes: true }).catch(() => [])
+  const all = await Promise.all(found.filter((d) => d.isDirectory() && isExtensionId(d.name)).map(async (d) => {
+    const info = await load(d.name)
+    return { ...info, rev: createHash('sha1').update((await stamps(info.path)).join('\n')).digest('hex').slice(0, 12) }
+  }))
+  return all.sort((a, b) => (a.manifest?.name ?? a.id).localeCompare(b.manifest?.name ?? b.id))
+}
+
+export async function examples(): Promise<Manifest[]> {
+  const names = await readdir(examplesDir()).catch(() => [])
+  const all = await Promise.all(names.filter(isExtensionId).map((n) => readManifest(join(examplesDir(), n)).catch(() => null)))
+  return all.filter((m): m is Manifest => !!m)
+}
+
+export async function enable(id: string, on: boolean): Promise<void> {
+  const info = await load(checkId(id))
+  if (on && !info.manifest) throw new Error(info.error)
+  const entry = entries()[id]
+  // Turning it on is the moment the user agrees to what it asks for now.
+  setEntry(id, { ...entry, enabled: on, granted: on ? info.manifest!.permissions : (entry?.granted ?? []) })
+  changed()
+}
+
+export async function remove(id: string): Promise<void> {
+  // The trash, because the user may have written this extension.
+  await shell.trashItem(join(dir(), checkId(id)))
+  setEntry(id, undefined)
+  await rm(dataFile(id), { force: true })
+  changed()
+}
+
+// ---- Installing: fetch a copy, show what it asks for, then move it into place ----
+
+const prepared = new Map<string, { folder: string; manifest: Manifest; source?: string }>()
+
+/** Copies plain files only. A symlink could point at anything on this computer. */
+async function copyTree(from: string, to: string, left = { files: 2000, bytes: 50 * 1024 * 1024 }): Promise<void> {
+  await mkdir(to, { recursive: true })
+  for (const e of await readdir(from, { withFileTypes: true })) {
+    if (SKIP.has(e.name)) continue
+    if (e.isDirectory()) await copyTree(join(from, e.name), join(to, e.name), left)
+    else if (e.isFile()) {
+      const { size } = await stat(join(from, e.name))
+      if (--left.files < 0 || (left.bytes -= size) < 0) throw new Error('This folder is too large to be an extension (over 2000 files or 50 MB).')
+      await writeFile(join(to, e.name), await readFile(join(from, e.name)))
+    }
+  }
+}
+
+async function clone(url: string, to: string): Promise<void> {
+  const env = { ...(await shellEnv()), GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' }
+  const safe = ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'core.hooksPath=/dev/null', '-c', 'core.symlinks=false']
+  try {
+    await run('git', [...safe, 'clone', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, to], { env, timeout: 60000 })
+  } catch (e) {
+    const why = (e as { stderr?: string }).stderr?.trim().split('\n').pop()?.replace(/^(fatal|error): /, '')
+    throw new Error(`Could not download it. ${why || 'Check the link and your connection.'}`)
+  }
+}
+
+export async function prepare(from: InstallFrom, folder?: string): Promise<Preview> {
+  const token = randomUUID()
+  const target = join(staging(), token)
+  const cloned = join(staging(), `${token}-git`)
+  let source: string | undefined
+  try {
+    if (from.kind === 'link') {
+      source = repoUrl(from.url)
+      await mkdir(staging(), { recursive: true })
+      await clone(source, cloned)
+      await copyTree(cloned, target)
+    } else await copyTree(from.kind === 'example' ? join(examplesDir(), checkId(from.id)) : folder!, target)
+    const manifest = await readManifest(target)
+    prepared.set(token, { folder: target, manifest, source })
+    const old = existsSync(join(dir(), manifest.id)) ? await load(manifest.id) : undefined
+    return { token, manifest, replaces: old && (old.manifest?.version ?? 'a broken copy') }
+  } catch (e) {
+    await rm(target, { recursive: true, force: true })
+    throw e
+  } finally {
+    await rm(cloned, { recursive: true, force: true })
+  }
+}
+
+export async function install(token: string): Promise<string> {
+  const p = prepared.get(token)
+  if (!p) throw new Error('Start the installation again.')
+  const target = join(dir(), p.manifest.id)
+  await mkdir(dir(), { recursive: true })
+  if (existsSync(target)) await shell.trashItem(target)
+  await rename(p.folder, target)
+  prepared.delete(token)
+  setEntry(p.manifest.id, { enabled: true, granted: p.manifest.permissions, source: p.source })
+  changed()
+  return p.manifest.id
+}
+
+export async function cancel(token: string): Promise<void> {
+  const p = prepared.get(token)
+  prepared.delete(token)
+  if (p) await rm(p.folder, { recursive: true, force: true })
+}
+
+export async function create(name: string, kind: StarterKind): Promise<string> {
+  const title = name.trim().slice(0, 60)
+  if (!title) throw new Error('Give the extension a name.')
+  let id = toId(title)
+  for (let i = 2; existsSync(join(dir(), id)); i++) id = `${toId(title).slice(0, 40)}-${i}`
+  const files = starter(id, title, kind)
+  const { permissions } = parseManifest(files[MANIFEST])
+  await mkdir(join(dir(), id), { recursive: true })
+  for (const [file, text] of Object.entries({ ...files, 'README.md': guide })) await writeFile(join(dir(), id, file), text)
+  setEntry(id, { enabled: true, granted: permissions })
+  changed()
+  return join(dir(), id)
+}
+
+export async function pathOf(id: string): Promise<string> {
+  return (await load(checkId(id))).path
+}
+
+// ---- Data kept by panels ----
+
+export const loadData = (id: string): unknown => readJson(dataFile(checkId(id))) ?? null
+export function saveData(id: string, value: unknown): void {
+  if ((JSON.stringify(value) ?? '').length > 1024 * 1024) throw new Error('An extension can keep at most 1 MB.')
+  writeJson(dataFile(checkId(id)), value ?? null)
+}
+
+// ---- Panels: served from ext://<id>/, each with rules that match its permissions ----
+
+const NOT_FOUND = (): Response => new Response('Not found', { status: 404 })
+
+export async function serve(req: Request): Promise<Response> {
+  const url = new URL(req.url)
+  if (!isExtensionId(url.hostname)) return NOT_FOUND()
+  // The same for every extension, so a panel that is turned off while it loads still ends cleanly.
+  const shared = (body: string, type: string): Response =>
+    new Response(body, { headers: { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } })
+  if (url.pathname === '/flottille.js') return shared(apiJs, 'text/javascript')
+  if (url.pathname === '/flottille.css') return shared(apiCss, 'text/css')
+  const info = await load(url.hostname)
+  if (!info.on) return NOT_FOUND()
+  const own = `ext://${info.id}`
+  const web = info.manifest!.permissions.includes('network') ? ' https:' : ''
+  const headers = (type: string): Record<string, string> => ({
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    // A sandboxed page has no origin of its own, so its modules and fetches need this.
+    'Access-Control-Allow-Origin': '*',
+    'Content-Security-Policy': [
+      "default-src 'none'", `script-src ${own} 'unsafe-inline'`, `style-src ${own} 'unsafe-inline'`,
+      `img-src ${own} data: blob:${web}`, `font-src ${own} data:`, `media-src ${own} data: blob:${web}`,
+      `connect-src ${own}${web}`, "form-action 'none'", "base-uri 'none'", "frame-src 'none'"
+    ].join('; ')
+  })
+  try {
+    const base = await realpath(info.path)
+    const file = await realpath(join(base, decodeURIComponent(url.pathname).split('/').join(sep)))
+    if (!isInside(base, file)) return NOT_FOUND()
+    const res = await net.fetch(pathToFileURL(file).toString())
+    return new Response(res.body, { headers: headers(res.headers.get('content-type') ?? 'application/octet-stream') })
+  } catch {
+    return NOT_FOUND()
+  }
+}
+
+// ---- Changes ----
+
+let notify: (all: ExtensionInfo[]) => void = () => {}
+let timer: NodeJS.Timeout | undefined
+
+/** Saving a file of an extension shows its new version right away. */
+function changed(): void {
+  clearTimeout(timer)
+  timer = setTimeout(() => void list().then(notify), 200)
+}
+
+export function start(onChange: (all: ExtensionInfo[]) => void): void {
+  notify = onChange
+  void rm(staging(), { recursive: true, force: true })
+  mkdirSync(dir(), { recursive: true })
+  try {
+    watchDir(dir(), { recursive: true }, changed).on('error', () => {})
+  } catch {
+    // Without a watcher, changes show after turning the extension off and on.
+  }
+}

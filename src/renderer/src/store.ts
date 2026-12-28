@@ -1,0 +1,370 @@
+import { computed, reactive, watch } from 'vue'
+import { bucketOf, canAttach, displayName, keyOf } from '../../shared/sessions'
+import { NO_REPO, type RepoStatus } from '../../shared/repo'
+import type { DiffMode, GitInfo, NewAgent, PtyRequest, Session } from '../../shared/types'
+
+export type Overlay = 'commands' | 'files' | 'tune' | 'new' | 'settings' | 'extensions' | 'help' | null
+
+/** A terminal shown in the middle (a conversation) or underneath (a shell). */
+export interface Pane {
+  id: string
+  req: PtyRequest
+  title: string
+  /** Session key, for attached agents. */
+  agent?: string
+  root: string
+  /** The person has typed something that is not sent yet. */
+  draft: boolean
+  /** Claude Code has drawn something, so it can take input. */
+  ready: boolean
+  /** Permission mode written on the screen of Claude Code. */
+  mode: string
+  /** A screen such as /context is open, so the terminal is shown under the chat. */
+  peek: boolean
+  exit?: number
+}
+
+const NO_GIT: GitInfo = { isRepo: false, branch: '', base: '', changes: [] }
+
+export const state = reactive({
+  loaded: false,
+  error: '',
+  sessions: [] as Session[],
+  selected: null as string | null,
+  folder: null as string | null,
+  folders: [] as string[],
+  /** Worktree picked by hand for a session, by session key. */
+  rootFor: {} as Record<string, string>,
+  worktrees: [] as string[],
+  git: NO_GIT,
+  diffMode: 'uncommitted' as DiffMode,
+  panes: [] as Pane[],
+  activeExtra: null as string | null,
+  shells: [] as Pane[],
+  activeShell: null as string | null,
+  showTerminal: false,
+  showFiles: true,
+  /** 'files', 'changes' or 'ext:<id>:<number>' for a panel of an extension. */
+  sideTab: 'files',
+  /** Text to start the New agent window with. */
+  draft: null as (Partial<NewAgent> & { root?: string }) | null,
+  repo: NO_REPO as RepoStatus,
+  repoError: '',
+  checking: false,
+  overlay: null as Overlay,
+  /** 'terminal' for agents the person wants to see as Claude Code draws them. */
+  view: {} as Record<string, 'chat' | 'terminal'>,
+  toast: null as { text: string; action?: { label: string; run: () => void } } | null
+})
+
+export const selected = computed(() => state.sessions.find((s) => keyOf(s) === state.selected) ?? null)
+export const needsYou = computed(() => state.sessions.filter((s) => bucketOf(s) === 'needs'))
+export const root = computed(() => {
+  const s = selected.value
+  return s ? (state.rootFor[keyOf(s)] ?? s.cwd) : state.folder
+})
+export const activePane = computed(() =>
+  state.activeExtra
+    ? state.panes.find((p) => p.id === state.activeExtra)
+    : state.panes.find((p) => p.agent && p.agent === state.selected)
+)
+
+let n = 0
+const newId = (): string => `p${Date.now().toString(36)}-${++n}`
+const message = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+export function toast(text: string, action?: { label: string; run: () => void }): void {
+  clearTimeout(toastTimer)
+  state.toast = { text, action }
+  toastTimer = setTimeout(() => (state.toast = null), action ? 9000 : 5000)
+}
+export const fail = (e: unknown): void => toast(message(e))
+
+// ---- Sessions ----
+
+function addPane(req: PtyRequest, title: string, paneRoot: string, agent?: string): Pane {
+  state.panes.push({ id: newId(), req, title, root: paneRoot, agent, draft: false, ready: false, mode: '', peek: false })
+  const pane = state.panes[state.panes.length - 1]
+  // Each attached agent holds a process, so let go of the ones opened longest ago. They keep running.
+  const attached = state.panes.filter((p) => p.agent && p.agent !== state.selected && !p.draft)
+  if (attached.length > 7) closePane(attached[0].id)
+  return pane
+}
+
+export function select(key: string): void {
+  const s = state.sessions.find((x) => keyOf(x) === key)
+  if (!s) return
+  state.selected = key
+  state.activeExtra = null
+  // Opening an agent that ended would start it again. Its conversation can be read without that.
+  if (canAttach(s) && (s.status || bucketOf(s) === 'needs' || state.view[key] === 'terminal')) attach(s)
+}
+
+/** The live terminal of an agent. Messages go through it, also when only the chat is on screen. */
+export function attach(s: Session): Pane {
+  const key = keyOf(s)
+  const open = state.panes.find((p) => p.agent === key)
+  if (open && open.exit === undefined) return open
+  if (open) closePane(open.id)
+  return addPane({ kind: 'attach', agent: s.id! }, displayName(s), s.cwd, key)
+}
+
+export function reattach(pane: Pane): void {
+  const s = state.sessions.find((x) => keyOf(x) === pane.agent)
+  if (s) attach(s)
+}
+
+export function closePane(id: string): void {
+  state.panes = state.panes.filter((p) => p.id !== id)
+  if (state.activeExtra === id) state.activeExtra = null
+}
+
+export async function pickFolder(): Promise<string | null> {
+  const path = await window.api.pickFolder().catch((e) => (fail(e), null))
+  if (path) {
+    state.folders = [path, ...state.folders.filter((f) => f !== path)]
+    openFolder(path)
+  }
+  return path
+}
+
+export async function forgetFolder(path: string): Promise<void> {
+  state.folders = state.folders.filter((f) => f !== path)
+  if (state.folder === path) state.folder = null
+  await window.api.forgetFolder(path).catch(fail)
+}
+
+/** Goes to the next agent that waits for an answer, after the one on screen. */
+export function nextWaiting(): void {
+  const waiting = needsYou.value
+  if (!waiting.length) return toast('No agent needs you right now.')
+  const at = waiting.findIndex((s) => keyOf(s) === state.selected)
+  select(keyOf(waiting[(at + 1) % waiting.length]))
+}
+
+export function reviewChanges(): void {
+  state.showFiles = true
+  state.sideTab = 'changes'
+}
+
+export function openFolder(path: string): void {
+  state.selected = null
+  state.activeExtra = null
+  state.folder = path
+}
+
+export function dispatch(at: string, agent: NewAgent): void {
+  const pane = addPane({ kind: 'dispatch', root: at, ...agent }, agent.name || 'Starting agent', at)
+  state.activeExtra = pane.id
+}
+
+export function runDoctor(at: string): void {
+  state.activeExtra = addPane({ kind: 'claude', root: at, what: 'doctor' }, 'Installation check', at).id
+}
+
+/** Puts a failed or unfinished request back in the New agent window. */
+export function retry(pane: Pane): void {
+  if (pane.req.kind !== 'dispatch') return
+  const { kind: _, ...agent } = pane.req
+  state.draft = agent
+  state.overlay = 'new'
+  closePane(pane.id)
+}
+
+let signedIn: { id: string; done: (ok: boolean, id: string) => void } | undefined
+/** Runs Claude Code's own sign-in. Everything happens there and in the browser. */
+export function login(console: boolean, done: (ok: boolean, id: string) => void): void {
+  const old = state.panes.find((p) => p.req.kind === 'login' && p.exit === undefined)
+  if (old) closePane(old.id)
+  const pane = addPane({ kind: 'login', console }, 'Sign in', '')
+  signedIn = { id: pane.id, done }
+  state.activeExtra = pane.id
+}
+
+export function openClaude(at: string): void {
+  state.activeExtra = addPane({ kind: 'claude', root: at, what: 'session' }, 'Claude Code', at).id
+}
+
+export async function paneExited(pane: Pane, code: number, agent?: string): Promise<void> {
+  pane.exit = code
+  if (signedIn?.id === pane.id) signedIn.done(code === 0, pane.id)
+  if (pane.req.kind !== 'dispatch' || code !== 0) return
+  await window.api.refresh()
+  const wasShown = state.activeExtra === pane.id
+  closePane(pane.id)
+  const s = agent && state.sessions.find((x) => x.id === agent)
+  if (s && wasShown) select(keyOf(s))
+}
+
+export async function removeAgent(s: Session): Promise<void> {
+  if (!s.id) return
+  try {
+    const key = keyOf(s)
+    state.panes.filter((p) => p.agent === key).forEach((p) => closePane(p.id))
+    await window.api.removeAgent(s.id)
+    if (state.selected === key) state.selected = null
+    toast(`Removed ${displayName(s)} from the list.`)
+    await window.api.refresh()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+export async function stopAgent(s: Session): Promise<void> {
+  if (!s.id) return
+  try {
+    await window.api.stopAgent(s.id)
+    toast(`Stopped ${displayName(s)}. Its conversation is kept.`)
+    await window.api.refresh()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+// ---- Sending to Claude Code ----
+
+/**
+ * Types text into a terminal conversation. Agents shown as a chat use chat.ts.
+ * Enter would answer an open permission prompt, so nothing is sent while Claude is waiting for a decision.
+ */
+export async function sendToClaude(text: string, enter: boolean, force = false): Promise<boolean> {
+  const pane = activePane.value
+  if (!pane || pane.exit !== undefined || pane.req.kind === 'dispatch' || pane.req.kind === 'login' || (pane.req.kind === 'claude' && pane.req.what === 'doctor')) {
+    toast('Open an agent first. Commands go to the conversation on screen.')
+    return false
+  }
+  if (!pane.ready) {
+    toast('The conversation is still opening. Try again in a moment.')
+    return false
+  }
+  if (pane.agent) {
+    const update = await window.api.refresh()
+    const s = update?.sessions.find((x) => keyOf(x) === pane.agent)
+    if (!s) {
+      toast(update?.error ? 'Could not check what this agent is doing, so nothing was sent.' : 'This agent is no longer running.')
+      return false
+    }
+    if (bucketOf(s) === 'needs') {
+      toast('This agent is waiting for your answer. Answer it in the conversation first, then try again.')
+      return false
+    }
+  }
+  if (activePane.value !== pane) return false
+  if (enter && pane.draft && !force) {
+    toast('There may be an unsent message in the conversation. The command would be added to it.', {
+      label: 'Send anyway', run: () => void sendToClaude(text, true, true)
+    })
+    return false
+  }
+  await window.api.ptyInput(pane.id, text)
+  if (enter) {
+    // Give Claude Code time to read the text as typing, not as part of the Enter.
+    await new Promise((r) => setTimeout(r, 150))
+    await window.api.ptyInput(pane.id, '\r')
+    pane.draft = false
+  } else {
+    pane.draft = true
+  }
+  focusPane(pane.id)
+  return true
+}
+
+export const focusers = new Map<string, () => void>()
+/** What is on the screen of each terminal, as text. */
+export const screens = new Map<string, () => string>()
+export const focusPane = (id: string): void => void requestAnimationFrame(() => focusers.get(id)?.())
+
+// ---- Shells ----
+
+export function newShell(): void {
+  if (!root.value) return toast('Open an agent or a folder first.')
+  const title = root.value.split(/[\\/]/).filter(Boolean).pop() ?? 'Terminal'
+  const pane: Pane = { id: newId(), req: { kind: 'shell', root: root.value }, title, root: root.value, draft: false, ready: false, mode: '', peek: false }
+  state.shells.push(pane)
+  state.activeShell = pane.id
+  state.showTerminal = true
+}
+
+export function closeShell(id: string): void {
+  state.shells = state.shells.filter((p) => p.id !== id)
+  if (state.activeShell === id) state.activeShell = state.shells.at(-1)?.id ?? null
+  if (!state.shells.length) state.showTerminal = false
+}
+
+export function toggleTerminal(): void {
+  if (state.showTerminal) {
+    state.showTerminal = false
+    if (activePane.value) focusPane(activePane.value.id)
+    return
+  }
+  const here = state.shells.filter((p) => p.root === root.value).at(-1)
+  if (!here) return newShell()
+  state.activeShell = here.id
+  state.showTerminal = true
+  focusPane(here.id)
+}
+
+// ---- Git ----
+
+let gitBusy = false
+export async function refreshGit(): Promise<void> {
+  const at = root.value
+  if (!at || gitBusy) return
+  gitBusy = true
+  const mode = state.diffMode
+  try {
+    const [info, repo] = await Promise.all([window.api.gitInfo(at, mode), window.api.repoStatus(at).catch(() => NO_REPO)])
+    if (root.value === at && state.diffMode === mode && JSON.stringify(info) !== JSON.stringify(state.git)) state.git = info
+    if (root.value === at && !state.checking && JSON.stringify(repo) !== JSON.stringify(state.repo)) state.repo = repo
+  } catch {
+    if (root.value === at) state.git = NO_GIT
+  } finally {
+    gitBusy = false
+    if (root.value !== at || state.diffMode !== mode) void refreshGit()
+  }
+}
+
+/** Asks the remote what is new. Only on request, because it uses the network and the person's git login. */
+export async function checkRepo(): Promise<void> {
+  const at = root.value
+  if (!at || state.checking) return
+  state.checking = true
+  state.repoError = ''
+  try {
+    const { status, error } = await window.api.repoCheck(at)
+    if (root.value !== at) return
+    state.repo = status
+    state.repoError = error ?? ''
+  } catch (e) {
+    if (root.value === at) state.repoError = message(e)
+  } finally {
+    state.checking = false
+  }
+}
+
+watch([root, () => state.diffMode], async ([at], [before]) => {
+  if (at !== before) {
+    state.git = NO_GIT
+    state.worktrees = []
+    state.repo = NO_REPO
+    state.repoError = ''
+    if (at) {
+      const list = await window.api.worktrees(at).catch(() => [])
+      if (root.value === at) state.worktrees = list
+    }
+  }
+  void refreshGit()
+})
+setInterval(() => { if (!document.hidden) void refreshGit() }, 2500)
+
+// ---- Start ----
+
+window.api.onSessions((u) => {
+  state.loaded = true
+  state.error = u.error ?? ''
+  if (!u.error) state.sessions = u.sessions
+})
+window.api.onSelect(select)
+void window.api.folders().then((f) => (state.folders = f))

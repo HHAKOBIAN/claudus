@@ -1,0 +1,99 @@
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, realpathSync, watch as watchDir } from 'node:fs'
+import { readFile, readdir, rm, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { parseAccount, parseStats, parseUsage, type Account, type Limit, type SessionStats } from '../shared/usage'
+import { claudePath, run, shellEnv } from './env'
+import { inUserData } from './store'
+
+// ---- Account. Claude Code keeps the login: Flottille only starts its own sign-in and reads who it is. ----
+
+let projects = ''
+
+async function authStatus(): Promise<string> {
+  const file = await claudePath()
+  // It ends with an error code when nobody is signed in, and still prints the answer.
+  return run(file, ['auth', 'status', '--json'], { env: await shellEnv(), timeout: 15000 })
+    .then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? '')
+}
+
+export async function account(): Promise<Account> {
+  const out = await authStatus()
+  try {
+    const dir: unknown = JSON.parse(out).projectsDirectory
+    if (typeof dir === 'string') projects = dir
+  } catch { /* An older version, or no answer. */ }
+  const a = parseAccount(out)
+  if (!a) throw new Error('Claude Code did not say who is signed in')
+  return a
+}
+
+export async function signOut(): Promise<Account> {
+  await run(await claudePath(), ['auth', 'logout'], { env: await shellEnv(), timeout: 20000 })
+  return account()
+}
+
+/** Where Claude Code keeps its conversations. */
+export async function projectsDir(): Promise<string> {
+  if (!projects) await account().catch(() => {})
+  const env = await shellEnv()
+  return projects || join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+}
+
+/** Claude Code lists every run by its folder. This one tells our own short runs apart from the user's agents. */
+export function ownDir(): string {
+  mkdirSync(inUserData('usage'), { recursive: true })
+  return realpathSync(inUserData('usage'))
+}
+
+/** Asks for the plan limits. This is a local command: it sends nothing to Claude and runs none of the user's hooks. */
+export async function usage(): Promise<{ at: number; limits: Limit[] }> {
+  const asked = run(await claudePath(), ['-p', '/usage', '--setting-sources', '', '--no-session-persistence'], {
+    env: await shellEnv(), cwd: ownDir(), timeout: 40000, maxBuffer: 4 * 1024 * 1024
+  })
+  asked.child.stdin?.end()
+  return { at: Date.now(), limits: parseUsage((await asked).stdout) }
+}
+
+// ---- Status line. Agents started here report context, model and limits into a folder of the app. ----
+
+const statsDir = (): string => inUserData('status')
+const quote = (s: string): string => `'${s.replaceAll('\\', '/').replaceAll("'", `'\\''`)}'`
+
+/** Settings for a new agent. The status line the user already has keeps working after ours. */
+export async function agentSettings(): Promise<string> {
+  mkdirSync(statsDir(), { recursive: true })
+  const file = join(statsDir(), randomUUID())
+  const env = await shellEnv()
+  const own: unknown = await readFile(join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')
+    .then((t) => JSON.parse(t).statusLine?.command, () => undefined)
+  const save = `cat > ${quote(`${file}.tmp`)} && mv -f ${quote(`${file}.tmp`)} ${quote(`${file}.json`)}`
+  const command = typeof own === 'string' && own.trim() ? `${save} && ( ${own} ) < ${quote(`${file}.json`)}` : save
+  return JSON.stringify({ statusLine: { type: 'command', command } })
+}
+
+export async function stats(): Promise<SessionStats[]> {
+  const files = (await readdir(statsDir()).catch(() => [])).filter((f) => f.endsWith('.json'))
+  const all = await Promise.all(files.map(async (f) => {
+    const path = join(statsDir(), f)
+    const at = await stat(path).then((s) => s.mtimeMs, () => 0)
+    if (Date.now() - at > 14 * 86400000) return void (await rm(path, { force: true }))
+    return parseStats(await readFile(path, 'utf8').catch(() => ''), at)
+  }))
+  const latest = new Map<string, SessionStats>()
+  for (const s of all) if (s && s.at >= (latest.get(s.sessionId)?.at ?? 0)) latest.set(s.sessionId, s)
+  return [...latest.values()]
+}
+
+export function watchStats(onChange: (all: SessionStats[]) => void): void {
+  mkdirSync(statsDir(), { recursive: true })
+  let timer: NodeJS.Timeout | undefined
+  const send = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void stats().then(onChange), 150)
+  }
+  try {
+    watchDir(statsDir(), send).on('error', () => {})
+  } catch { /* The figures then only load at the start. */ }
+}

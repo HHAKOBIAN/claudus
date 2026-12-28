@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script src="/flottille.js"></script>
+    <link rel="stylesheet" href="/flottille.css" />
+    <style>
+      progress { width: 100%; height: 6px; accent-color: var(--accent); }
+      li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+      li button { flex: 1; min-width: 0; padding: 4px 6px; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      li button:hover { background: var(--hover); }
+      li.done button { color: var(--dim); text-decoration: line-through; }
+      input { accent-color: var(--accent); margin: 0; }
+      #ask { width: 100%; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <p id="count" class="dim">Loading…</p>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <ul id="files"></ul>
+    <button id="ask" hidden>Ask about the files left</button>
+    <script src="review.js"></script>
+  </body>
+</html>

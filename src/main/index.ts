@@ -1,0 +1,239 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, protocol, shell, type MenuItemConstructorOptions } from 'electron'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { displayName, keyOf, waitingText } from '../shared/sessions'
+import type { InstallFrom, StarterKind } from '../shared/extensions'
+import type { Settings } from '../shared/settings'
+import type { DiffMode, PtyRequest } from '../shared/types'
+import * as claude from './claude'
+import * as extensions from './extensions'
+import * as files from './files'
+import * as git from './git'
+import * as pty from './pty'
+import { allowRoot, isInside } from './roots'
+import * as sessions from './sessions'
+import * as settings from './settings'
+import * as transcript from './transcript'
+import { inUserData, readJson, writeJson } from './store'
+
+const mac = process.platform === 'darwin'
+const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+const rendererDir = join(import.meta.dirname, '../renderer')
+let win: BrowserWindow | undefined
+let watcher: ReturnType<typeof sessions.watch> | undefined
+let unsaved = 0
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'ext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
+])
+
+// ---- Folders the user opened, kept between runs ----
+const foldersFile = (): string => inUserData('folders.json')
+function folders(): string[] {
+  const list = readJson(foldersFile())
+  return Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : []
+}
+function addFolder(path: string): void {
+  allowRoot(path)
+  writeJson(foldersFile(), [path, ...folders().filter((f) => f !== path)].slice(0, 12))
+}
+
+const send = (channel: string, ...args: unknown[]): void => {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
+}
+
+function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    const from = event.senderFrame?.url ?? ''
+    if (!from.startsWith('app://flottille/') && !(devUrl && from.startsWith(devUrl))) throw new Error('Blocked')
+    return fn(...(args as A))
+  })
+}
+
+handle('sessions:refresh', () => watcher?.refresh())
+handle('sessions:stop', (id: string) => sessions.stop(id))
+handle('sessions:remove', (id: string) => sessions.remove(id))
+handle('chat:follow', (sessionId: string, cwd: string) => transcript.follow(sessionId, cwd, (u) => send('chat', u)))
+handle('chat:close', () => transcript.close())
+handle('chat:image', async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
+  return r.canceled ? [] : r.filePaths
+})
+handle('chat:paste-image', (data: Uint8Array, type: string) => files.keepImage(data, type))
+handle('claude:account', () => claude.account())
+handle('claude:usage', () => claude.usage())
+handle('claude:stats', () => claude.stats())
+handle('claude:sign-out', () => claude.signOut())
+handle('folders:list', () => folders())
+handle('folders:pick', async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return null
+  addFolder(r.filePaths[0])
+  return r.filePaths[0]
+})
+handle('folders:forget', (path: string) => writeJson(foldersFile(), folders().filter((f) => f !== path)))
+handle('settings:get', () => settings.get())
+handle('settings:set', (change: Partial<Settings>) => settings.set(change))
+handle('ext:list', () => extensions.list())
+handle('ext:examples', () => extensions.examples())
+handle('ext:prepare', async (from: InstallFrom) => {
+  if (from.kind !== 'folder') return extensions.prepare(from)
+  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], message: 'Choose the folder that contains flottille.json' })
+  return r.canceled || !r.filePaths[0] ? null : extensions.prepare(from, r.filePaths[0])
+})
+handle('ext:install', (token: string) => extensions.install(token))
+handle('ext:cancel', (token: string) => extensions.cancel(token))
+handle('ext:enable', (id: string, on: boolean) => extensions.enable(id, on))
+handle('ext:remove', (id: string) => extensions.remove(id))
+handle('ext:create', async (name: string, kind: StarterKind) => {
+  const path = await extensions.create(name, kind)
+  addFolder(path)
+  return path
+})
+handle('ext:edit', async (id: string) => {
+  const path = await extensions.pathOf(id)
+  addFolder(path)
+  return path
+})
+handle('ext:load', (id: string) => extensions.loadData(id))
+handle('ext:save', (id: string, value: unknown) => extensions.saveData(id, value))
+handle('files:list', files.list)
+handle('files:read', files.read)
+handle('files:hash', files.hashOf)
+handle('files:write', files.write)
+handle('files:commands', files.projectCommands)
+handle('git:info', (root: string, mode: DiffMode) => git.info(root, mode))
+handle('git:original', (root: string, path: string, mode: DiffMode) => git.original(root, path, mode))
+handle('git:files', git.files)
+handle('git:worktrees', git.worktrees)
+handle('git:status', (root: string) => git.status(root))
+handle('git:check', (root: string) => git.check(root))
+handle('pty:open', (id: string, req: PtyRequest, cols: number, rows: number) =>
+  pty.open(id, req, cols, rows, (d) => send('pty:data', id, d), (e) => send('pty:exit', e)))
+handle('pty:input', pty.input)
+handle('pty:resize', pty.resize)
+handle('pty:close', pty.close)
+handle('app:unsaved', (n: number) => void (unsaved = n))
+handle('app:open-link', (url: string) => {
+  if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
+})
+
+function menu(): void {
+  // Plain Ctrl+letter belongs to the terminal on Linux and Windows.
+  const mod = mac ? 'Cmd' : 'Ctrl+Shift'
+  const item = (label: string, action: string, accelerator?: string): MenuItemConstructorOptions => ({
+    label, accelerator, click: () => send('menu', action)
+  })
+  const template: MenuItemConstructorOptions[] = [
+    ...(mac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
+    {
+      label: 'File',
+      submenu: [
+        item('New Agent…', 'new-agent', `${mod}+N`),
+        item('Open Folder…', 'open-folder', `${mod}+O`),
+        { type: 'separator' },
+        item('Go to File…', 'go-to-file', `${mod}+P`),
+        item('Save', 'save', mac ? 'Cmd+S' : undefined),
+        item('Close File', 'close-file', `${mod}+W`),
+        { type: 'separator' },
+        item('Settings…', 'settings', `${mod}+,`),
+        item('Extensions…', 'extensions', mac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X'),
+        ...(mac ? [] : [{ type: 'separator' }, { role: 'quit' }] as MenuItemConstructorOptions[])
+      ]
+    },
+    { role: 'editMenu' },
+    {
+      label: 'Claude Code',
+      submenu: [
+        item('Run a Command…', 'commands', `${mod}+K`),
+        item('Tune Up…', 'tune-up', `${mod}+U`),
+        item('Add Selection to Conversation', 'mention', `${mod}+L`),
+        { type: 'separator' },
+        item('Next Agent That Needs You', 'next', `${mod}+J`)
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        item('Toggle Terminal', 'terminal', 'Ctrl+`'),
+        item('Toggle Files', 'files', `${mod}+E`),
+        { type: 'separator' },
+        { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }, { role: 'toggleDevTools' }
+      ]
+    },
+    ...(mac ? [{ role: 'windowMenu' } as MenuItemConstructorOptions] : []),
+    { role: 'help', submenu: [item('How Flottille Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/')] }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1480, height: 920, minWidth: 900, minHeight: 560,
+    backgroundColor: settings.get().background,
+    title: 'Flottille',
+    titleBarStyle: mac ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 16, y: 15 },
+    autoHideMenuBar: true,
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  // A panel stays on its own pages. Going to a website could carry data out.
+  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith('ext://')) e.preventDefault() })
+  win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
+  win.on('close', (e) => {
+    if (!unsaved) return
+    const choice = dialog.showMessageBoxSync(win!, {
+      type: 'warning', buttons: ['Keep editing', 'Discard and close'], defaultId: 0, cancelId: 0,
+      message: unsaved === 1 ? '1 file has unsaved changes.' : `${unsaved} files have unsaved changes.`
+    })
+    if (choice === 0) e.preventDefault()
+  })
+  win.on('closed', () => {
+    win = undefined
+    unsaved = 0
+    pty.closeAll()
+    transcript.close()
+    watcher?.stop()
+    watcher = undefined
+  })
+  win.webContents.on('did-finish-load', () => {
+    watcher?.stop()
+    pty.closeAll()
+    watcher = sessions.watch(
+      () => !!win?.isFocused(),
+      (u) => send('sessions', u),
+      (s) => {
+        if (win?.isFocused() || !settings.get().notify || !Notification.isSupported()) return
+        const n = new Notification({ title: `${displayName(s)} needs you`, body: waitingText(s) })
+        n.on('click', () => { win?.show(); send('select', keyOf(s)) })
+        n.show()
+      }
+    )
+  })
+  void win.loadURL(devUrl ?? 'app://flottille/index.html')
+}
+
+void app.whenReady().then(() => {
+  protocol.handle('app', (req) => {
+    const url = new URL(req.url)
+    const file = resolve(rendererDir, '.' + decodeURIComponent(url.pathname))
+    if (url.host !== 'flottille' || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
+    return net.fetch(pathToFileURL(file).toString())
+  })
+  protocol.handle('ext', extensions.serve)
+  claude.watchStats((all) => send('stats', all))
+  extensions.start((all) => send('extensions', all))
+  folders().forEach(allowRoot)
+  menu()
+  createWindow()
+  app.on('activate', () => { if (!win) createWindow() })
+})
+app.on('window-all-closed', () => { if (!mac) app.quit() })

@@ -1,0 +1,73 @@
+import { spawn, type IPty } from 'node-pty'
+import { EFFORTS, MODELS, PERMISSION_MODES, type NewAgent, type PtyExit, type PtyRequest } from '../shared/types'
+import { dispatchedId } from '../shared/sessions'
+import { homedir } from 'node:os'
+import { agentSettings } from './claude'
+import { claudePath, shellEnv } from './env'
+import { checkRoot } from './roots'
+
+const live = new Map<string, IPty>()
+
+export function dispatchArgs(a: NewAgent): string[] {
+  const prompt = a.prompt.trim()
+  if (!prompt) throw new Error('Write what the agent should do')
+  const oneOf = (value: string, list: readonly string[]): string => {
+    if (!list.includes(value)) throw new Error(`Unknown option: ${value}`)
+    return value
+  }
+  const args = ['--bg']
+  if (a.name.trim()) args.push(`--name=${a.name.trim()}`)
+  if (oneOf(a.model, MODELS)) args.push(`--model=${a.model}`)
+  if (oneOf(a.effort, EFFORTS)) args.push(`--effort=${a.effort}`)
+  if (oneOf(a.permissionMode, PERMISSION_MODES)) args.push(`--permission-mode=${a.permissionMode}`)
+  // A leading space keeps a prompt that starts with "-" from being read as a flag.
+  args.push(prompt.startsWith('-') ? ` ${prompt}` : prompt)
+  return args
+}
+
+async function commandFor(req: PtyRequest): Promise<{ file: string; args: string[]; cwd?: string }> {
+  switch (req.kind) {
+    case 'attach':
+      if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
+      return { file: await claudePath(), args: ['attach', req.agent] }
+    case 'dispatch':
+      return { file: await claudePath(), args: ['--settings', await agentSettings(), ...dispatchArgs(req)], cwd: checkRoot(req.root) }
+    case 'login':
+      return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
+    case 'claude':
+      return { file: await claudePath(), args: req.what === 'doctor' ? ['doctor'] : [], cwd: checkRoot(req.root) }
+    case 'shell': {
+      const env = await shellEnv()
+      return process.platform === 'win32'
+        ? { file: 'powershell.exe', args: [], cwd: checkRoot(req.root) }
+        : { file: env.SHELL || '/bin/sh', args: ['-l'], cwd: checkRoot(req.root) }
+    }
+  }
+}
+
+export async function open(
+  id: string, req: PtyRequest, cols: number, rows: number,
+  onData: (data: string) => void, onExit: (e: PtyExit) => void
+): Promise<void> {
+  if (live.has(id)) throw new Error('That terminal is already open')
+  const { file, args, cwd } = await commandFor(req)
+  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'flottille' }
+  const pty = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: cwd ?? process.cwd(), env })
+  live.set(id, pty)
+  let tail = ''
+  pty.onData((data) => {
+    if (req.kind === 'dispatch') tail = (tail + data).slice(-16000)
+    onData(data)
+  })
+  pty.onExit(({ exitCode }) => {
+    live.delete(id)
+    onExit({ id, code: exitCode, agent: req.kind === 'dispatch' ? dispatchedId(tail) : undefined })
+  })
+}
+
+export const input = (id: string, data: string): void => live.get(id)?.write(data)
+export const resize = (id: string, cols: number, rows: number): void => {
+  if (cols > 1 && rows > 1) live.get(id)?.resize(cols, rows)
+}
+export const close = (id: string): void => live.get(id)?.kill()
+export const closeAll = (): void => live.forEach((p) => p.kill())

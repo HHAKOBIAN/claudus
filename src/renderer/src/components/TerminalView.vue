@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { FitAddon } from '@xterm/addon-fit'
+import { Terminal } from '@xterm/xterm'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { bucketOf, keyOf } from '../../../shared/sessions'
+import { listen, unlisten } from '../ptys'
+import { modeOn } from '../chat'
+import { settings, theme } from '../settings'
+import { fail, focusers, focusPane, paneExited, screens, state, type Pane } from '../store'
+import { terminalTheme } from '../theme'
+
+/** quiet: it runs behind the chat, so it must not take the keyboard. */
+const props = defineProps<{ pane: Pane; visible: boolean; quiet?: boolean }>()
+const emit = defineEmits<{ exited: [] }>()
+const el = ref<HTMLElement>()
+const { pane } = props
+let term: Terminal | undefined
+let observer: ResizeObserver | undefined
+let fitter: FitAddon | undefined
+let gone = false
+
+/** Tracks whether there is unsent text, so a command isn't glued onto it. */
+function track(data: string): void {
+  if (/^[\r\x03\x15]$/.test(data)) pane.draft = false
+  else if (data.startsWith('\x1b[200~') || !/^[\x00-\x1f\x7f]/.test(data)) pane.draft = true
+}
+
+onMounted(async () => {
+  await Promise.all([document.fonts.load('13px "JetBrains Mono"'), document.fonts.load('bold 13px "JetBrains Mono"')])
+  if (gone || !el.value) return
+  term = new Terminal({
+    fontFamily: "'JetBrains Mono', monospace", fontSize: settings.codeSize, lineHeight: 1.25, theme: terminalTheme(theme.value),
+    // Programs choose colors for a dark screen. On a light one, darken what would be hard to read.
+    minimumContrastRatio: theme.value.type === 'light' ? 4.5 : 1,
+    cursorBlink: true, scrollback: 8000, macOptionIsMeta: false, allowProposedApi: false,
+    linkHandler: { activate: (_e, url) => void window.api.openLink(url) }
+  })
+  const t = term
+  const fit = (fitter = new FitAddon())
+  t.loadAddon(fit)
+  t.open(el.value)
+  fit.fit()
+  t.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown') return true
+    const copy = window.api.platform === 'darwin' ? e.metaKey : e.ctrlKey && e.shiftKey
+    if (copy && e.key.toLowerCase() === 'c' && t.hasSelection()) {
+      void navigator.clipboard.writeText(t.getSelection())
+      e.preventDefault()
+      return false
+    }
+    // On an empty prompt, ← leaves the session for Claude Code's own agent list. This app already is one.
+    if (e.key === 'ArrowLeft' && pane.agent && !pane.draft && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const s = state.sessions.find((x) => keyOf(x) === pane.agent)
+      if (s && bucketOf(s) !== 'needs') return false
+    }
+    return true
+  })
+  t.onData((d) => { track(d); void window.api.ptyInput(pane.id, d) })
+  t.onResize(({ cols, rows }) => void window.api.ptyResize(pane.id, cols, rows))
+  observer = new ResizeObserver(() => { if (el.value?.offsetWidth) fit.fit() })
+  observer.observe(el.value)
+  focusers.set(pane.id, () => t.focus())
+  const screen = (): string => {
+    const b = t.buffer.active
+    return Array.from({ length: t.rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) ?? '').join('\n')
+  }
+  screens.set(pane.id, screen)
+  let reading: ReturnType<typeof setTimeout> | undefined
+  const readMode = (): void => { reading ??= setTimeout(() => { reading = undefined; if (!gone) pane.mode = modeOn(screen()) || pane.mode }, 250) }
+  listen(pane.id, {
+    data: (d) => { pane.ready = true; t.write(d, pane.agent ? readMode : undefined) },
+    exit: (e) => { void paneExited(pane, e.code, e.agent); emit('exited') }
+  })
+  try {
+    await window.api.ptyOpen(pane.id, JSON.parse(JSON.stringify(pane.req)), t.cols, t.rows)
+    if (props.visible && !props.quiet) focusPane(pane.id)
+  } catch (e) {
+    pane.exit = -1
+    fail(e)
+  }
+})
+
+watch(() => props.visible, (v) => { if (v && !props.quiet) focusPane(pane.id) })
+watch([theme, () => settings.codeSize], ([next, size]) => {
+  if (!term) return
+  term.options.theme = terminalTheme(next)
+  term.options.minimumContrastRatio = next.type === 'light' ? 4.5 : 1
+  if (term.options.fontSize !== size) {
+    term.options.fontSize = size
+    if (el.value?.offsetWidth) fitter?.fit()
+  }
+})
+onBeforeUnmount(() => {
+  gone = true
+  observer?.disconnect()
+  unlisten(pane.id)
+  focusers.delete(pane.id)
+  screens.delete(pane.id)
+  void window.api.ptyClose(pane.id)
+  term?.dispose()
+})
+</script>
+
+<template><div v-show="visible" ref="el" class="term" /></template>
+
+<style scoped>
+.term { position: absolute; inset: 6px 4px 6px 12px; }
+</style>

@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// Stands in for Claude Code in tests: same commands, files and output shapes, no account needed.
+import { execSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const dir = process.env.FAKE_CLAUDE_DIR
+const args = process.argv.slice(2)
+const at = (name) => join(dir, name)
+const read = (name) => JSON.parse(readFileSync(at(name), 'utf8'))
+const write = (name, value) => {
+  // The app reads these files at any moment, so they are replaced in one step.
+  const tmp = at(`${name}.${process.pid}`)
+  writeFileSync(tmp, JSON.stringify(value))
+  renameSync(tmp, at(name))
+}
+const log = (x) => appendFileSync(at('log.jsonl'), JSON.stringify(x) + '\n')
+const patch = (id, change) => write('sessions.json', read('sessions.json').map((s) => (s.id === id ? { ...s, ...change } : s)))
+const dim = (t) => `\x1b[2m${t}\x1b[0m`
+const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+
+/** The conversation file, one JSON object per line, each linked to the one before. */
+function transcript(s) {
+  const folder = join(dir, 'projects', s.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+  const file = join(folder, `${s.sessionId}.jsonl`)
+  mkdirSync(folder, { recursive: true })
+  const lines = () => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+  return {
+    add(type, content, more = {}) {
+      appendFileSync(file, JSON.stringify({
+        type, uuid: randomUUID(), parentUuid: lines().at(-1)?.uuid ?? null, sessionId: s.sessionId, ...more,
+        message: { role: type, content, ...(type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 20, cache_read_input_tokens: 61000, output_tokens: 900 } } : {}) }
+      }) + '\n')
+    }
+  }
+}
+
+function statusLine(s, used) {
+  if (!s.statusLine) return
+  execSync(s.statusLine, {
+    input: JSON.stringify({
+      session_id: s.sessionId, version: '2.1.355', model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' }, effort: { level: 'high' }, cost: { total_cost_usd: 0.42 },
+      context_window: { used_percentage: used, total_input_tokens: used * 10000, context_window_size: 1000000 },
+      rate_limits: { five_hour: { used_percentage: 34, resets_at: Math.floor(Date.now() / 1000) + 7800 } }
+    })
+  })
+}
+
+const MODES = [['⏸ manual mode on', 'default'], ['⏵⏵ accept edits on', 'acceptEdits'], ['⏸ plan mode on', 'plan'], ['⏵⏵ auto mode on', 'auto']]
+
+function attach(id) {
+  const find = () => read('sessions.json').find((x) => x.id === id)
+  const s = find()
+  const file = transcript(s)
+  let mode = MODES.findIndex(([, key]) => key === (s.mode ?? 'default'))
+  let typed = ''
+  let pasting = false
+  let screen = s.status === 'waiting' ? 'ask' : 'prompt'
+  const draw = () => {
+    const out = ['\x1b[2J\x1b[H' + dim(`[stand-in session: ${s.name ?? id}]`), '']
+    if (screen === 'ask') out.push('\x1b[1mBash command\x1b[0m', '  npm test -- checkout', '', 'Do you want to proceed?', '\x1b[34m❯ 1. Yes\x1b[0m', '  2. Yes, and don\'t ask again for npm test', '  3. No, and tell Claude what to do differently', '', dim('Esc to cancel'))
+    else if (screen === 'usage') out.push('\x1b[1mUsage\x1b[0m', '  Current week  47% used', '', dim('Esc to close'))
+    else out.push(dim('─'.repeat(40)), `❯ ${typed.replaceAll('\n', '\r\n  ')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}`)
+    process.stdout.write(out.join('\r\n'))
+  }
+  const enter = () => {
+    const text = typed.trim()
+    typed = ''
+    if (!text) return
+    log({ sent: id, text })
+    if (text === '/usage') {
+      screen = 'usage'
+      if (find().status !== 'busy') patch(id, { status: 'waiting', waitingFor: 'dialog open' })
+      return
+    }
+    if (text.startsWith('/context')) {
+      file.add('user', '<command-name>/context</command-name>')
+      return file.add('user', '<local-command-stdout>Context usage: 61k of 1M tokens</local-command-stdout>')
+    }
+    if (text.startsWith('/')) return file.add('user', `<command-name>${text.split(' ')[0]}</command-name><command-args>${text.split(' ').slice(1).join(' ')}</command-args>`)
+    file.add('user', text, { permissionMode: MODES[mode][1] })
+    patch(id, { status: 'busy', state: 'working' })
+    setTimeout(() => {
+      file.add('assistant', [{ type: 'text', text: `You said: ${text.split('\n')[0]}` }])
+      patch(id, { status: 'idle', state: 'done' })
+      statusLine(find(), 63)
+    }, text.includes('slowly') ? 60000 : 700)
+  }
+  process.stdin.setRawMode(true)
+  process.stdin.on('data', (b) => {
+    const data = b.toString()
+    log({ to: id, data })
+    for (const part of data.split(/(\x1b\[200~|\x1b\[201~|\x1b\[Z|\x1b\[[A-D]|\x1b|\r|\x15|\x03)/).filter(Boolean)) {
+      if (part === '\x1b[200~') pasting = true
+      else if (part === '\x1b[201~') pasting = false
+      else if (pasting) typed += part.replaceAll('\r', '\n')
+      else if (part === '\x03') process.exit(0)
+      else if (screen === 'ask') {
+        if (part !== '\r') continue
+        log({ answered: id })
+        screen = 'prompt'
+        patch(id, { status: 'busy', state: 'working', waitingFor: undefined })
+      } else if (part === '\x1b') {
+        if (screen === 'usage') {
+          screen = 'prompt'
+          if (find().status === 'waiting') patch(id, { status: 'idle', waitingFor: undefined })
+        }
+        else if (find().status === 'busy') {
+          log({ interrupted: id })
+          file.add('user', [{ type: 'text', text: '[Request interrupted by user]' }])
+          patch(id, { status: 'idle', state: 'done' })
+        }
+      } else if (part === '\x1b[Z') mode = (mode + 1) % MODES.length
+      else if (part === '\x15') typed = ''
+      else if (part === '\r') enter()
+      else if (!part.startsWith('\x1b')) typed += part
+    }
+    draw()
+  })
+  process.stdout.on('resize', draw)
+  draw()
+}
+
+const command = args.includes('--bg') ? 'bg' : args[0]
+if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, ...s }) => s)))
+else if (command === 'stop') {
+  log({ stopped: args[1] })
+  patch(args[1], { status: undefined, state: 'stopped' })
+} else if (command === 'rm') {
+  if (read('sessions.json').find((s) => s.id === args[1])?.name === 'Unmerged work') {
+    console.error('This worktree has commits that are not merged. Nothing was removed.')
+    process.exit(1)
+  }
+  write('sessions.json', read('sessions.json').filter((s) => s.id !== args[1]))
+} else if (command === 'doctor') console.log('Installation looks healthy.')
+else if (command === 'auth') {
+  log({ auth: args.slice(1) })
+  const base = { projectsDirectory: at('projects'), configDirectory: dir }
+  if (args[1] === 'status') {
+    const a = read('account.json')
+    console.log(JSON.stringify({ ...base, ...a }))
+    process.exit(a.loggedIn ? 0 : 1)
+  } else if (args[1] === 'logout') write('account.json', { loggedIn: false, authMethod: 'none' })
+  else {
+    console.log('Opening your browser to sign in…')
+    setTimeout(() => {
+      write('account.json', { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'grace@example.com', orgName: 'Example', subscriptionType: 'pro' })
+      console.log('Signed in.')
+    }, 600)
+  }
+} else if (command === '-p' && args[1] === '/usage') {
+  console.log(read('account.json').email === 'grace@example.com'
+    ? 'Current session: 5% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 8% used · day 1 of 7 · resets Jan 4 at 9am (Europe/Paris)'
+    : 'Current session: 21% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 83% used · resets Jan 2, 2027 at 6pm (Europe/Paris)')
+} else if (command === 'bg') {
+  const settings = args[args.indexOf('--settings') + 1]
+  log({ dispatch: args.filter((a, i) => a !== '--settings' && args[i - 1] !== '--settings'), cwd: process.cwd() })
+  if (args.at(-1).includes('not trusted')) {
+    console.error('Workspace not trusted. Run claude in this folder first.')
+    process.exit(1)
+  }
+  const id = randomUUID().slice(0, 8)
+  const name = flag('name')
+  const s = { id, sessionId: randomUUID(), name, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), statusLine: JSON.parse(settings).statusLine.command }
+  write('sessions.json', [...read('sessions.json'), s])
+  transcript(s).add('user', args.at(-1).trim())
+  transcript(s).add('assistant', [{ type: 'text', text: 'On it.' }])
+  statusLine(s, 12)
+  console.log(`${dim('backgrounded')} · ${id}${name ? ` · ${name}` : ''}\n  claude attach ${id}    open in this terminal`)
+} else if (command === 'attach') attach(args[1])
+else {
+  console.log('Claude Code, stand-in')
+  process.stdin.resume()
+}

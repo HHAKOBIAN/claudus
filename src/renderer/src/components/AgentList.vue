@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { bucketOf, displayName, keyOf, waitingText } from '../../../shared/sessions'
+import type { Bucket, Session } from '../../../shared/types'
+import { now } from '../account'
+import { extensions } from '../settings'
+import { closePane, forgetFolder, openFolder, pickFolder, select, state } from '../store'
+import Icon from './Icon.vue'
+
+const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
+const ABOUT: Record<Bucket, string> = {
+  needs: 'Waiting for your answer', working: 'Busy with your task', ready: 'Finished its turn, send the next message', ended: 'Stopped. Send a message to start it again'
+}
+const find = ref('')
+const matches = (s: Session): boolean => `${displayName(s)} ${s.cwd}`.toLowerCase().includes(find.value.trim().toLowerCase())
+const showEnded = ref(false)
+const groups = computed(() =>
+  (Object.keys(TITLES) as Bucket[])
+    .map((b) => ({ bucket: b, list: state.sessions.filter((s) => bucketOf(s) === b && matches(s)) }))
+    .filter((g) => g.list.length)
+)
+const isOpen = (b: Bucket, list: Session[]): boolean => b !== 'ended' || showEnded.value || !!find.value || list.some((s) => keyOf(s) === state.selected)
+const extras = computed(() => state.panes.filter((p) => !p.agent))
+const asks = computed(() => extensions.value.filter((e) => e.error || e.asks.length).length)
+
+const minutes = (t: number): number => Math.max(0, Math.floor((now.value - t) / 60000))
+function age(t: number): string {
+  const m = minutes(t)
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
+}
+function place(s: Session): string {
+  const parts = s.cwd.split(/[\\/]/).filter(Boolean)
+  const i = parts.lastIndexOf('worktrees')
+  return i > 1 && parts[i - 1] === '.claude' ? `${parts[i - 2]} / ${parts.slice(i + 1).join('/')}` : (parts.at(-1) ?? s.cwd)
+}
+const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+</script>
+
+<template>
+  <nav class="agents island" aria-label="Agents">
+    <div class="top">
+      <button class="btn new" @click="state.overlay = 'new'"><Icon name="plus" />New agent</button>
+      <input v-if="state.sessions.length > 8" v-model="find" type="text" placeholder="Find an agent" aria-label="Find an agent" />
+    </div>
+    <div class="scroll">
+      <p v-if="state.error" class="note">{{ state.error }}</p>
+      <p v-else-if="state.loaded && !state.sessions.length && !extras.length" class="note">No agents yet. A Claude Code session you have open in a terminal joins them when you type /background in it.</p>
+
+      <div v-for="p in extras" :key="p.id" class="row" :class="{ on: state.activeExtra === p.id }">
+        <button class="main" @click="state.activeExtra = p.id">
+          <span class="dot" /><span class="body"><span class="ellipsis name">{{ p.title }}</span><span class="ellipsis dim">{{ base(p.root) }}</span></span>
+        </button>
+        <button class="icon-btn act" aria-label="Close" title="Close" @click="closePane(p.id)"><Icon name="close" /></button>
+      </div>
+
+      <section v-for="g in groups" :key="g.bucket">
+        <h3 v-if="g.bucket !== 'ended'" :class="g.bucket" :title="ABOUT[g.bucket]">{{ TITLES[g.bucket] }} <span>{{ g.list.length }}</span></h3>
+        <h3 v-else><button :aria-expanded="isOpen(g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded = !showEnded">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(g.bucket, g.list) }" /></button></h3>
+        <template v-if="isOpen(g.bucket, g.list)">
+          <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
+            <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))">
+              <span class="dot" :class="g.bucket" />
+              <span class="body">
+                <span class="ellipsis name">{{ displayName(s) }}</span>
+                <span class="ellipsis" :class="g.bucket === 'needs' ? 'why' : 'dim'">{{ g.bucket === 'needs' ? waitingText(s) : s.kind === 'interactive' ? `${place(s)}, in another terminal` : place(s) }}</span>
+              </span>
+              <span class="age dim">{{ age(s.startedAt) }}</span>
+            </button>
+          </div>
+        </template>
+      </section>
+
+      <section>
+        <h3>Folders</h3>
+        <div v-for="f in state.folders" :key="f" class="row" :class="{ on: !state.activeExtra && !state.selected && state.folder === f }">
+          <button class="main one" :title="f" @click="openFolder(f)"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
+          <button class="icon-btn act" title="Take off the list. The folder itself stays." :aria-label="`Take ${base(f)} off the list`" @click="forgetFolder(f)"><Icon name="close" /></button>
+        </div>
+        <button class="main one dim" @click="pickFolder"><Icon name="plus" /><span>Open folder…</span></button>
+      </section>
+    </div>
+    <footer>
+      <button @click="state.overlay = 'extensions'"><Icon name="puzzle" />Extensions<span v-if="asks" class="count">{{ asks }}</span></button>
+      <button @click="state.overlay = 'settings'"><Icon name="settings" />Settings</button>
+      <button @click="state.overlay = 'help'"><Icon name="help" />Help</button>
+    </footer>
+  </nav>
+</template>
+
+<style scoped>
+.agents { display: flex; flex-direction: column; }
+.top { display: grid; gap: 6px; padding: 8px 8px 2px; }
+.new { width: 100%; }
+.scroll { overflow-y: auto; flex: 1; padding: 0 6px 10px; }
+h3 { padding: 12px 8px 4px; font-size: 12px; color: var(--dim); }
+h3 span { opacity: .75; margin-left: 3px; }
+h3 button { display: inline-flex; align-items: center; gap: 4px; }
+h3.needs { color: var(--needs); }
+.chev { width: 11px; }
+.down { transform: rotate(90deg); }
+.note { padding: 8px; color: var(--dim); overflow-wrap: anywhere; user-select: text; }
+.row { position: relative; border-radius: 8px; }
+.row:hover { background: var(--hover); }
+.row.on { background: var(--selected); }
+.main { display: flex; gap: 9px; width: 100%; padding: 6px 8px; border-radius: 8px; align-items: flex-start; }
+.main.one { align-items: center; }
+.main .dot { margin-top: 6px; }
+.body { display: grid; flex: 1; min-width: 0; font-size: 12px; }
+.name { font-size: 13px; color: var(--strong); }
+.why { color: var(--needs); }
+.age { font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.act { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--hover); }
+.row:hover .act, .act:focus-visible { opacity: 1; }
+footer { display: grid; padding: 6px; border-top: 1px solid var(--line); }
+footer button { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--dim); }
+footer button:hover { background: var(--hover); color: var(--strong); }
+.count { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center; font-size: 12px; background: var(--needs-soft); color: var(--needs); }
+</style>

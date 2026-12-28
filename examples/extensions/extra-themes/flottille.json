@@ -1,0 +1,42 @@
+{
+  "id": "extra-themes",
+  "name": "Extra themes",
+  "version": "1.0.0",
+  "description": "Four more color themes: Forest, Dusk, Paper and High contrast.",
+  "author": "Flottille",
+  "themes": [
+    {
+      "name": "Forest",
+      "type": "dark",
+      "colors": {
+        "window": "#0a100d", "panel": "#131b17", "raised": "#1b2620", "hover": "#1f2b25", "selected": "#20403a", "line": "#28352e",
+        "text": "#d5ded8", "strong": "#f0f6f2", "dim": "#93a39a", "faint": "#6b7b72", "accent": "#5cc8a0"
+      }
+    },
+    {
+      "name": "Dusk",
+      "type": "dark",
+      "colors": {
+        "window": "#100d18", "panel": "#1b1726", "raised": "#262033", "hover": "#2a2438", "selected": "#3b2f58", "line": "#352d46",
+        "text": "#dcd6ea", "strong": "#f6f2ff", "dim": "#a197b8", "faint": "#776d8f", "accent": "#b392f0"
+      }
+    },
+    {
+      "name": "Paper",
+      "type": "light",
+      "colors": {
+        "window": "#e6dfd1", "panel": "#fbf7ee", "raised": "#f2ecdf", "hover": "#f0e9da", "selected": "#e6dcc3", "line": "#d8cfbb",
+        "text": "#3a342a", "strong": "#1c1811", "dim": "#665d4d", "faint": "#7f7564", "accent": "#94501b", "needs": "#94501b"
+      }
+    },
+    {
+      "name": "High contrast",
+      "type": "dark",
+      "colors": {
+        "window": "#000000", "panel": "#000000", "raised": "#141414", "hover": "#1f1f1f", "selected": "#003a75", "line": "#8a8a8a",
+        "text": "#ffffff", "strong": "#ffffff", "dim": "#d0d0d0", "faint": "#a8a8a8", "accent": "#6fc3ff", "needs": "#ffc34d",
+        "red": "#ff9aa2", "green": "#8df0a5"
+      }
+    }
+  ]
+}

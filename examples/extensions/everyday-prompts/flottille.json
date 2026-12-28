@@ -1,0 +1,18 @@
+{
+  "id": "everyday-prompts",
+  "name": "Everyday prompts",
+  "version": "1.0.0",
+  "description": "Prompts for things you ask again and again: explain a file, review your changes, write a commit message.",
+  "author": "Flottille",
+  "commands": [
+    { "title": "Explain the open file", "about": "What it does and what uses it", "text": "Explain @{file}: what it does, what uses it, and anything surprising in it. Don't change anything.", "run": "here" },
+    { "title": "Simplify the open file", "about": "Same behavior, less code", "text": "Make @{file} simpler without changing what it does. Then run the tests.", "run": "here" },
+    { "title": "What did you change?", "about": "A short summary of this conversation's work", "text": "Summarize what you changed in this conversation and why, in a few lines. Say what you did not test.", "run": "here" },
+    { "title": "Write a commit message", "about": "For the changes in this folder", "text": "Write a commit message for the uncommitted changes. Only show it to me, don't commit.", "run": "here" },
+    { "title": "Fix the open file", "about": "You describe the problem, then send", "text": "In @{file}, fix this:", "run": "type" }
+  ],
+  "templates": [
+    { "title": "Review my changes", "about": "Looks for bugs in uncommitted work and changes nothing", "prompt": "Review the uncommitted changes in this folder. Look for bugs, missing tests and anything a user would notice. List what you find, the most serious first, with file and line. Don't change anything.", "permissionMode": "plan" },
+    { "title": "Update dependencies", "about": "Small steps, tests after each one", "prompt": "Update the dependencies of this project. Go one at a time or in small related groups, read the changelog of major versions, and run the tests after each step. If one breaks something, undo it and tell me." }
+  ]
+}

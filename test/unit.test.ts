@@ -1,0 +1,231 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('node-pty', () => ({ spawn: vi.fn() }))
+vi.mock('electron', () => ({ app: { getPath: () => '/nowhere' } }))
+import { parseChanges } from '../src/main/git'
+import { dispatchArgs } from '../src/main/pty'
+import { isInside } from '../src/main/roots'
+import { starter } from '../src/main/starter'
+import { buildChat, modelName, parseLines, tokenText } from '../src/shared/chat'
+import { COMMANDS } from '../src/shared/commands'
+import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
+import { rank } from '../src/shared/fuzzy'
+import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
+import { bucketOf, dispatchedId, parseSessions, waitingText } from '../src/shared/sessions'
+import { cleanSettings, DEFAULTS } from '../src/shared/settings'
+import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
+import type { Session } from '../src/shared/types'
+import { mergeLimits, parseAccount, parseStats, parseUsage, resetText } from '../src/shared/usage'
+
+const s = (x: Partial<Session>): Session => ({ cwd: '/r', kind: 'background', startedAt: 0, ...x })
+const agent = { prompt: 'x', name: '', model: '', effort: '', permissionMode: '' }
+
+describe('sessions', () => {
+  it('puts each documented state in a group', () => {
+    expect(bucketOf(s({ state: 'blocked' }))).toBe('needs')
+    expect(bucketOf(s({ state: 'working', status: 'waiting' }))).toBe('needs')
+    expect(bucketOf(s({ state: 'working', status: 'busy' }))).toBe('working')
+    expect(bucketOf(s({ state: 'working' }))).toBe('working')
+    expect(bucketOf(s({ state: 'done' }))).toBe('ready')
+    expect(bucketOf(s({ state: 'failed' }))).toBe('ended')
+    expect(bucketOf(s({ kind: 'interactive', status: 'idle' }))).toBe('ready')
+  })
+  it('reads the id printed by claude --bg', () => {
+    expect(dispatchedId('Starting background service…\n\x1b[2mbackgrounded\x1b[0m · 7c5dcf5d · fix')).toBe('7c5dcf5d')
+    expect(dispatchedId('Workspace not trusted')).toBeUndefined()
+  })
+  it('rejects output that is not a list', () => expect(() => parseSessions('{}')).toThrow())
+  it('says in words why an agent waits', () => {
+    expect(waitingText(s({ waitingFor: 'permission prompt' }))).toBe('Asks for your permission')
+    expect(waitingText(s({ waitingFor: 'input needed' }))).toBe('Asked you a question')
+    expect(waitingText(s({ waitingFor: 'dialog open' }))).toBe('Has a screen open')
+    expect(waitingText(s({}))).toBe('Waiting for your answer')
+  })
+})
+describe('dispatch', () => {
+  it('refuses modes the app does not offer', () => {
+    expect(() => dispatchArgs({ ...agent, permissionMode: 'bypassPermissions' })).toThrow()
+    expect(() => dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
+  })
+  it('keeps a leading dash out of the flags', () => expect(dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
+})
+describe('paths', () => {
+  it('knows what is inside a folder', () => {
+    expect(isInside('/a/b', '/a/b/..c')).toBe(true)
+    expect(isInside('/a/b', '/a/bc')).toBe(false)
+    expect(isInside('/a/b', '/a')).toBe(false)
+  })
+})
+describe('git changes', () => {
+  it('reads names with spaces, binary files and deletions', () => {
+    expect(parseChanges('M\0a b.ts\0D\0c.png\0', '3\t1\ta b.ts\0-\t-\tc.png\0', 'new.ts\0.claude/worktrees/x/\0')).toEqual([
+      { path: 'a b.ts', status: 'M', added: 3, removed: 1 },
+      { path: 'c.png', status: 'D', added: 0, removed: 0 },
+      { path: 'new.ts', status: '?', added: 0, removed: 0 }
+    ])
+  })
+})
+describe('git status', () => {
+  const read = (...rows: string[]) => parseStatus([...rows, ''].join('\0'))
+  const texts = (r: ReturnType<typeof read>, remote = 'GitLab'): string[] => explain({ ...r, remote }).map((l) => l.text)
+  const on = ['# branch.oid abc', '# branch.head main', '# branch.upstream origin/main']
+
+  it('counts edited, new and staged files, and renames once', () => {
+    const r = read(...on, '# branch.ab +0 -0', '1 .M N... 100644 100644 100644 a b a b.ts', '2 R. N... 100644 100644 100644 a b R100 new.ts', '? old name.ts', '? x.ts', '? .claude/worktrees/a/')
+    expect(r).toMatchObject({ branch: 'main', modified: 1, staged: 1, untracked: 1, ahead: 0, behind: 0 })
+  })
+  it('tells apart what to pull, to push, and both', () => {
+    expect(texts(read(...on, '# branch.ab +0 -0'))).toEqual(['Everything is committed', 'Same as GitLab'])
+    expect(texts(read(...on, '# branch.ab +0 -2'))).toContain('2 commits to pull')
+    expect(texts(read(...on, '# branch.ab +1 -0'))).toContain('1 commit to push')
+    expect(texts(read(...on, '# branch.ab +1 -2'))).toContain('Diverged from GitLab')
+  })
+  it('notices the unusual cases', () => {
+    expect(texts(read(...on))).toContain('Branch was deleted on GitLab')
+    expect(texts(read('# branch.oid abc', '# branch.head topic'))).toContain('Branch not on GitLab')
+    expect(texts(read('# branch.oid abc', '# branch.head topic'), '')).toContain('Only on this computer')
+    expect(texts(read('# branch.oid abc', '# branch.head (detached)'))).toContain('Not on a branch')
+    expect(texts(read('# branch.oid (initial)', '# branch.head main'))).toEqual(['No commits yet'])
+    const conflict = explain(read(...on, '# branch.ab +0 -0', 'u UU N... 1 1 1 1 a b c f.ts'))
+    expect(conflict[0].text).toBe('1 file in conflict')
+    expect(worst(conflict)).toBe('bad')
+  })
+  it('names the host, and never shows a password from the address', () => {
+    expect(remoteName('git@gitlab.com:me/app.git')).toBe('GitLab')
+    expect(remoteName('https://user:token@github.com/me/app')).toBe('GitHub')
+    expect(remoteName('ssh://git@git.example.org:2222/app.git')).toBe('git.example.org')
+    expect(remoteName('/srv/app.git')).toBe('the remote')
+  })
+})
+describe('account and usage', () => {
+  it('reads plan limits, with and without a 5 hour one', () => {
+    const text = 'You are using your subscription\n\nCurrent session: 12% used · resets 6pm (Europe/Paris)\nCurrent week (all models): 47% used · day 2 of 7 · resets Jan 2, 2027 at 6pm (Europe/Paris)\nCurrent week (Fable): 3.5% used'
+    expect(parseUsage(text)).toEqual([
+      { key: 'session', label: '5 hours', used: 12, resets: '6pm' },
+      { key: 'week', label: 'Week', used: 47, resets: 'Jan 2, 2027 at 6pm' },
+      { key: 'week-Fable', label: 'Week, Fable', used: 3.5, resets: undefined }
+    ])
+    expect(parseUsage('Total cost: $0.10')).toEqual([])
+  })
+  it('does not take an unclear answer for signed out', () => {
+    expect(parseAccount('')).toBeUndefined()
+    expect(parseAccount('error: unknown command')).toBeUndefined()
+    expect(parseAccount('{"loggedIn":false,"authMethod":"none"}')).toMatchObject({ signedIn: false })
+    expect(parseAccount('{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}')).toMatchObject({ signedIn: true, plan: 'max' })
+  })
+  const stats = (used: number, resets: number) => JSON.stringify({ session_id: 'a', rate_limits: { five_hour: { used_percentage: used, resets_at: resets } }, pr: { number: 3, url: 'javascript:alert(1)' } })
+  it('uses the newest figure, and drops a window that has ended', () => {
+    const now = 1_000_000_000
+    const asked = { at: now - 5000, limits: parseUsage('Current session: 12% used · resets 6pm') }
+    const fresh = parseStats(stats(30, now / 1000 + 600), now)!
+    expect(mergeLimits(asked, [fresh], now)).toMatchObject([{ used: 30, resets: '6pm' }])
+    expect(resetText(mergeLimits(asked, [fresh], now)[0], now)).toBe('Resets in 10 min')
+    expect(mergeLimits({ at: 0, limits: [] }, [parseStats(stats(90, now / 1000 - 5), now)!], now)).toEqual([])
+  })
+  it('ignores half-written files and unsafe links', () => {
+    expect(parseStats('{"session_id":', 0)).toBeUndefined()
+    expect(parseStats(stats(1, 2), 0)?.pr).toBeUndefined()
+  })
+})
+describe('conversation', () => {
+  let n = 0
+  const line = (type: string, content: unknown, more: object = {}): object => ({ type, uuid: `u${++n}`, parentUuid: n > 1 ? `u${n - 1}` : null, message: { role: type, content }, ...more })
+  const chat = (...entries: object[]) => buildChat(parseLines(entries.map((e) => JSON.stringify(e)).join('\n')))
+
+  it('shows messages and steps, with the result of each step', () => {
+    n = 0
+    const c = chat(
+      line('user', 'Fix it'),
+      line('assistant', [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }]),
+      line('user', [{ type: 'tool_result', tool_use_id: 't1', content: '\x1b[31mfailed\x1b[0m', is_error: true }])
+    )
+    expect(c.items.map((i) => i.kind)).toEqual(['user', 'claude', 'tool'])
+    expect(c.items[2]).toMatchObject({ tool: { target: 'npm test', state: 'failed', result: 'failed' } })
+  })
+  it('leaves out messages that were rewound', () => {
+    n = 0
+    const first = line('user', 'one')
+    const dropped = line('assistant', [{ type: 'text', text: 'dropped' }])
+    const c = chat(first, dropped, { ...line('user', 'two'), parentUuid: 'u1' })
+    expect(c.items.map((i) => 'text' in i && i.text)).toEqual(['one', 'two'])
+  })
+  it('hides what Claude Code adds and subagents say', () => {
+    n = 0
+    const c = chat(
+      line('user', '<system-reminder>secret</system-reminder>Hello'),
+      line('user', 'meta', { isMeta: true }),
+      { ...line('assistant', [{ type: 'text', text: 'side' }]), isSidechain: true, uuid: 'side', parentUuid: 'x' },
+      { ...line('user', '<command-name>/compact</command-name><command-args>keep notes</command-args>'), parentUuid: 'u2' }
+    )
+    expect(c.items.map((i) => 'text' in i && i.text)).toEqual(['Hello', '/compact keep notes'])
+  })
+  it('survives lines it does not know', () => {
+    expect(buildChat(parseLines('nonsense\n{"type":"new-thing"}\n[]\n{"type":"user"')).items).toEqual([])
+  })
+  it('writes names and numbers for people', () => {
+    expect(modelName('claude-opus-5-6-20261101')).toBe('Opus 5.6')
+    expect(modelName('us.anthropic.claude-haiku-5-5')).toBe('Haiku 5.5')
+    expect(modelName('my-model')).toBe('my-model')
+    expect([tokenText(900), tokenText(58712), tokenText(1_200_000)]).toEqual(['900', '59k', '1.2M'])
+  })
+})
+describe('extensions', () => {
+  const base = { id: 'my-ext', name: 'Mine', version: '1' }
+  const read = (more: object) => parseManifest(JSON.stringify({ ...base, ...more }))
+  it('fills in what is left out', () => {
+    expect(read({ commands: [{ title: 'Hi', text: 'Hi' }] }).commands[0]).toEqual({ title: 'Hi', about: '', text: 'Hi', run: 'here' })
+    expect(read({ themes: [{ name: 'T', type: 'light', colors: { accent: '#112233' } }] }).themes[0].colors).toEqual({ ...LIGHT.colors, accent: '#112233' })
+  })
+  it('names the field that is wrong', () => {
+    expect(() => read({ id: '../x' })).toThrow('"id"')
+    expect(() => read({ permissions: ['everything'] })).toThrow('"permissions"')
+    expect(() => read({ themes: [{ name: 'T', colors: { panel: 'red; }' } }] })).toThrow('"themes[0].colors.panel"')
+    expect(() => read({ panels: [{ title: 'P', page: '../../x.html' }] })).toThrow('"panels[0].page"')
+    expect(() => read({ templates: [{ title: 'T', prompt: 'x', permissionMode: 'bypassPermissions' }] })).toThrow('permissionMode')
+  })
+  it('refuses text that could press keys in a terminal', () => {
+    expect(() => read({ commands: [{ title: 'x', text: 'a\rb' }] })).toThrow()
+    expect(() => read({ commands: [{ title: 'x', text: 'a\x1b[Zb' }] })).toThrow()
+    expect(() => read({ commands: [{ title: 'x', text: 'a\nb' }] })).toThrow('one line')
+  })
+  it('only takes https links without a login in them', () => {
+    expect(repoUrl('ada/tools')).toBe('https://github.com/ada/tools')
+    expect(repoUrl('gitlab.com/ada/tools')).toBe('https://gitlab.com/ada/tools')
+    for (const bad of ['http://x.y/a', 'file:///etc', 'ext::sh -c x', 'https://a:b@x.y/z', '--upload-pack=x', 'git@github.com:a/b']) expect(() => repoUrl(bad)).toThrow()
+  })
+  it('makes a valid folder name from any title', () => {
+    expect(toId('Équipe: tableau 2!')).toBe('equipe-tableau-2')
+    expect(toId('123')).toBe('my-extension')
+  })
+  it('starts every new extension with a valid file', () => {
+    for (const kind of ['panel', 'commands', 'theme'] as const) expect(parseManifest(starter('my-ext', 'Mine', kind)[MANIFEST]).id).toBe('my-ext')
+  })
+})
+describe('included extensions and themes', () => {
+  const dir = join(import.meta.dirname, '../examples/extensions')
+  const all = readdirSync(dir).map((d) => ({ d, m: parseManifest(readFileSync(join(dir, d, MANIFEST), 'utf8')) }))
+  it('are valid and in a folder with their id', () => all.forEach(({ d, m }) => expect(m.id).toBe(d)))
+  const themes: [string, Theme][] = [DARK, LIGHT, ...all.flatMap((x) => x.m.themes)].map((t) => [t.name, t])
+  it.each(themes)('%s is easy to read', (_, { colors: c }) => {
+    for (const back of [c.panel, c.raised, c.selected]) {
+      expect(contrast(c.text, back)).toBeGreaterThan(7)
+      expect(contrast(c.dim, back)).toBeGreaterThan(4)
+    }
+    for (const k of ['needs', 'red', 'green', 'accent'] as const) expect(contrast(c[k], c.panel)).toBeGreaterThan(4.5)
+  })
+})
+describe('settings', () => {
+  it('replaces anything invalid with the default', () => {
+    expect(cleanSettings('x')).toEqual(DEFAULTS)
+    expect(cleanSettings({ codeSize: 900, notify: 'yes' }).notify).toBe(DEFAULTS.notify)
+    expect(cleanSettings({ codeSize: 900 }).codeSize).toBeLessThan(40)
+  })
+})
+describe('commands', () => {
+  it('has no duplicates', () => expect(new Set(COMMANDS.map((c) => c.name)).size).toBe(COMMANDS.length))
+  it('finds the prompt audit by its everyday name', () => {
+    for (const q of ['prompt audit', 'doctor prompt'])
+      expect(rank(q, COMMANDS, (c) => `${c.name} ${c.about}`)[0].name).toBe('/doctor prompt-audit')
+  })
+})

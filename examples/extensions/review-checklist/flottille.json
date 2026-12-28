@@ -1,0 +1,9 @@
+{
+  "id": "review-checklist",
+  "name": "Review checklist",
+  "version": "1.0.0",
+  "description": "Tick off the files an agent changed as you review them. A file that changes again comes back.",
+  "author": "Flottille",
+  "permissions": ["files", "type"],
+  "panels": [{ "title": "Review", "page": "review.html" }]
+}

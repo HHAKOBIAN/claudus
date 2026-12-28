@@ -1,0 +1,57 @@
+import { computed, reactive, ref, watch } from 'vue'
+import type { ExtensionInfo } from '../../shared/extensions'
+import { CODE_SIZES, DEFAULTS, type Settings } from '../../shared/settings'
+import { cssVars, DARK, LIGHT, type Theme } from '../../shared/theme'
+import { fail } from './store'
+
+export const settings = reactive<Settings>({ ...DEFAULTS })
+export const extensions = ref<ExtensionInfo[]>([])
+
+/** Installed, turned on and working. */
+export const running = computed(() =>
+  extensions.value.flatMap((e) => (e.on && e.manifest ? [{ ...e, manifest: e.manifest }] : []))
+)
+
+export interface ThemeChoice { key: string; from: string; theme: Theme }
+export const themeChoices = computed<ThemeChoice[]>(() => [
+  { key: 'dark', from: '', theme: DARK },
+  { key: 'light', from: '', theme: LIGHT },
+  ...running.value.flatMap((e) => e.manifest.themes.map((theme) => ({ key: `${e.id}/${theme.name}`, from: e.manifest.name, theme })))
+])
+
+const systemLight = matchMedia('(prefers-color-scheme: light)')
+const light = ref(systemLight.matches)
+systemLight.addEventListener('change', () => (light.value = systemLight.matches))
+
+export const theme = computed<Theme>(() => {
+  if (settings.theme === 'system') return light.value ? LIGHT : DARK
+  // A theme whose extension is gone falls back to Dark, and comes back with it.
+  return themeChoices.value.find((t) => t.key === settings.theme)?.theme ?? DARK
+})
+
+function paint(t: Theme): void {
+  const root = document.documentElement
+  for (const [k, v] of Object.entries(cssVars(t))) root.style.setProperty(k, v)
+  root.style.colorScheme = t.type
+}
+
+export async function change(patch: Partial<Settings>): Promise<void> {
+  Object.assign(settings, patch)
+  await window.api.setSettings(patch).catch(fail)
+}
+export const resizeCode = (by: number): Promise<void> =>
+  change({ codeSize: Math.min(CODE_SIZES.max, Math.max(CODE_SIZES.min, settings.codeSize + by)) })
+
+/** Loaded before the interface is drawn, so it starts in the right colors. */
+export async function loadSettings(): Promise<void> {
+  const [saved, all] = await Promise.all([
+    window.api.settings().catch(() => DEFAULTS), window.api.extensions().catch(() => [])
+  ])
+  Object.assign(settings, saved)
+  extensions.value = all
+  window.api.onExtensions((next) => (extensions.value = next))
+  watch(theme, (t) => {
+    paint(t)
+    if (settings.background !== t.colors.window) void change({ background: t.colors.window })
+  }, { immediate: true })
+}

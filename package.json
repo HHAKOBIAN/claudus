@@ -1,0 +1,82 @@
+{
+  "name": "flottille",
+  "productName": "Flottille",
+  "version": "0.1.0",
+  "description": "An open-source code editor for people who run several Claude Code agents at once.",
+  "license": "MIT",
+  "author": "Flottille contributors",
+  "homepage": "https://github.com/HHAKOBIAN/flottille#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HHAKOBIAN/flottille.git"
+  },
+  "bugs": "https://github.com/HHAKOBIAN/flottille/issues",
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "npm run build && node test/e2e.mjs",
+    "dist": "npm run build && electron-builder",
+    "postinstall": "node scripts/postinstall.mjs"
+  },
+  "build": {
+    "appId": "dev.flottille.app",
+    "files": [
+      "out/**",
+      "package.json",
+      "LICENSE",
+      "licenses/**",
+      "examples/**"
+    ],
+    "asarUnpack": [
+      "**/node-pty/**"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "marked": "^18.4.4",
+    "monaco-editor": "^0.58.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48",
+    "vue-tsc": "^3.4.5"
+  },
+  "dependencies": {
+    "node-pty": "^1.1.0"
+  }
+}

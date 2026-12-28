@@ -1,0 +1,193 @@
+// A small shop project with a git remote, agents in different states, and the built app running on it.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import electronPath from 'electron'
+import { _electron } from 'playwright-core'
+
+export const mac = process.platform === 'darwin'
+const mod = mac ? 'Meta' : 'Control'
+export const keys = { save: `${mod}+s`, top: mac ? 'Meta+ArrowUp' : 'Control+Home', all: `${mod}+a` }
+
+export const PRICE = `import type { Product } from './product'
+
+const cache = new Map<string, string>()
+
+/** Formats a price for display. */
+export function formatPrice(product: Product): string {
+  const key = \`\${product.id}:\${product.cents}\`
+  const hit = cache.get(key)
+  if (hit) return hit
+  const text = (product.cents / 100).toFixed(2) + ' €'
+  cache.set(key, text)
+  return text
+}
+`
+export const CHANGED = PRICE
+  .replace('product: Product)', "product: Product, currency = 'EUR')")
+  .replace('${product.cents}`', '${product.cents}:${currency}`')
+  .replace("  const text = (product.cents / 100).toFixed(2) + ' €'", "  const format = new Intl.NumberFormat('fr-FR', { style: 'currency', currency })\n  const text = format.format(product.cents / 100)")
+
+export async function open(part, { signedIn = true, settings = {} } = {}) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), `flottille-${part}-`)))
+  const at = (...p) => join(base, ...p)
+  const repo = at('shop-api')
+  const state = at('state')
+  const profile = at('profile')
+  const shots = resolve(process.env.SHOTS ?? at('shots'))
+  for (const d of [join(repo, 'src'), join(repo, '.claude/commands'), state, shots, profile, at('home')]) mkdirSync(d, { recursive: true })
+
+  // Your own git settings must not change what the tests see.
+  const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1' }
+  writeFileSync(at('home/gitconfig'), '[user]\n  name = t\n  email = t@example.com\n[init]\n  defaultBranch = main\n')
+  const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+  const tree = join(repo, '.claude/worktrees/price-currency')
+  writeFileSync(join(repo, 'src/price.ts'), PRICE)
+  writeFileSync(join(repo, 'src/product.ts'), 'export interface Product {\n  id: string\n  name: string\n  cents: number\n}\n')
+  writeFileSync(join(repo, 'src/old.ts'), 'export {}\n')
+  writeFileSync(join(repo, 'CLAUDE.md'), '# Shop API\n\nRun `npm test` before you finish.\n')
+  writeFileSync(join(repo, '.claude/commands/release.md'), '---\ndescription: Prepare a release\n---\nDo it\n')
+  writeFileSync(at('secret.txt'), 'secret')
+  git(repo, 'init', '-q'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'start')
+  git(base, 'clone', '-q', '--bare', repo, at('remote.git'))
+  git(repo, 'remote', 'add', 'origin', at('remote.git'))
+  git(repo, 'fetch', '-q'); git(repo, 'branch', '-q', '-u', 'origin/main')
+  git(repo, 'worktree', 'add', '-q', '-b', 'price-currency', tree)
+  writeFileSync(join(tree, 'src/price.ts'), CHANGED)
+  writeFileSync(join(tree, 'src/price.test.ts'), "import { formatPrice } from './price'\n")
+  rmSync(join(tree, 'src/old.ts'))
+  symlinkSync(at('secret.txt'), join(tree, 'link.txt'))
+
+  const t = Date.now()
+  const id = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`
+  const sessions = [
+    { id: 'aaaa1111', sessionId: id(1), name: 'Price currency', cwd: tree, kind: 'background', startedAt: t - 9 * 60000, state: 'done', status: 'idle', pid: 1 },
+    { id: 'bbbb2222', sessionId: id(2), name: 'Fix flaky checkout test', cwd: repo, kind: 'background', startedAt: t - 24 * 60000, state: 'blocked', status: 'waiting', waitingFor: 'permission prompt', pid: 2 },
+    { id: 'dddd4444', sessionId: id(4), name: 'Upgrade to Node 24', cwd: repo, kind: 'background', startedAt: t - 3 * 60000, state: 'working', status: 'busy', pid: 4 },
+    { sessionId: id(3), name: 'Notes', cwd: repo, kind: 'interactive', startedAt: t - 200 * 60000, status: 'idle', pid: 3 },
+    { id: 'eeee5555', sessionId: id(5), name: 'Unmerged work', cwd: repo, kind: 'background', startedAt: t - 3000 * 60000, state: 'stopped' },
+    { id: 'ffff6666', sessionId: id(6), name: 'Old task', cwd: repo, kind: 'background', startedAt: t - 4000 * 60000, state: 'stopped' }
+  ]
+  writeFileSync(join(state, 'sessions.json'), JSON.stringify(sessions))
+  writeFileSync(join(state, 'log.jsonl'), '')
+  writeFileSync(join(state, 'account.json'), JSON.stringify(signedIn
+    ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max' }
+    : { loggedIn: false, authMethod: 'none' }))
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify(settings))
+  conversation(state, sessions[0], tree)
+  conversation(state, sessions[1], repo, true)
+
+  // FLOTTILLE_APP is the program of a finished build, to test that instead.
+  const built = process.env.FLOTTILLE_APP
+  const app = await _electron.launch({
+    executablePath: built ? resolve(built) : electronPath,
+    args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
+    env: {
+      ...process.env, FLOTTILLE_CLAUDE: resolve('test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
+      GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1'
+    }
+  })
+  const electron = app.process()
+  let stderr = ''
+  electron.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-3000)))
+  electron.on('exit', (code, signal) => (stderr += `\n[the app ended: ${signal ?? code}]`))
+  const page = await app.firstWindow()
+  // Clicks and keys of whoever sits at this computer must not reach the test window.
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    w.setIgnoreMouseEvents(true)
+    w.setFocusable(false)
+    w.blur()
+  })
+  const problems = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  page.setDefaultTimeout(8000)
+
+  const log = () => readFileSync(join(state, 'log.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const until = async (what, fn) => {
+    for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(80) }
+    throw new Error(`Timed out: ${what}`)
+  }
+  const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
+  const kill = () => electron.kill('SIGKILL')
+  let steps = 0
+  const w = {
+    /** Errors a test causes on purpose. */
+    expected: [],
+    app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
+    /** Chooses something from the menu bar, once the window before it has closed. */
+    async menu(a) {
+      await until('no open window', async () => (await page.locator('dialog').count()) === 0)
+      await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].webContents.send('menu', x), a)
+    },
+    typedInto: (agent) => log().filter((l) => l.to === agent).map((l) => l.data).join(''),
+    sent: (agent) => log().filter((l) => l.sent === agent).map((l) => l.text),
+    dispatched: () => log().filter((l) => l.dispatch).map((l) => l.dispatch),
+    refresh: () => page.evaluate(() => window.api.refresh()),
+    agent: (name) => page.locator('.agents').getByText(name, { exact: true }),
+    editorText: () => page.evaluate(() => [...document.querySelectorAll('.editor .view-lines')].filter((e) => e.offsetParent).map((e) => e.textContent.replaceAll('\u00a0', ' ')).join('\n')),
+    async step(name, fn) {
+      try {
+        await fn()
+        steps++
+        console.log('ok   ', name)
+      } catch (e) {
+        await shot(`failure-${part}`).catch(() => {})
+        console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nApp: ${stderr}`)
+        // Closing it the normal way could wait forever on a question about unsaved changes.
+        kill()
+        process.exit(1)
+      }
+    },
+    async close() {
+      await w.step('has no errors in the console', () => assert.deepEqual(problems.filter((p) => !w.expected.some((e) => e.test(p))), []))
+      await Promise.race([app.close(), new Promise((r) => setTimeout(r, 4000).unref())])
+      kill()
+      rmSync(base, { recursive: true, force: true, maxRetries: 3 })
+      console.log(`${part}: ${steps} steps passed`)
+      process.exit(0)
+    }
+  }
+  return w
+}
+
+/** What Claude Code would have written to disk for this agent. */
+function conversation(state, s, cwd, waiting = false) {
+  const folder = join(state, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `${s.sessionId}.jsonl`)
+  let last = null
+  let n = 0
+  const add = (type, content, more = {}) => {
+    const uuid = `${s.id}-${++n}`
+    appendFileSync(file, JSON.stringify({
+      type, uuid, parentUuid: last, sessionId: s.sessionId, cwd, ...more,
+      message: { role: type, content, ...(type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 12, cache_read_input_tokens: 58000, output_tokens: 700 } } : {}) }
+    }) + '\n')
+    last = uuid
+  }
+  const use = (id, name, input, result, toolUseResult) => {
+    add('assistant', [{ type: 'tool_use', id, name, input }])
+    if (result !== undefined) add('user', [{ type: 'tool_result', tool_use_id: id, content: result }], { toolUseResult })
+  }
+  if (waiting) {
+    add('user', 'The checkout test fails about one time in five. Find out why.')
+    add('assistant', [{ type: 'text', text: 'I\'ll run it a few times to see how it fails.' }])
+    use('w1', 'Bash', { command: 'npm test -- checkout', description: 'Run the checkout test' })
+    return
+  }
+  add('user', 'Add a currency argument to formatPrice', { permissionMode: 'acceptEdits' })
+  add('assistant', [{ type: 'text', text: 'I\'ll check where it is used first.' }])
+  use('t1', 'Grep', { pattern: 'formatPrice', path: 'src' }, 'src/price.ts\nsrc/price.test.ts')
+  use('t2', 'Read', { file_path: join(cwd, 'src/price.ts') }, PRICE)
+  use('t0', 'TodoWrite', { todos: [{ content: 'Add the argument', status: 'completed' }, { content: 'Add it to the cache key', status: 'completed' }, { content: 'Test other currencies', status: 'in_progress' }] }, 'ok')
+  use('t3', 'Edit', { file_path: join(cwd, 'src/price.ts') }, 'done', {
+    structuredPatch: [{ lines: [' /** Formats a price for display. */', '-export function formatPrice(product: Product): string {', "+export function formatPrice(product: Product, currency = 'EUR'): string {", '-  const key = `${product.id}:${product.cents}`', '+  const key = `${product.id}:${product.cents}:${currency}`'] }]
+  })
+  use('t4', 'Bash', { command: 'npm test', description: 'Run the tests' }, 'Test Files  4 passed (4)\n     Tests  31 passed (31)')
+  add('assistant', [{ type: 'text', text: '`formatPrice` now takes a currency and defaults to `EUR`, so existing calls keep working.\n\n- The **cache key** includes the currency. Without that, a price in dollars could come back in euros.\n- Prices are written the French way: `1 234,50 €`.\n\n```ts\nformatPrice(product, \'USD\')\n```\n\nShould the amount follow the customer\'s language too?' }])
+}

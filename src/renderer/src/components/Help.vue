@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import { state } from '../store'
+import Modal from './Modal.vue'
+
+const mac = window.api.platform === 'darwin'
+const m = mac ? '⌘' : 'Ctrl+Shift+'
+const keys: [string, string][] = [
+  ['Run a command or find anything', `${m}K`], ['New agent', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
+  ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Files', `${m}E`],
+  ['Settings', `${m},`], ['Extensions', mac ? '⇧⌘X' : 'Ctrl+Shift+X'], ['Stop the answer', 'Esc'], ['New line in a message', mac ? '⇧↩' : 'Shift+Enter']
+]
+</script>
+
+<template>
+  <Modal title="How Flottille works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
+    <p>Each agent is a Claude Code conversation that works in the background. You can run several, switch between them, and close Flottille while they work.</p>
+    <dl class="states">
+      <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it and answer under the chat.</dd></div>
+      <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>
+      <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Look at Changes, then send the next message.</dd></div>
+      <div><dt><span class="dot" />Ended</dt><dd>Stopped. Sending a message starts it again.</dd></div>
+    </dl>
+    <h3>Good to know</h3>
+    <ul class="tips">
+      <li>Only what you add goes with a message. An open file is never sent by itself.</li>
+      <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
+      <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>
+    </ul>
+    <h3>Shortcuts</h3>
+    <dl class="keys"><div v-for="[what, k] in keys" :key="what"><dt>{{ what }}</dt><dd><kbd>{{ k }}</kbd></dd></div></dl>
+  </Modal>
+</template>
+
+<style scoped>
+h3 { margin: 18px 0 6px; font-weight: 600; color: var(--strong); }
+.states { margin-top: 12px; }
+.states div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 5px 0; }
+.states dt { display: flex; align-items: center; gap: 8px; color: var(--strong); }
+.states dd { color: var(--dim); }
+.tips { list-style: disc; padding-left: 18px; }
+.tips li + li { margin-top: 4px; }
+.keys { columns: 2; column-gap: 28px; }
+.keys div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; break-inside: avoid; }
+</style>

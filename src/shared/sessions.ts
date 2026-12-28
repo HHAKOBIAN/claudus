@@ -1,0 +1,52 @@
+import type { Bucket, Session } from './types'
+
+export const keyOf = (s: Session): string => s.id ?? s.sessionId ?? `pid-${s.pid ?? s.startedAt}`
+
+export function bucketOf(s: Session): Bucket {
+  if (s.status === 'waiting' || s.state === 'blocked') return 'needs'
+  if (s.state === 'failed' || s.state === 'stopped') return 'ended'
+  if (s.status === 'busy') return 'working'
+  if (s.state === 'working' && s.status !== 'idle') return 'working'
+  return 'ready'
+}
+
+/** Only background sessions have the short id that `claude attach` takes. */
+export const canAttach = (s: Session): boolean => s.kind === 'background' && !!s.id
+
+export function parseSessions(json: string): Session[] {
+  const data: unknown = JSON.parse(json)
+  if (!Array.isArray(data)) throw new Error('Claude Code returned an unexpected session list')
+  return data.filter(
+    (s): s is Session => !!s && typeof s === 'object' && typeof s.cwd === 'string' && typeof s.kind === 'string'
+  )
+}
+
+/** Finds the short id in what `claude --bg` prints: "backgrounded · 7c5dcf5d · name". */
+export function dispatchedId(output: string): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const plain = output.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+  return /backgrounded\s+·\s+([0-9a-z]{4,})/i.exec(plain)?.[1]
+}
+
+export function displayName(s: Session): string {
+  return s.name || s.cwd.split(/[\\/]/).filter(Boolean).pop() || 'Session'
+}
+
+/** Claude Code's reason in words: "permission prompt" becomes "Asks for your permission". */
+export function waitingText(s: Session): string {
+  const why = s.waitingFor?.trim()
+  if (!why) return 'Waiting for your answer'
+  if (/permission/i.test(why)) return 'Asks for your permission'
+  if (/dialog/i.test(why)) return 'Has a screen open'
+  if (/question|input|elicit/i.test(why)) return 'Asked you a question'
+  if (/plan/i.test(why)) return 'Wants you to approve its plan'
+  return why[0].toUpperCase() + why.slice(1)
+}
+
+export const statusText = (s: Session): string =>
+  ({
+    needs: waitingText(s),
+    working: 'Working',
+    ready: s.kind === 'interactive' ? 'Open in another terminal' : 'Ready for your next message',
+    ended: s.state === 'failed' ? 'Stopped because of an error' : 'Stopped'
+  })[bucketOf(s)]

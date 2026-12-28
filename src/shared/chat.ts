@@ -1,0 +1,228 @@
+/**
+ * Turns the conversation file Claude Code writes (one JSON object per line) into what the chat shows.
+ * The format is not a stable interface, so anything unknown is skipped, and the terminal view is always there.
+ */
+export interface Todo { text: string; state: 'pending' | 'in_progress' | 'completed' }
+export interface ToolUse {
+  name: string
+  /** "Read", "Edited"… */
+  verb: string
+  /** What it was done to: a file name, a command, a search. */
+  target: string
+  path?: string
+  /** The full command or input, when it says more than the target. */
+  detail?: string
+  result?: string
+  state: 'running' | 'done' | 'failed'
+  added?: number
+  removed?: number
+  /** Lines of the edit, each starting with "+", "-" or a space. */
+  diff?: string[]
+}
+export type ChatItem =
+  | { id: string; kind: 'user'; text: string; images: number }
+  | { id: string; kind: 'claude'; text: string }
+  | { id: string; kind: 'tool'; tool: ToolUse }
+  | { id: string; kind: 'note'; text: string; bad?: boolean }
+
+export interface Chat {
+  items: ChatItem[]
+  todos: Todo[]
+  /** Tokens in the context at the last answer. */
+  tokens: number
+  model: string
+  mode: string
+}
+export interface ChatUpdate extends Omit<Chat, 'items'> {
+  sessionId: string
+  /** Replace everything from this position on. */
+  from: number
+  items: ChatItem[]
+  /** Older messages were left out because the file is long. */
+  cut: boolean
+  /** There is no conversation file for this session. */
+  missing: boolean
+}
+
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+const blocks = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : typeof v === 'string' ? [{ type: 'text', text: v }] : [])
+const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max)}\n… ${s.length - max} more characters` : s)
+// eslint-disable-next-line no-control-regex
+const plain = (s: string): string => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim()
+const fileName = (p: string): string => p.split(/[\\/]/).pop() ?? p
+const tag = (s: string, name: string): string | undefined => new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(s)?.[1]
+
+export function parseLines(text: string): Obj[] {
+  const out: Obj[] = []
+  for (const line of text.split('\n')) {
+    if (!line) continue
+    try {
+      out.push(obj(JSON.parse(line)))
+    } catch {
+      // A line that is still being written.
+    }
+  }
+  return out
+}
+
+function describe(name: string, input: Obj): Pick<ToolUse, 'verb' | 'target' | 'path' | 'detail'> {
+  const path = str(input.file_path) || str(input.notebook_path)
+  switch (name) {
+    case 'Read': return { verb: 'Read', target: fileName(path), path }
+    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return { verb: 'Edited', target: fileName(path), path }
+    case 'Write': return { verb: 'Wrote', target: fileName(path), path }
+    case 'Bash': case 'PowerShell': return { verb: 'Command', target: str(input.description) || str(input.command).split('\n')[0], detail: str(input.command) }
+    case 'Grep': case 'Glob': return { verb: 'Searched for', target: str(input.pattern), detail: str(input.path) }
+    case 'Task': case 'Agent': return { verb: 'Subagent', target: str(input.description), detail: str(input.prompt) }
+    case 'WebFetch': return { verb: 'Opened', target: str(input.url) }
+    case 'WebSearch': return { verb: 'Searched the web for', target: str(input.query) }
+    case 'Skill': return { verb: 'Used skill', target: str(input.skill) }
+    case 'AskUserQuestion': return { verb: 'Asked', target: str(obj((input.questions as unknown[] | undefined)?.[0]).question) }
+  }
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
+  const detail = JSON.stringify(input, null, 2)
+  return { verb: 'Used', target: mcp ? `${mcp[2]} (${mcp[1].replaceAll('_', ' ')})` : name, detail: detail === '{}' ? undefined : detail }
+}
+
+function resultText(content: unknown): string {
+  return plain(blocks(content).map((b) => (b.type === 'text' ? str(b.text) : b.type === 'image' ? '[image]' : '')).filter(Boolean).join('\n'))
+}
+
+function applyResult(t: ToolUse, block: Obj, extra: Obj): void {
+  t.state = block.is_error ? 'failed' : 'done'
+  const text = resultText(block.content)
+  // The result of a read or an edit repeats the file. The file itself is one click away.
+  if (text && (t.state === 'failed' || !t.path)) t.result = clip(text, 4000)
+  const patch = Array.isArray(extra.structuredPatch) ? extra.structuredPatch.map(obj) : []
+  const lines = patch.flatMap((h) => (Array.isArray(h.lines) ? h.lines.filter((l): l is string => typeof l === 'string') : []))
+  if (lines.length) {
+    t.added = lines.filter((l) => l[0] === '+').length
+    t.removed = lines.filter((l) => l[0] === '-').length
+    t.diff = lines.slice(0, 200)
+  } else if (t.name === 'Write' && typeof extra.content === 'string') t.added = extra.content.split('\n').length
+}
+
+/** What the person typed, without the markup Claude Code adds around commands and notices. */
+function userItem(id: string, raw: string, images: number): ChatItem | undefined {
+  const command = tag(raw, 'command-name')
+  if (command) return { id, kind: 'user', text: `${command} ${tag(raw, 'command-args') ?? ''}`.trim(), images: 0 }
+  const shell = tag(raw, 'bash-input')
+  if (shell) return { id, kind: 'user', text: `! ${shell}`, images: 0 }
+  const output = tag(raw, 'local-command-stdout') ?? tag(raw, 'bash-stdout')
+  if (output !== undefined) {
+    const text = plain(output + (tag(raw, 'bash-stderr') ?? ''))
+    return text ? { id, kind: 'note', text: clip(text, 4000) } : undefined
+  }
+  if (/^\[Request interrupted by user/.test(raw)) return { id, kind: 'note', text: 'You stopped Claude.' }
+  const text = raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim()
+  if (/^<(task-notification|local-command-caveat)>/.test(text) || (!text && !images)) return undefined
+  return { id, kind: 'user', text, images }
+}
+
+/** Rewinding leaves the abandoned messages in the file, so follow the links back from the last one. */
+function current(entries: Obj[]): Set<string> {
+  const byId = new Map(entries.filter((e) => e.uuid && !e.isSidechain).map((e) => [str(e.uuid), e]))
+  const last = entries.findLast((e) => (e.type === 'user' || e.type === 'assistant') && e.uuid && !e.isSidechain)
+  const keep = new Set<string>()
+  for (let at = last; at && !keep.has(str(at.uuid)); at = byId.get(str(at.parentUuid) || str(at.logicalParentUuid))) keep.add(str(at.uuid))
+  return keep
+}
+
+export function buildChat(entries: Obj[]): Chat {
+  const keep = current(entries)
+  const items: ChatItem[] = []
+  const tools = new Map<string, ToolUse>()
+  const tasks = new Map<string, Todo>()
+  const creating = new Map<string, Todo>()
+  let todos: Todo[] = []
+  let tokens = 0
+  let model = ''
+  let mode = ''
+  const todoState = (v: unknown): Todo['state'] => (v === 'completed' || v === 'in_progress' ? v : 'pending')
+
+  for (const e of entries) {
+    if (e.isSidechain) continue
+    const id = str(e.uuid)
+    const message = obj(e.message)
+
+    if (e.type === 'user') {
+      // Results of tools that ran side by side are on their own branches, so they are matched by id instead.
+      for (const b of blocks(message.content)) {
+        if (b.type !== 'tool_result') continue
+        const use = str(b.tool_use_id)
+        const tool = tools.get(use)
+        if (tool) applyResult(tool, b, obj(e.toolUseResult))
+        const made = creating.get(use)
+        const number = made && /#(\d+)/.exec(resultText(b.content))?.[1]
+        if (made && number) tasks.set(number, made)
+      }
+      if (!keep.has(id)) continue
+      if (typeof e.permissionMode === 'string') mode = e.permissionMode
+      const from = str(obj(e.origin).kind)
+      if (e.isMeta || (from && from !== 'human')) continue
+      if (e.isCompactSummary) continue
+      const content = blocks(message.content)
+      const text = content.filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n')
+      const item = userItem(id, text, content.filter((b) => b.type === 'image').length)
+      if (item) items.push(item)
+    } else if (e.type === 'assistant') {
+      if (!keep.has(id)) continue
+      const usage = obj(message.usage)
+      const n = (k: string): number => (typeof usage[k] === 'number' ? usage[k] : 0)
+      const total = n('input_tokens') + n('cache_read_input_tokens') + n('cache_creation_input_tokens') + n('output_tokens')
+      if (total) tokens = total
+      if (str(message.model) && message.model !== '<synthetic>') model = str(message.model)
+      blocks(message.content).forEach((b, i) => {
+        const key = `${id}-${i}`
+        if (b.type === 'text' && str(b.text).trim()) {
+          items.push(e.isApiErrorMessage ? { id: key, kind: 'note', text: str(b.text), bad: true } : { id: key, kind: 'claude', text: str(b.text) })
+        } else if (b.type === 'tool_use') {
+          const name = str(b.name)
+          const input = obj(b.input)
+          if (name === 'TodoWrite') {
+            todos = blocks(input.todos).map((t) => ({ text: str(t.content), state: todoState(t.status) }))
+            return
+          }
+          if (name === 'TaskCreate') return void creating.set(str(b.id), { text: str(input.subject), state: 'pending' })
+          if (name === 'TaskUpdate') {
+            const task = tasks.get(str(input.taskId))
+            if (task && input.status === 'deleted') tasks.delete(str(input.taskId))
+            else if (task && input.status) task.state = todoState(input.status)
+            return
+          }
+          if (name === 'TaskList' || name === 'TaskGet' || name === 'ToolSearch') return
+          if (name === 'ExitPlanMode' && str(input.plan)) return void items.push({ id: key, kind: 'claude', text: str(input.plan) })
+          const tool: ToolUse = { name, ...describe(name, input), state: 'running' }
+          if (tool.detail === tool.target) delete tool.detail
+          tools.set(str(b.id), tool)
+          items.push({ id: key, kind: 'tool', tool })
+        }
+      })
+    } else if (e.type === 'system' && keep.has(id)) {
+      if (e.subtype === 'compact_boundary') items.push({ id, kind: 'note', text: 'Earlier messages were summarized to free up context.' })
+      else if (e.subtype === 'local_command') {
+        const item = userItem(id, str(e.content), 0)
+        if (item) items.push(item)
+      }
+    } else if (e.type === 'attachment') {
+      // A message that was sent while Claude was working.
+      const a = obj(e.attachment)
+      const from = str(obj(a.origin).kind)
+      if (a.type !== 'queued_command' || (a.commandMode && a.commandMode !== 'prompt') || (from && from !== 'human') || a.isMeta) continue
+      const text = blocks(a.prompt).filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n')
+      const item = userItem(id, text, 0)
+      if (item) items.push(item)
+    }
+  }
+  const all = tasks.size ? [...tasks.values()] : todos
+  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode }
+}
+
+/** "claude-opus-5-6-20261101" reads "Opus 5.6". */
+export function modelName(id: string): string {
+  const m = /^(?:.*\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:\D|$)/.exec(id)
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
+}
+export const tokenText = (n: number): string => (n >= 999_500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))

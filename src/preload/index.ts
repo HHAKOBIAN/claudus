@@ -1,0 +1,72 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { ChatUpdate } from '../shared/chat'
+import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
+import type { RepoCheck, RepoStatus } from '../shared/repo'
+import type { Settings } from '../shared/settings'
+import type { Account, Limit, SessionStats } from '../shared/usage'
+import type { DiffMode, DirEntry, FileContent, GitInfo, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
+
+const call = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args)
+const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void): void => {
+  ipcRenderer.on(channel, (_e, ...args) => fn(...(args as A)))
+}
+
+const api = {
+  platform: process.platform,
+  refresh: () => call<SessionsUpdate | undefined>('sessions:refresh'),
+  stopAgent: (id: string) => call<void>('sessions:stop', id),
+  removeAgent: (id: string) => call<void>('sessions:remove', id),
+  followChat: (sessionId: string, cwd: string) => call<void>('chat:follow', sessionId, cwd),
+  closeChat: () => call<void>('chat:close'),
+  pickImages: () => call<string[]>('chat:image'),
+  pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
+  account: () => call<Account>('claude:account'),
+  usage: () => call<{ at: number; limits: Limit[] }>('claude:usage'),
+  stats: () => call<SessionStats[]>('claude:stats'),
+  signOut: () => call<Account>('claude:sign-out'),
+  folders: () => call<string[]>('folders:list'),
+  pickFolder: () => call<string | null>('folders:pick'),
+  forgetFolder: (path: string) => call<void>('folders:forget', path),
+  settings: () => call<Settings>('settings:get'),
+  setSettings: (change: Partial<Settings>) => call<Settings>('settings:set', change),
+  extensions: () => call<ExtensionInfo[]>('ext:list'),
+  extExamples: () => call<Manifest[]>('ext:examples'),
+  extPrepare: (from: InstallFrom) => call<Preview | null>('ext:prepare', from),
+  extInstall: (token: string) => call<string>('ext:install', token),
+  extCancel: (token: string) => call<void>('ext:cancel', token),
+  extEnable: (id: string, on: boolean) => call<void>('ext:enable', id, on),
+  extRemove: (id: string) => call<void>('ext:remove', id),
+  extCreate: (name: string, kind: StarterKind) => call<string>('ext:create', name, kind),
+  extEdit: (id: string) => call<string>('ext:edit', id),
+  extLoad: (id: string) => call<unknown>('ext:load', id),
+  extSave: (id: string, value: unknown) => call<void>('ext:save', id, value),
+  list: (root: string, path: string) => call<DirEntry[]>('files:list', root, path),
+  read: (root: string, path: string) => call<FileContent>('files:read', root, path),
+  hash: (root: string, path: string) => call<string | null>('files:hash', root, path),
+  write: (root: string, path: string, text: string, expected: string | null) =>
+    call<WriteResult>('files:write', root, path, text, expected),
+  projectCommands: (root: string) => call<ProjectCommand[]>('files:commands', root),
+  gitInfo: (root: string, mode: DiffMode) => call<GitInfo>('git:info', root, mode),
+  gitOriginal: (root: string, path: string, mode: DiffMode) => call<string>('git:original', root, path, mode),
+  gitFiles: (root: string) => call<string[]>('git:files', root),
+  worktrees: (root: string) => call<string[]>('git:worktrees', root),
+  repoStatus: (root: string) => call<RepoStatus>('git:status', root),
+  repoCheck: (root: string) => call<RepoCheck>('git:check', root),
+  ptyOpen: (id: string, req: PtyRequest, cols: number, rows: number) => call<void>('pty:open', id, req, cols, rows),
+  ptyInput: (id: string, data: string) => call<void>('pty:input', id, data),
+  ptyResize: (id: string, cols: number, rows: number) => call<void>('pty:resize', id, cols, rows),
+  ptyClose: (id: string) => call<void>('pty:close', id),
+  setUnsaved: (n: number) => call<void>('app:unsaved', n),
+  openLink: (url: string) => call<void>('app:open-link', url),
+  onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
+  onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
+  onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
+  onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
+  onSelect: (fn: (key: string) => void) => on('select', fn),
+  onMenu: (fn: (action: string) => void) => on('menu', fn),
+  onPtyData: (fn: (id: string, data: string) => void) => on('pty:data', fn),
+  onPtyExit: (fn: (e: PtyExit) => void) => on('pty:exit', fn)
+}
+
+export type Api = typeof api
+contextBridge.exposeInMainWorld('api', api)
