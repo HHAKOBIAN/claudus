@@ -109,12 +109,14 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     shell.trashItem = async (path) => renameSync(path, join(trash, `${basename(path)}-${Date.now()}`))
   }, at('trash'))
   // Clicks and keys of whoever sits at this computer must not reach the test window.
-  await app.evaluate(({ BrowserWindow }) => {
+  await app.evaluate(({ BrowserWindow }, size) => {
     const w = BrowserWindow.getAllWindows()[0]
     w.setIgnoreMouseEvents(true)
     w.setFocusable(false)
     w.blur()
-  })
+    // The screen of a build machine can be small, and so can that of a person.
+    if (size) w.setSize(...size.split('x').map(Number))
+  }, process.env.WINDOW)
   // Other tests open their windows at the same time. Losing the focus to one of them closes menus.
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
@@ -157,7 +159,12 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
       } catch (e) {
         await shot(`failure-${part}`).catch(() => {})
         // The picture stays on the computer that made it, and often that is one nobody can look at.
-        const seen = await page.evaluate(() => [...document.querySelectorAll('.toast, .card, .terms.dock .xterm-rows')].map((x) => x.innerText.replace(/\n\s*\n+/g, '\n').trim()).join('\n---\n').slice(-3000)).catch(() => '')
+        const texts = (what) => page.locator(what).filter({ visible: true }).allInnerTexts().then((all) => all.map((t) => t.replace(/\s*\n\s*\n+/g, '\n').trim()).join('\n---\n'), () => '')
+        let seen = await texts('.toast, .card')
+        // A question in the chat hides the screen it comes from.
+        await page.getByRole('button', { name: "Show Claude Code's screen" }).click({ timeout: 1000 }).catch(() => {})
+        await page.waitForTimeout(600)
+        seen += `\n--- screen\n${(await texts('.terms.dock .xterm-rows')).slice(-3000)}\n--- last keys\n${log().filter((l) => l.to).slice(-20).map((l) => JSON.stringify(l.data)).join(' ')}`
         console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nOn screen: ${seen}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
         // Closing it the normal way could wait forever on a question about unsaved changes.
         kill()

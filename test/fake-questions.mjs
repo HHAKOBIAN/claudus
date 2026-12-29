@@ -40,6 +40,8 @@ export function questionScreen(kind) {
     return lines.length > 1 ? lines.map((l) => `  \x1b[2m│\x1b[0m ${l.slice(4)}`) : wrap(text, 2)
   }
   const grey = (t) => `\x1b[2m${t}\x1b[0m`
+  /** The lines after the first one start under it. */
+  const hang = (text, indent) => wrap(text, indent).join('\r\n').trimStart()
   if (what.odd) return { draw: () => ['', 'Pick a colour with the mouse', '', '  ■ ■ ■', ''], key: (k) => (k === '\r' ? { chose: 'odd' } : undefined) }
 
   if (!Array.isArray(what)) {
@@ -53,9 +55,9 @@ export function questionScreen(kind) {
         ...what.choices.flatMap((c, i) => {
           const n = i + 1
           const own = n === what.own ? text || (at === n ? grey(c) : c) : c
-          return [` ${at === n ? '❯' : ' '} ${n}. ${own.split('\n').join('\r\n      ')}`, ...(what.rest?.[n] ?? []).map((l) => `      ${l}`)]
+          return [` ${at === n ? '❯' : ' '} ${n}. ${n === what.own ? own.split('\n').join('\r\n      ') : hang(own, 6)}`, ...(what.rest?.[n] ?? []).map((l) => `      ${l}`)]
         }),
-        '', ` ${grey(what.foot)}`, `${'─'.repeat(wide() - 14)} Stand-in ─`
+        '', ...wrap(what.foot, 1).map(grey), `${'─'.repeat(wide() - 14)} Stand-in ─`
       ],
       key(k, pasted) {
         if (at === what.own && (pasted || !/^[\x00-\x1f]/.test(k))) { text += k; return }
@@ -83,7 +85,7 @@ export function questionScreen(kind) {
     questions: what,
     draw() {
       const tabs = what.length > 1 ? `  Ask  ${what.map((q, i) => `${q.header}${done(i) ? ' ✔' : ''}`).join('   ')}   Submit` : `  Ask · ${what[0].header}`
-      const foot = (t) => ['', grey(`  ↑/↓ to navigate · ${what.length > 1 ? '←/→ to switch · ' : ''}${t} · esc to cancel`), `${'─'.repeat(wide() - 14)} Stand-in ─`]
+      const foot = (t) => ['', ...wrap(`↑/↓ to navigate · ${what.length > 1 ? '←/→ to switch · ' : ''}${t} · esc to cancel`, 2).map(grey), `${'─'.repeat(wide() - 14)} Stand-in ─`]
       if (part === what.length) return [rule(), tabs, '', ...what.map((q, i) => `  ${q.header}:  ${text(i).split('\n').join('\r\n             ')}`), '', `  ${at === 1 ? '❯' : ' '} 1. Submit answers`, `  ${at === 2 ? '❯' : ' '} 2. Cancel`, ...foot('enter to select')]
       const q = what[part]
       const s = state[part]

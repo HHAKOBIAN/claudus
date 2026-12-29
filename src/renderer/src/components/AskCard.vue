@@ -92,10 +92,11 @@ const text = computed({
   }
 })
 
-// ---- Keys. The card can appear while someone is typing, so for a moment it takes none. ----
+// ---- Keys. The card can appear while someone is typing, so for a moment it takes none. What only changes on Claude
+// Code's screen, behind the questions here, does not count: a click would be lost for no reason. ----
 let since = Date.now()
 const early = (): boolean => Date.now() - since < 500
-watch([() => questions.value?.id, () => ask.value?.question], () => { since = Date.now() })
+watch(() => (q.value ? questions.value?.id : ask.value?.question), () => { since = Date.now() })
 function key(e: KeyboardEvent): void {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
   const inText = (e.target as HTMLElement).tagName === 'TEXTAREA'

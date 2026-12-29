@@ -41,8 +41,8 @@ export function readAsk(screen: string): Ask | undefined {
   if (end < 0) return undefined
   const foot = lines.slice(end).filter((l) => l.trim() && !isRule(l)).map((l) => l.trim())
   // Under its normal prompt, Claude Code writes the mode and nothing about Esc.
-  // The name of the session comes last, on a line of its own when it does not fit.
-  if (foot.length > 3 || !/\besc to (?:cancel|close|exit|go back)(?![^]*[❯⏸⏵])/i.test(foot.join(' '))) return undefined
+  // A narrow window breaks them anywhere, also inside a word. The name of the session comes last.
+  if (foot.length > 5 || !/esc(?:tocancel|toclose|toexit|togoback)(?!.*[❯⏸⏵])/i.test(flat(foot.join('')))) return undefined
 
   const first = lines.findLastIndex((l, i) => i < end && CHOICE.exec(l)?.[2] === '1')
   if (first < 0) return undefined

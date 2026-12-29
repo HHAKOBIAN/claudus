@@ -64,6 +64,20 @@ await step('asks several things one after another, and sends the answers togethe
   await page.keyboard.press('1')
   await card.getByText('Which extras do you want?').waitFor()
   assert.ok(await card.getByRole('button', { name: 'Send answers' }).count() === 0)
+  // Claude Code's own screen is ready later than the card. That is no reason to lose a click.
+  assert.deepEqual(await page.evaluate(async () => {
+    const lost = []
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+    const click = async (what) => { document.querySelector(what).click(); await wait(30) }
+    for (let i = 1; i <= 24; i++) {
+      await click('.card [role=tab]:first-child')
+      await click(`.card .row:nth-child(${1 + (i % 2)})`)
+      await click('.card [role=tab]:first-child')
+      if (document.querySelectorAll('.card .row')[i % 2].getAttribute('aria-checked') !== 'true') lost.push(i)
+    }
+    await click('.card [role=tab]:last-child')
+    return lost
+  }), [])
   await card.getByRole('checkbox', { name: /Tests/ }).click()
   await card.getByRole('checkbox', { name: /Docs/ }).click()
   await card.getByRole('checkbox', { name: /Linting/ }).click()
@@ -110,10 +124,11 @@ await step('answers what is on the screen, even when someone went on there', asy
   const id = await waiting('two', 'input needed', 'Second app')
   await card.getByText('Which database').waitFor()
   await card.getByRole('button', { name: "Show Claude Code's screen" }).click()
-  await page.locator('.terms.dock .xterm-rows').getByText('Which database').waitFor()
+  // In a small window the question itself is above what can be seen.
+  await page.locator('.terms.dock .xterm-rows').getByText('1. SQLite').first().waitFor()
   await page.locator('.terms.dock .xterm:visible').click()
   await page.keyboard.press('2')
-  await page.locator('.terms.dock .xterm-rows').getByText('Which extras').waitFor()
+  await page.locator('.terms.dock .xterm-rows').getByText('Linting').first().waitFor()
   await page.keyboard.press('2')
   await page.getByRole('button', { name: 'Back to the buttons' }).click()
   await page.waitForTimeout(500)

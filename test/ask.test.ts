@@ -135,6 +135,11 @@ describe('questions on the screen of Claude Code', () => {
     expect(a).toMatchObject({ title: 'Ready to code?', question: 'Would you like to proceed?' })
     expect(a.choices.map(labelOf)).toEqual(['Yes, and use auto mode', 'Yes, manually approve edits', 'Tell Claude what to change'])
   })
+  it('reads the keys when a narrow window breaks them inside a word', () => {
+    const narrow = SEVERAL.replace('enter to confirm · esc to cancel', 'enter to confirm · es\nc to cancel').replace('Trial two ─', 'Trial\n two ─')
+    expect(readAsk(narrow)?.choices.length).toBe(3)
+    expect(readAsk(FILE)?.choices.length).toBe(3)
+  })
   it('sees no question where there is none', () => {
     const prompt = `${RULE}\n❯ yes, start\n${RULE}\n  ⏸ manual mode on · ? for shortcuts`
     expect(readAsk('')).toBeUndefined()
