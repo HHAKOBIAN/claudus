@@ -1,13 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
+import { app, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type BaseWindow, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserId } from '../shared/browsers'
-import { displayName, keyOf, waitingText } from '../shared/sessions'
+import { displayName, keyOf, projectOf, waitingText } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
-import type { DiffMode, PtyRequest } from '../shared/types'
+import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
@@ -19,24 +19,30 @@ import * as models from './models'
 import * as paths from './paths'
 import * as project from './project'
 import * as pty from './pty'
-import { allowRoot, isInside } from './roots'
+import { allowRoot, checkRoot, isInside } from './roots'
 import * as sessions from './sessions'
 import * as settings from './settings'
 import * as snippets from './snippets'
 import * as transcript from './transcript'
 import * as updates from './updates'
+import * as windows from './windows'
 import { inUserData, readJson, writeJson } from './store'
+import type { Win } from './windows'
 
 const mac = process.platform === 'darwin'
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const rendererDir = join(import.meta.dirname, '../renderer')
-let win: BrowserWindow | undefined
+/** One list of agents for all windows. */
 let watcher: ReturnType<typeof sessions.watch> | undefined
-let unsaved = 0
-/** Closes for an update, and whoever has unsaved files agreed to that. */
+let latest: SessionsUpdate | undefined
+/** Everything closes, and whoever has unsaved files agreed to that. */
 let leaving = false
 
-// After a crash, macOS asks whether to reopen the windows, and nothing opens until someone answers. Claudus starts with one new window anyway.
+// A second start on Windows and Linux opens a window here, so all of them have the same settings. A Mac sees to that itself.
+const first = mac || app.requestSingleInstanceLock()
+if (!first) app.quit()
+
+// After a crash, macOS asks whether to reopen the windows, and nothing opens until someone answers. Claudus opens them itself.
 if (mac) systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true })
 
 protocol.registerSchemesAsPrivileged([
@@ -52,48 +58,63 @@ function folders(): string[] {
 }
 function addFolder(path: string): void {
   allowRoot(path)
-  writeJson(foldersFile(), [path, ...folders().filter((f) => f !== path)].slice(0, 12))
+  setFolders([path, ...folders().filter((f) => f !== path)].slice(0, 12))
+}
+function setFolders(list: string[]): void {
+  writeJson(foldersFile(), list)
+  windows.sendAll('folders', list)
 }
 
-const send = (channel: string, ...args: unknown[]): void => {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
-}
-
-function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
+/** For what depends on the window that asks. */
+function handleIn<A extends unknown[], R>(channel: string, fn: (w: Win, ...args: A) => R): void {
   ipcMain.handle(channel, (event, ...args) => {
     const from = event.senderFrame?.url ?? ''
-    if (!from.startsWith('app://claudus/') && !(devUrl && from.startsWith(devUrl))) throw new Error('Blocked')
-    return fn(...(args as A))
+    const w = windows.of(event.sender)
+    if (!w || (!from.startsWith('app://claudus/') && !(devUrl && from.startsWith(devUrl)))) throw new Error('Blocked')
+    return fn(w, ...(args as A))
   })
 }
+const handle = <A extends unknown[], R>(channel: string, fn: (...args: A) => R): void => handleIn(channel, (_w, ...args: A) => fn(...args))
 
 handle('sessions:refresh', () => watcher?.refresh())
 handle('sessions:stop', (id: string) => sessions.stop(id))
 handle('sessions:remove', (id: string) => sessions.remove(id))
-handle('chat:follow', (sessionId: string, cwd: string, subagent: string) => transcript.follow(sessionId, cwd, subagent, (u) => send('chat', u)))
-handle('chat:close', () => transcript.close())
+handleIn('chat:follow', (w, sessionId: string, cwd: string, subagent: string) => transcript.follow(w.id, sessionId, cwd, subagent, (u) => windows.send(w, 'chat', u)))
+handleIn('chat:close', (w) => transcript.close(w.id))
 handle('chat:past', (root: string) => history.list(root))
-handle('chat:image', async () => {
-  const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
+handleIn('chat:image', async (w) => {
+  const r = await dialog.showOpenDialog(w.win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
   return r.canceled ? [] : r.filePaths
 })
 handle('chat:paste-image', (data: Uint8Array, type: string) => files.keepImage(data, type))
 handle('claude:account', () => claude.account())
-handle('claude:usage', () => claude.usage())
-handle('claude:models', (fresh: boolean) => (fresh ? models.ask((all) => send('models', all)) : models.known()))
+/** Asking starts Claude Code for a few seconds, so all windows use one answer. */
+let usage: ReturnType<typeof claude.usage> | undefined
+handleIn('claude:usage', async (w) => {
+  usage ??= claude.usage().finally(() => (usage = undefined))
+  const now = await usage
+  windows.sendOthers(w, 'usage', now)
+  return now
+})
+handle('claude:models', (fresh: boolean) => (fresh ? models.ask((all) => windows.sendAll('models', all)) : models.known()))
 handle('claude:stats', () => claude.stats())
-handle('claude:sign-out', () => claude.signOut())
+handleIn('claude:sign-out', async (w) => {
+  const now = await claude.signOut()
+  windows.sendOthers(w, 'account')
+  return now
+})
 handle('folders:list', () => folders())
-handle('folders:pick', async () => {
-  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
+handleIn('folders:pick', async (w) => {
+  const r = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'createDirectory'] })
   if (r.canceled || !r.filePaths[0]) return null
   addFolder(r.filePaths[0])
   return r.filePaths[0]
 })
-handle('folders:forget', (path: string) => writeJson(foldersFile(), folders().filter((f) => f !== path)))
+handle('folders:forget', (path: string) => setFolders(folders().filter((f) => f !== path)))
 handle('settings:get', () => settings.get())
-handle('settings:set', (change: Partial<Settings>) => {
+handleIn('settings:set', (w, change: Partial<Settings>) => {
   const all = settings.set(change)
+  windows.sendOthers(w, 'settings', all)
   if (change.updates) void updates.check()
   return all
 })
@@ -101,15 +122,15 @@ handle('updates:get', () => updates.get())
 handle('updates:check', () => updates.check())
 handle('updates:download', () => updates.download())
 handle('updates:install', () => {
-  if (!mayClose()) return
-  leaving = true
+  if (!mayClose(windows.all())) return
+  leave(true)
   updates.install()
 })
 handle('ext:list', () => extensions.list())
 handle('ext:examples', () => extensions.examples())
-handle('ext:prepare', async (from: InstallFrom) => {
+handleIn('ext:prepare', async (w, from: InstallFrom) => {
   if (from.kind !== 'folder') return extensions.prepare(from)
-  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], message: 'Choose the folder that contains claudus.json' })
+  const r = await dialog.showOpenDialog(w.win, { properties: ['openDirectory'], message: 'Choose the folder that contains claudus.json' })
   return r.canceled || !r.filePaths[0] ? null : extensions.prepare(from, r.filePaths[0])
 })
 handle('ext:install', (token: string) => extensions.install(token))
@@ -143,9 +164,9 @@ handle('paths:look', paths.look)
 handle('paths:show', paths.show)
 /** Where the last copy went. The next one often belongs next to it. */
 let copies = ''
-handle('paths:save', async (path: string) => {
+handleIn('paths:save', async (w, path: string) => {
   await paths.checkFile(path)
-  const r = await dialog.showSaveDialog(win!, { defaultPath: join(copies || app.getPath('downloads'), basename(path)) })
+  const r = await dialog.showSaveDialog(w.win, { defaultPath: join(copies || app.getPath('downloads'), basename(path)) })
   if (r.canceled || !r.filePath) return ''
   await paths.copyTo(path, r.filePath)
   copies = dirname(r.filePath)
@@ -160,37 +181,68 @@ handle('git:check', (root: string) => git.check(root))
 handle('git:branches', (root: string) => git.branches(root))
 handle('git:act', (root: string, what: GitAct) => git.act(root, what, (file) => shell.trashItem(file)))
 handle('git:message', async (root: string, paths: string[]) => claude.commitMessage(await git.patch(root, paths)))
-handle('pty:open', (id: string, req: PtyRequest, cols: number, rows: number) =>
-  pty.open(id, req, cols, rows, (d) => send('pty:data', id, d), (e) => send('pty:exit', e)))
-handle('pty:input', pty.input)
-handle('pty:resize', pty.resize)
-handle('pty:close', pty.close)
-handle('app:unsaved', (n: number) => void (unsaved = n))
+handleIn('pty:open', (w, id: string, req: PtyRequest, cols: number, rows: number) =>
+  pty.open(w.id, id, req, cols, rows, (d) => windows.send(w, 'pty:data', id, d), (e) => {
+    windows.send(w, 'pty:exit', e)
+    if (req.kind === 'login') windows.sendOthers(w, 'account')
+  }))
+handleIn('pty:input', (w, id: string, data: string) => pty.input(w.id, id, data))
+handleIn('pty:resize', (w, id: string, cols: number, rows: number) => pty.resize(w.id, id, cols, rows))
+handleIn('pty:close', (w, id: string) => pty.close(w.id, id))
+handleIn('app:unsaved', (w, n: number) => void (w.unsaved = n))
+handleIn('window:begin', (w) => {
+  const { folder, only, agent } = w
+  w.agent = ''
+  return { folder, only, agent, alone: windows.all().length === 1 }
+})
+handleIn('window:shows', (w, folder: string, only: boolean) => {
+  Object.assign(w, { folder, only })
+  windows.remember()
+})
+/** cwd: where the agent works, or a folder that is open. Without one, the window starts empty. */
+handleIn('window:open', (w, cwd: string, only: boolean, agent: string) => {
+  if (!cwd) return void createWindow({ only })
+  const folder = projectOf(checkRoot(cwd))
+  const there = windows.withFolder(folder, w)
+  if (!there) return void createWindow({ folder, only, agent })
+  windows.show(there)
+  if (agent) windows.send(there, 'select', agent)
+})
 handle('app:open-link', (url: string, browser?: BrowserId) => browsers.openLink(url, browser))
 handle('app:browsers', () => browsers.list())
 handle('snippets:servers', () => snippets.servers())
-handle('snippets:save', async (name: string, text: string) => {
-  const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), basename(name)) })
+handleIn('snippets:save', async (w, name: string, text: string) => {
+  const r = await dialog.showSaveDialog(w.win, { defaultPath: join(app.getPath('downloads'), basename(name)) })
   if (r.canceled || !r.filePath) return ''
   // A script says in its first line what runs it. Then the file can be started as it is.
   await writeFile(r.filePath, text.endsWith('\n') ? text : `${text}\n`, { mode: text.startsWith('#!') ? 0o755 : 0o644 })
   return r.filePath
 })
 
-/** Asks first if files have unsaved changes. */
-function mayClose(): boolean {
-  if (!unsaved || leaving) return true
-  return dialog.showMessageBoxSync(win!, {
+/** Asks first if files in these windows have unsaved changes. */
+function mayClose(which: readonly Win[]): boolean {
+  const n = which.reduce((all, w) => all + w.unsaved, 0)
+  if (!n || leaving) return true
+  return dialog.showMessageBoxSync(which.find((w) => w.unsaved)!.win, {
     type: 'warning', buttons: ['Keep editing', 'Discard and close'], defaultId: 0, cancelId: 0,
-    message: unsaved === 1 ? '1 file has unsaved changes.' : `${unsaved} files have unsaved changes.`
+    message: n === 1 ? '1 file has unsaved changes.' : `${n} files have unsaved changes.`
   }) === 1
+}
+/** From here on no window asks any more, and all of them open again at the next start. */
+function leave(on: boolean): void {
+  leaving = on
+  windows.freeze(on)
 }
 
 function menu(): void {
   // Plain Ctrl+letter belongs to the terminal on Linux and Windows.
   const mod = mac ? 'Cmd' : 'Ctrl+Shift'
   const item = (label: string, action: string, accelerator?: string): MenuItemConstructorOptions => ({
-    label, accelerator, click: () => send('menu', action)
+    label, accelerator, click: (_item, focused) => {
+      const w = inFront(focused)
+      if (w) windows.send(w, 'menu', action)
+      else createWindow()
+    }
   })
   const newer = item('Check for Updates…', 'updates')
   const template: MenuItemConstructorOptions[] = [
@@ -205,11 +257,14 @@ function menu(): void {
       label: 'File',
       submenu: [
         item('New Chat', 'new-chat', `${mod}+N`),
+        // Elsewhere, Ctrl+Shift+N is the new chat. There it is in the search, and next to each folder.
+        { label: 'New Window', accelerator: mac ? 'Cmd+Shift+N' : undefined, click: () => void createWindow() },
         item('Open Folder…', 'open-folder', `${mod}+O`),
         { type: 'separator' },
         item('Go to File…', 'go-to-file', `${mod}+P`),
         item('Save', 'save', mac ? 'Cmd+S' : undefined),
         item('Close File', 'close-file', `${mod}+W`),
+        ...(mac ? [{ role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' } as MenuItemConstructorOptions] : []),
         { type: 'separator' },
         item('Settings…', 'settings', `${mod}+,`),
         item('Extensions…', 'extensions', mac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X'),
@@ -266,55 +321,51 @@ function menu(): void {
     { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/'), item('Setup Guide…', 'setup'), ...(mac ? [] : [newer])] }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  app.dock?.setMenu(Menu.buildFromTemplate([{ label: 'New Window', click: () => void createWindow() }]))
 }
 
-function createWindow(): void {
-  win = new BrowserWindow({
-    width: 1480, height: 920, minWidth: 900, minHeight: 560,
-    backgroundColor: settings.get().background,
-    title: 'Claudus',
-    titleBarStyle: mac ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 15 },
-    autoHideMenuBar: true,
-    // The other systems take it from the installed app.
-    ...(process.platform === 'linux' ? { icon: join(app.getAppPath(), 'build/icon.png') } : {}),
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
+const inFront = (focused?: BaseWindow): Win | undefined => windows.all().find((w) => w.win === (focused as BrowserWindow | undefined)) ?? windows.last()
+
+/** Says that an agent needs you, unless a window in front of you already does. */
+function notify(s: Session): void {
+  const at = projectOf(s.cwd)
+  if (!settings.get().notify || !Notification.isSupported() || windows.all().some((w) => w.win.isFocused() && windows.lists(w, at))) return
+  const n = new Notification({ title: `${displayName(s)} needs you`, body: waitingText(s) })
+  n.on('click', () => {
+    const w = windows.homeOf(at)
+    if (!w) return void createWindow({ folder: at, agent: keyOf(s) })
+    windows.show(w)
+    windows.send(w, 'select', keyOf(s))
   })
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    void browsers.openLink(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (e) => e.preventDefault())
-  // A panel stays on its own pages. Going to a website could carry data out.
-  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith('ext://')) e.preventDefault() })
-  win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
-  win.on('close', (e) => { if (!mayClose()) e.preventDefault() })
-  win.on('closed', () => {
-    win = undefined
-    unsaved = 0
-    pty.closeAll()
-    transcript.close()
-    watcher?.stop()
-    watcher = undefined
-  })
-  win.webContents.on('did-finish-load', () => {
-    watcher?.stop()
-    pty.closeAll()
-    watcher = sessions.watch(
-      () => !!win?.isFocused(),
-      (u) => send('sessions', u),
-      (s) => {
-        if (win?.isFocused() || !settings.get().notify || !Notification.isSupported()) return
-        const n = new Notification({ title: `${displayName(s)} needs you`, body: waitingText(s) })
-        n.on('click', () => { win?.show(); send('select', keyOf(s)) })
-        n.show()
-      }
-    )
-  })
-  void win.loadURL(devUrl ?? 'app://claudus/index.html')
+  n.show()
 }
 
-void app.whenReady().then(() => {
+function createWindow(start: windows.Start = {}): void {
+  if (start.folder) allowRoot(start.folder)
+  windows.create(start, {
+    url: devUrl ?? 'app://claudus/index.html',
+    mayClose: (w) => mayClose([w]),
+    loaded: (w) => {
+      pty.closeAll(w.id)
+      if (latest) windows.send(w, 'sessions', latest)
+      if (watcher) return void watcher.refresh()
+      watcher = sessions.watch(
+        () => windows.all().some((x) => x.win.isFocused()),
+        (u) => windows.sendAll('sessions', (latest = u)),
+        notify
+      )
+    },
+    closed: (w) => {
+      pty.closeAll(w.id)
+      transcript.close(w.id)
+      if (windows.all().length) return
+      watcher?.stop()
+      watcher = latest = undefined
+    }
+  })
+}
+
+if (first) void app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const url = new URL(req.url)
     const file = resolve(rendererDir, '.' + decodeURIComponent(url.pathname))
@@ -322,24 +373,39 @@ void app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString())
   })
   protocol.handle('ext', extensions.serve)
-  claude.watchStats((all) => send('stats', all))
-  extensions.start((all) => send('extensions', all))
+  claude.watchStats((all) => windows.sendAll('stats', all))
+  extensions.start((all) => windows.sendAll('extensions', all))
   void catalog.refresh().catch(() => {})
   updates.start((u) => {
-    if (u.phase !== 'restarting') leaving = false
-    send('update', u)
+    if (leaving && u.phase !== 'restarting') {
+      leave(false)
+      if (!mac) app.requestSingleInstanceLock()
+    }
+    // The new version can start before this one is gone.
+    if (u.phase === 'restarting') app.releaseSingleInstanceLock()
+    windows.sendAll('update', u)
   })
   folders().forEach(allowRoot)
   menu()
-  createWindow()
+  const before = windows.remembered()
+  if (before.length) before.forEach(createWindow)
+  else createWindow()
   // Holding up the quit would cancel the shutdown of the computer.
   powerMonitor.on('shutdown', () => { hurry = true })
-  app.on('activate', () => { if (!win) createWindow() })
+  app.on('activate', () => { if (!windows.all().length) createWindow() })
+  app.on('second-instance', () => createWindow())
+})
+// One question for all windows, before the first one closes.
+app.on('before-quit', (e) => {
+  if (mayClose(windows.all())) leave(true)
+  else e.preventDefault()
 })
 app.on('window-all-closed', () => { if (!mac) app.quit() })
 // A terminal that ends while the app is being taken down makes it crash, so they go first.
 let hurry = false
 app.on('will-quit', (e) => {
+  // Whoever starts it again now gets a new one, and not this one that ends.
+  app.releaseSingleInstanceLock()
   if (hurry || !pty.anyOpen()) return
   e.preventDefault()
   void pty.endAll().then(() => {

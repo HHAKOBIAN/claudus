@@ -82,7 +82,7 @@ await step('opens an earlier chat, and continues it with a message', async () =>
   await messages.getByText('fails about one time in five').waitFor()
   assert.deepEqual(dispatched().at(-1), ['--bg', '--resume=77777777-0000-4000-8000-000000000000', 'Where were we?'])
 })
-await step('continues a chat of another window in a copy', async () => {
+await step('continues a chat of a terminal in a copy', async () => {
   await agent('Notes').click()
   await page.getByText('Your message goes on in a copy here').waitFor()
   await box.fill('And here?')

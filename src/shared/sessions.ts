@@ -54,8 +54,8 @@ export const statusText = (s: Session): string =>
   ({
     needs: waitingText(s),
     working: 'Working',
-    ready: s.kind === 'interactive' ? 'Open in another window' : 'Ready for your next message',
-    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : s.kind === 'interactive' ? 'Ended here, still open in another window' : 'Ended'
+    ready: s.kind === 'interactive' ? 'Open in a terminal or editor' : 'Ready for your next message',
+    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : s.kind === 'interactive' ? 'Ended here, still open in a terminal or editor' : 'Ended'
   })[bucketOf(s)]
 
 /** The project itself, also from inside a worktree of one of its agents. */

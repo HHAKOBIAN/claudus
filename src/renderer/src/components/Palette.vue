@@ -10,8 +10,9 @@ import { openBranches, openCommit, perform, push, run as git } from '../git'
 import { toConversation } from '../mention'
 import { labelOf, start, taskList } from '../run'
 import { change, running, settings, themeChoices } from '../settings'
-import { checkRepo, endChat, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
+import { checkRepo, endChat, needsYou, nextWaiting, project as current, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
 import { checkUpdates, update } from '../updates'
+import { openProject, openWindow } from '../windows'
 
 interface Item { title: string; about: string; group: string; code?: boolean; tag?: string; off?: boolean; run: () => unknown }
 const mode = state.overlay === 'files' ? 'files' : 'commands'
@@ -28,7 +29,10 @@ const app = computed<Item[]>(() => {
   const list: [string, string, () => unknown, boolean?][] = [
     ['New chat', 'Start with an empty message', () => newChat()],
     ['Go to file', 'Open a file of this folder', go('files'), !!root.value],
-    ['Open folder', 'Choose a project', pickFolder],
+    ['Open folder', 'Choose a project, here or in a new window', openProject],
+    ['New window', 'For another project', () => openWindow()],
+    ['Open this project in a new window', 'With its agents and files', () => openWindow(current.value!), !!current.value],
+    [state.only ? 'Show the agents of all projects' : 'Show only the agents of this project', 'In the list of this window', () => (state.only = !state.only), !!current.value],
     ['Next agent that needs you', `${needsYou.value.length} waiting`, nextWaiting, !!needsYou.value.length],
     ['Mark this chat as ended', 'The conversation is kept', () => endChat(selected.value!), !!selected.value && bucketOf(selected.value) === 'ready'],
     ['Review changes', `${state.git.changes.length} changed files`, reviewChanges, !!state.git.changes.length],

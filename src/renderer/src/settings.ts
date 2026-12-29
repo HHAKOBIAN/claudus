@@ -50,6 +50,8 @@ export async function loadSettings(): Promise<void> {
   Object.assign(settings, saved)
   extensions.value = all
   window.api.onExtensions((next) => (extensions.value = next))
+  // Changed in another window.
+  window.api.onSettings((all) => void Object.assign(settings, all))
   watch(theme, (t) => {
     paint(t)
     if (settings.background !== t.colors.window) void change({ background: t.colors.window })

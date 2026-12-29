@@ -9,6 +9,7 @@ import Extensions from './components/Extensions.vue'
 import FilesPanel from './components/FilesPanel.vue'
 import Help from './components/Help.vue'
 import Icon from './components/Icon.vue'
+import OpenFolder from './components/OpenFolder.vue'
 import Palette from './components/Palette.vue'
 import RunButton from './components/RunButton.vue'
 import PathMenu from './components/PathMenu.vue'
@@ -24,10 +25,11 @@ import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
 import { act as runTask, stopUsual } from './run'
 import { settings } from './settings'
-import { checkRepo, endChat, needsYou, nextWaiting, pickFolder, selected, state, toast, toggleTerminal, type Overlay } from './store'
+import { checkRepo, endChat, needsYou, nextWaiting, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates, startUpdates } from './updates'
+import { openProject } from './windows'
 
-if (!settings.guided) state.overlay = 'setup'
+if (!settings.guided && state.alone) state.overlay = 'setup'
 startAccount()
 startUpdates()
 
@@ -79,7 +81,7 @@ const inRepo = (fn: () => unknown): void => void (state.repo.isRepo ? fn() : toa
 window.api.onMenu((action) => {
   switch (action) {
     case 'new-chat': return void (busy() || ((state.overlay = null), newChat()))
-    case 'open-folder': return void pickFolder()
+    case 'open-folder': return void openProject()
     case 'go-to-file': return show('files')
     case 'commands': return show('commands')
     case 'tune-up': return show('tune')
@@ -162,6 +164,7 @@ function act(): void {
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />
     <Setup v-if="state.overlay === 'setup'" />
+    <OpenFolder v-if="state.opening" />
     <RunPanel />
     <PathMenu />
     <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">

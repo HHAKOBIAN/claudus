@@ -50,6 +50,12 @@ export const state = reactive({
   selected: null as string | null,
   folder: null as string | null,
   folders: [] as string[],
+  /** The list has only the agents of the project on screen. */
+  only: false,
+  /** There was no other window when this one opened. */
+  alone: true,
+  /** The folder that was picked, while it is asked how to open it. */
+  opening: '',
   /** Worktree picked by hand for a session, by session key. */
   rootFor: {} as Record<string, string>,
   worktrees: [] as string[],
@@ -81,7 +87,6 @@ export const state = reactive({
 })
 
 export const selected = computed(() => state.sessions.find((s) => keyOf(s) === state.selected) ?? (state.past && keyOf(state.past) === state.selected ? state.past : null))
-export const needsYou = computed(() => state.sessions.filter((s) => bucketOf(s) === 'needs'))
 export const root = computed(() => {
   const s = selected.value
   return s ? (state.rootFor[keyOf(s)] ?? s.cwd) : state.folder
@@ -97,7 +102,7 @@ export const starting = computed(() => {
   const p = activePane.value
   return p?.req.kind === 'dispatch' && p.exit === undefined && !p.peek ? { id: p.id, req: p.req } : null
 })
-const within = (path: string, folder: string): boolean => inFolder(path, folder, window.api.platform === 'win32')
+export const within = (path: string, folder: string): boolean => inFolder(path, folder, window.api.platform === 'win32')
 /** The project on screen. An agent in a subfolder of the open folder belongs to that folder. */
 export const project = computed(() => {
   const cwd = selected.value?.cwd ?? state.folder
@@ -109,6 +114,12 @@ export const inProject = (cwd: string): boolean => {
   const [at, open] = [projectOf(cwd), project.value]
   return !!open && within(at, open) && (open === state.folder || within(open, at))
 }
+
+/** Agents of other projects than the one on screen. */
+export const elsewhere = computed(() => (project.value ? state.sessions.filter((s) => !inProject(s.cwd)) : []))
+/** The agents that this window is about. */
+export const listed = computed(() => (state.only && project.value ? state.sessions.filter((s) => inProject(s.cwd)) : state.sessions))
+export const needsYou = computed(() => listed.value.filter((s) => bucketOf(s) === 'needs'))
 
 let n = 0
 const newId = (): string => `p${Date.now().toString(36)}-${++n}`
@@ -180,15 +191,11 @@ export function closePane(id: string): void {
 
 export async function pickFolder(): Promise<string | null> {
   const path = await window.api.pickFolder().catch((e) => (fail(e), null))
-  if (path) {
-    state.folders = [path, ...state.folders.filter((f) => f !== path)]
-    openFolder(path)
-  }
+  if (path) openFolder(path)
   return path
 }
 
 export async function forgetFolder(path: string): Promise<void> {
-  state.folders = state.folders.filter((f) => f !== path)
   if (state.folder === path) state.folder = null
   await window.api.forgetFolder(path).catch(fail)
 }
@@ -328,7 +335,8 @@ export async function stopAgent(s: Session, ended = false): Promise<void> {
 }
 
 /** Chats that the person is done with, until one goes on. Claude Code has no word for that: also without a process, they stay "done". */
-const put = new Set<string>(((): string[] => { try { return JSON.parse(localStorage.getItem('put') ?? '[]') } catch { return [] } })())
+const kept = (): string[] => { try { return JSON.parse(localStorage.getItem('put') ?? '[]') } catch { return [] } }
+const put = new Set<string>(kept())
 const keepPut = (): void => localStorage.setItem('put', JSON.stringify([...put]))
 function markPut(all: Session[]): void {
   const before = put.size
@@ -341,12 +349,20 @@ function markPut(all: Session[]): void {
   if (put.size !== before) keepPut()
 }
 
-/** For a chat that is ready and has nothing left to do. Those of other windows stay open there. sure: also when that stops its subagents. */
+// All windows have the same marks.
+addEventListener('storage', (e) => {
+  if (e.key !== 'put') return
+  put.clear()
+  kept().forEach((key) => put.add(key))
+  state.sessions.forEach((s) => { s.put = (put.has(keyOf(s)) && bucketOf({ ...s, put: undefined }) === 'ready') || undefined })
+})
+
+/** For a chat that is ready and has nothing left to do. Those of a terminal or editor stay open there. sure: also when that stops its subagents. */
 export async function endChat(s: Session, sure = false): Promise<void> {
   if (!canAttach(s)) {
     put.add(keyOf(s))
     keepPut()
-    toast(`${displayName(s)} is under Ended now. Its own window stays open.`, { label: 'Undo', run: () => { put.delete(keyOf(s)); keepPut(); void window.api.refresh() } })
+    toast(`${displayName(s)} is under Ended now. It stays open where it runs.`, { label: 'Undo', run: () => { put.delete(keyOf(s)); keepPut(); void window.api.refresh() } })
     return void (await window.api.refresh())
   }
   const busy = (state.subagents[s.sessionId ?? ''] ?? []).filter((a) => a.working).length
@@ -514,6 +530,23 @@ window.api.onSessions((u) => {
   state.sessions = u.sessions
   const next = u.subagents ?? {}
   if (JSON.stringify(next) !== JSON.stringify(state.subagents)) state.subagents = next
+  if (first && u.sessions.some((s) => keyOf(s) === first)) {
+    select(first)
+    first = ''
+  }
 })
 window.api.onSelect(select)
 void window.api.folders().then((f) => (state.folders = f))
+window.api.onFolders((all) => void (state.folders = all))
+
+/** The agent this window was opened for. */
+let first = ''
+export async function begin(): Promise<void> {
+  const { folder, only, agent, alone } = await window.api.begin()
+  Object.assign(state, { folder: folder || null, only, alone })
+  first = agent
+  watch([project, () => state.only], ([at, only]) => {
+    document.title = at ? `${folderName(at)} - Claudus` : 'Claudus'
+    void window.api.shows(at ?? '', only)
+  }, { immediate: true })
+}

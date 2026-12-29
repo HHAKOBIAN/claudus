@@ -8,6 +8,7 @@ const m = mac ? '⌘' : 'Ctrl+Shift+'
 const keys: [string, string][] = [
   ['Run a command or find anything', `${m}K`], ['New chat', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
   ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Run the project', `${m}R`], ['Build it', `${m}B`], ['Files', `${m}E`], ['Next tab', 'Ctrl+Tab'],
+  ...(mac ? [['New window', '⇧⌘N']] as [string, string][] : []),
   ['Settings', `${m},`], ['Extensions', mac ? '⇧⌘X' : 'Ctrl+Shift+X'], ['Stop the answer', 'Esc'], ['New line in a message', mac ? '⇧↩' : 'Shift+Enter']
 ]
 </script>
@@ -25,6 +26,7 @@ const keys: [string, string][] = [
     <h3>Good to know</h3>
     <ul class="tips">
       <li>A file opens as a tab next to the chat. The button at the right of the tabs shows both at once, or gives the file more room.</li>
+      <li>Each project can have a window of its own: choose it when you open a folder, or use the button next to a folder in the list. At the top of the list, switch between the agents of this project and those of all projects.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>

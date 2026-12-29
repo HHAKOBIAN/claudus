@@ -6,5 +6,6 @@ import '@xterm/xterm/css/xterm.css'
 import './styles.css'
 import App from './App.vue'
 import { loadSettings } from './settings'
+import { begin } from './store'
 
-void loadSettings().finally(() => createApp(App).mount('#app'))
+void Promise.allSettled([loadSettings(), begin()]).then(() => createApp(App).mount('#app'))

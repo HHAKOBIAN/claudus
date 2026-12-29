@@ -2,7 +2,7 @@
 
 # Claudus
 
-See what Claude Code does, and work faster with it. Claudus is a code editor built around Claude Code: follow each step, check every change, answer questions right away, and start the next task meanwhile.
+**A desktop editor for Claude Code.** See what Claude Code does, and work faster with it: follow each step, agent and subagent, check every change, answer questions right away, and start the next task meanwhile. Claudus is a free, open-source app with a graphical interface (GUI) for Claude Code on macOS, Windows and Linux.
 
 ![Claudus](docs/screenshot.png)
 
@@ -79,10 +79,11 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 **Lose less time**
 - Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
 - When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
+- **A window for each project.** When you open a folder, choose whether it gets its own window, and whether its list shows only the agents and subagents of that project or those of all. Windows share your settings, and open again at the next start.
 - **New chat** opens an empty chat. Type `/` for commands and `@` for files, or paste an image. Only what you add goes with a message, never the file that happens to be open.
-- When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that another window has open is only moved in the list.
+- When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that is open in a terminal or another editor is only moved in the list.
 - Before a big task that splits into independent parts, Claude asks whether subagents should share the work. That is faster and uses more of your plan, so you see how much of it is used already. Small tasks start right away.
-- Earlier chats can be opened and continued. A chat that is open in another window continues in a copy.
+- Earlier chats can be opened and continued. A chat that is open in a terminal or another editor continues in a copy.
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
@@ -97,6 +98,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | :- | :- | :- |
 | Commands, files and settings | ⌘K | Ctrl+Shift+K |
 | New chat | ⌘N | Ctrl+Shift+N |
+| New window | ⇧⌘N | Commands, then “New window” |
 | Next agent that needs you | ⌘J | Ctrl+Shift+J |
 | Go to file | ⌘P | Ctrl+Shift+P |
 | Add selected lines to the message | ⌘L | Ctrl+Shift+L |
@@ -142,7 +144,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.

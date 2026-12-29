@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CODE_SIZES } from '../../../shared/settings'
+import { CODE_SIZES, OPEN_IN, type OpenIn } from '../../../shared/settings'
 import { computed } from 'vue'
 import { byValue, LEVELS, levelName } from '../../../shared/models'
 import { models } from '../models'
@@ -50,8 +50,18 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
         <input type="checkbox" class="switch" role="switch" :checked="settings.enterSends" @change="change({ enterSends: on($event) })" />
       </label>
       <label class="field">
-        <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and Claudus is in the background.</span></span>
+        <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and its window is in the background.</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event) })" />
+      </label>
+
+      <h3 class="part">Projects and windows</h3>
+      <label class="field">
+        <span><strong>Open a folder</strong><span class="dim block">When this window has a project already. Each project can have a window of its own, and Claudus opens them all again at the next start.</span></span>
+        <select :value="settings.openIn" @change="change({ openIn: value($event) as OpenIn })"><option v-for="(name, k) in OPEN_IN" :key="k" :value="k">{{ name }}</option></select>
+      </label>
+      <label class="field">
+        <span><strong>Only agents of the open project</strong><span class="dim block">Leaves the agents of other projects out of the list. Each window can switch at the top of its list.</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.only" @change="change({ only: on($event) }), state.only = on($event)" />
       </label>
 
       <h3 class="part">What the chat shows</h3>
@@ -108,6 +118,7 @@ h3, strong { font-weight: 600; color: var(--strong); }
 .link { color: var(--accent); }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 .block { display: block; }
+.field select { flex: none; width: auto; height: 32px; }
 .step { display: flex; gap: 4px; }
 </style>
 

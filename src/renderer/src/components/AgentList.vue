@@ -6,7 +6,8 @@ import { now } from '../account'
 import { newChat } from '../chat'
 import { pathMenu } from '../paths'
 import { extensions } from '../settings'
-import { closePane, endChat, forgetFolder, inProject, openFolder, openSubagent, pickFolder, project, select, state } from '../store'
+import { closePane, elsewhere, endChat, forgetFolder, inProject, listed, openFolder, openSubagent, project, select, state } from '../store'
+import { openProject, openWindow } from '../windows'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
@@ -18,7 +19,7 @@ const matches = (s: Session): boolean => `${displayName(s)} ${s.cwd}`.toLowerCas
 type Part = 'here' | 'others'
 const showEnded = ref<Record<Part, boolean>>({ here: false, others: false })
 function part(id: Part, title: string, mine: (cwd: string) => boolean) {
-  const list = state.sessions.filter((s) => mine(s.cwd) && matches(s))
+  const list = listed.value.filter((s) => mine(s.cwd) && matches(s))
   return {
     id, title,
     extras: state.panes.filter((p) => !p.agent && mine(p.root)),
@@ -28,6 +29,7 @@ function part(id: Part, title: string, mine: (cwd: string) => boolean) {
 /** The agents of the open project come first, those of all other projects under them. */
 const parts = computed(() => {
   if (!project.value) return [part('here', '', () => true)]
+  if (state.only) return [part('here', base(project.value), inProject)]
   const others = part('others', 'Other projects', (cwd) => !inProject(cwd))
   return [part('here', base(project.value), inProject), ...(others.groups.length || others.extras.length ? [others] : [])]
 })
@@ -44,7 +46,7 @@ const place = (s: Session): string => [base(projectOf(s.cwd)), worktree(s)].filt
 /** The project's name is above its own agents already, so those only say where in it they work. */
 function where(s: Session, id: Part): string {
   const at = id === 'here' && projectOf(s.cwd) === project.value ? worktree(s) : place(s)
-  return s.kind === 'interactive' ? [at, 'in another window'].filter(Boolean).join(', ') : at
+  return s.kind === 'interactive' ? [at, 'in a terminal or editor'].filter(Boolean).join(', ') : at
 }
 // ---- Subagents, as a tree under the chat they work for ----
 /** Opened or closed by hand. Until then the tree is open while a subagent works. */
@@ -77,6 +79,8 @@ function tree(s: Session): { rows: { sub: Subagent; depth: number }[]; more: num
   add(under.get('') ?? [], 0)
   return { rows, more }
 }
+/** An agent that is not in the list needs you. */
+const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf(s) === 'needs'))
 const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 </script>
 
@@ -84,7 +88,11 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
   <nav class="agents island" aria-label="Agents">
     <div class="top">
       <button class="btn new" @click="newChat()"><Icon name="plus" />New chat</button>
-      <input v-if="state.sessions.length > 8" v-model="find" type="text" placeholder="Find an agent" aria-label="Find an agent" />
+      <div v-if="project && (elsewhere.length || state.only)" class="scope" role="group" aria-label="Agents in this list">
+        <button :aria-pressed="state.only" :title="`Only agents and subagents of ${base(project)}`" @click="state.only = true">This project</button>
+        <button :aria-pressed="!state.only" :title="hidden ? 'An agent of another project needs you' : 'This project first, the others under it'" @click="state.only = false">All projects<span v-if="hidden" class="dot needs" /></button>
+      </div>
+      <input v-if="listed.length > 8" v-model="find" type="text" placeholder="Find an agent" aria-label="Find an agent" />
     </div>
     <div class="scroll">
       <p v-if="state.error" class="note">{{ state.error }}</p>
@@ -106,7 +114,7 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
             <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
-              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd)">
+              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
                   <span class="ellipsis name">{{ displayName(s) }}</span>
@@ -131,10 +139,11 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
       <section class="part">
         <h3>Folders</h3>
         <div v-for="f in state.folders" :key="f" class="row" :class="{ on: !state.activeExtra && !state.selected && state.folder === f }">
-          <button class="main one" :title="f" @click="openFolder(f)" @contextmenu="pathMenu($event, f)"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
+          <button class="main one" :title="f" @click="openFolder(f)" @contextmenu="pathMenu($event, f, { cwd: f })"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
+          <button class="icon-btn act next" title="Open in a new window" :aria-label="`Open ${base(f)} in a new window`" @click="openWindow(f)"><Icon name="window" /></button>
           <button class="icon-btn act" title="Take off the list. The folder itself stays." :aria-label="`Take ${base(f)} off the list`" @click="forgetFolder(f)"><Icon name="close" /></button>
         </div>
-        <button class="main one dim" @click="pickFolder"><Icon name="plus" /><span>Open folder…</span></button>
+        <button class="main one dim" @click="openProject"><Icon name="plus" /><span>Open folder…</span></button>
       </section>
     </div>
     <footer>
@@ -149,6 +158,10 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 .agents { display: flex; flex-direction: column; }
 .top { display: grid; gap: 6px; padding: 8px 8px 2px; }
 .new { width: 100%; }
+.scope { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 8px; background: var(--control); }
+.scope button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 24px; border-radius: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.scope button:hover { color: var(--strong); }
+.scope [aria-pressed='true'] { background: var(--panel); color: var(--strong); }
 .scroll { overflow-y: auto; flex: 1; padding: 0 6px 10px; }
 .part + .part { margin-top: 10px; border-top: 1px solid var(--line); }
 h2 { display: flex; align-items: center; gap: 8px; padding: 11px 8px 0; font-weight: 600; color: var(--strong); }
@@ -179,6 +192,7 @@ h3.needs { color: var(--needs); }
 .tree .done { color: var(--dim); }
 .tree .dot { width: 6px; height: 6px; }
 .act { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--hover); }
+.act.next { right: 31px; }
 .act.high { top: 3px; height: 24px; transform: none; }
 .row:hover .act, .act:focus-visible { opacity: 1; }
 footer { display: grid; padding: 6px; border-top: 1px solid var(--line); }

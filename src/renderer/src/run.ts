@@ -21,9 +21,14 @@ addEventListener('focus', () => void look())
 
 /** By project, so every worktree of it starts the same thing. */
 const chosen = reactive<Record<string, string>>({})
-try {
-  Object.assign(chosen, JSON.parse(localStorage.getItem('run') ?? '{}'))
-} catch { /* Nothing was chosen yet. */ }
+const load = (): void => {
+  try {
+    Object.assign(chosen, JSON.parse(localStorage.getItem('run') ?? '{}'))
+  } catch { /* Nothing was chosen yet. */ }
+}
+load()
+// Another window did.
+addEventListener('storage', (e) => { if (e.key === 'run') load() })
 
 export const main = computed(() => usual(stacks.value, 'run', chosen[project.value ?? '']))
 const here = computed(() => state.shells.filter((p) => p.task && p.root === root.value))

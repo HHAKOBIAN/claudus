@@ -90,11 +90,22 @@ const api = {
   servers: () => call<string[]>('snippets:servers'),
   /** Asks where, and says where it went. Empty when nothing was saved. */
   saveSnippet: (name: string, text: string) => call<string>('snippets:save', name, text),
+  /** What this window starts with. agent: goes on screen first. alone: there is no other window. */
+  begin: () => call<{ folder: string; only: boolean; agent: string; alone: boolean }>('window:begin'),
+  /** Tells what is on screen: which window a project has, and what opens at the next start. */
+  shows: (folder: string, only: boolean) => call<void>('window:shows', folder, only),
+  /** Opens a window for the project of this folder, or shows the one that has it. An empty folder: a new window. */
+  openWindow: (folder: string, only: boolean, agent = '') => call<void>('window:open', folder, only, agent),
   onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
   onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
   onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
+  onUsage: (fn: (next: { at: number; limits: Limit[] }) => void) => on('usage', fn),
+  /** Someone signed in or out in another window. */
+  onAccount: (fn: () => void) => on('account', fn),
+  onSettings: (fn: (all: Settings) => void) => on('settings', fn),
+  onFolders: (fn: (all: string[]) => void) => on('folders', fn),
   onUpdate: (fn: (u: Update) => void) => on('update', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),

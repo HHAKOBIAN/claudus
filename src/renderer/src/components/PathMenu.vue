@@ -4,6 +4,7 @@ import { opensHere } from '../../../shared/paths'
 import { openFile } from '../docs'
 import { chosen, savePath, showPath } from '../paths'
 import { copy } from '../snippets'
+import { openWindow } from '../windows'
 import { FILE_MANAGER } from '../words'
 import Icon from './Icon.vue'
 
@@ -40,6 +41,7 @@ function key(e: KeyboardEvent): void {
   <div ref="panel" popover class="menu path-menu" role="group" aria-label="This path" @toggle="toggled" @keydown="key">
     <template v-if="chosen">
       <p class="mono dim">{{ chosen.file.path }}</p>
+      <button v-if="chosen.own" class="entry" @click="openWindow(chosen.own.cwd, chosen.own.agent), close()"><Icon name="window" /><strong>Open in a new window</strong></button>
       <button class="entry" @click="copy(chosen.file.path), close()"><Icon name="copy" /><strong>Copy path</strong></button>
       <button class="entry" @click="showPath(chosen.file.path), close()"><Icon name="files" /><strong>{{ chosen.file.dir ? 'Open' : 'Show' }} in {{ FILE_MANAGER }}</strong></button>
       <button v-if="opensHere(chosen.file)" class="entry" @click="openFile(chosen.file.inside), close()"><Icon name="file" /><strong>Open here</strong></button>

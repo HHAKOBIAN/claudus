@@ -118,23 +118,32 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     shell.trashItem = async (path) => renameSync(path, join(trash, `${basename(path)}-${Date.now()}`))
   }, at('trash'))
   // Clicks and keys of whoever sits at this computer must not reach the test window.
-  await app.evaluate(({ BrowserWindow }, size) => {
-    const w = BrowserWindow.getAllWindows()[0]
-    w.setIgnoreMouseEvents(true)
-    w.setFocusable(false)
-    w.blur()
+  await app.evaluate(({ app, BrowserWindow }, size) => {
+    const quiet = (w) => {
+      w.setIgnoreMouseEvents(true)
+      w.setFocusable(false)
+      w.blur()
+    }
+    const all = BrowserWindow.getAllWindows()
+    all.forEach(quiet)
+    globalThis.firstWindow = all[0].id
+    app.on('browser-window-created', (_e, w) => quiet(w))
     // The screen of a build machine can be small, and so can that of a person.
-    if (size) w.setSize(...size.split('x').map(Number))
+    if (size) all[0].setSize(...size.split('x').map(Number))
   }, process.env.WINDOW)
-  // Other tests open their windows at the same time. Losing the focus to one of them closes menus.
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const problems = []
-  page.on('pageerror', (e) => problems.push(e.message))
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
   // A slow machine needs more time: E2E_PATIENCE=3
   const patience = Number(process.env.E2E_PATIENCE ?? 1)
-  page.setDefaultTimeout(8000 * patience)
+  const follow = async (page) => {
+    // Other tests open their windows at the same time. Losing the focus to one of them closes menus.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    page.on('pageerror', (e) => problems.push(e.message))
+    page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+    page.setDefaultTimeout(8000 * patience)
+    return page
+  }
+  await follow(page)
 
   const log = () => readFileSync(join(state, 'log.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
   const until = async (what, fn) => {
@@ -157,7 +166,12 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     /** Chooses something from the menu bar, once the window before it has closed. */
     async menu(a) {
       await until('no open window', async () => (await page.locator('dialog').count()) === 0)
-      await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].webContents.send('menu', x), a)
+      await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.fromId(globalThis.firstWindow).webContents.send('menu', x), a)
+    },
+    /** The window that opens when this is done. */
+    async another(fn) {
+      const [next] = await Promise.all([app.waitForEvent('window', { timeout: 8000 * patience }), fn()])
+      return follow(next)
     },
     typedInto: (agent) => log().filter((l) => l.to === agent).map((l) => l.data).join(''),
     sent: (agent) => log().filter((l) => l.sent === agent).map((l) => l.text),

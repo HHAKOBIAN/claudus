@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { displayName, keyOf, waitingText } from '../../../shared/sessions'
 import { account, signIn } from '../account'
-import { needsYou, pickFolder, select, state } from '../store'
+import { needsYou, select, state } from '../store'
+import { openProject } from '../windows'
 import logo from '../../../../build/icon.svg'
 import Icon from './Icon.vue'
 
@@ -34,7 +35,7 @@ const install = (): void => void window.api.openLink('https://code.claude.com/do
       </ol>
       <p v-else-if="!needsYou.length" class="dim">You see its conversation here and its files on the right.</p>
       <div class="actions">
-        <button class="btn primary" @click="pickFolder"><Icon name="files" />Open folder</button>
+        <button class="btn primary" @click="openProject"><Icon name="files" />Open folder</button>
         <button class="btn quiet" @click="state.overlay = 'help'">How it works</button>
         <button v-if="!first" class="btn quiet" @click="state.overlay = 'extensions'">Tools and skills</button>
       </div>

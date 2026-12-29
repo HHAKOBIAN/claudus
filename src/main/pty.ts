@@ -12,13 +12,15 @@ import { get as settings } from './settings'
 import { start } from './snippets'
 
 const windows = process.platform === 'win32'
+/** By window and id, so a window only reaches its own. */
 const live = new Map<string, IPty>()
+const keyOf = (owner: number, id: string): string => `${owner}/${id}`
 /** Told to end, and not gone yet. On Windows, a second call or a new size would touch memory that is already free. */
 const ending = new WeakSet<IPty>()
 /** Its program has ended. On Windows, the terminal only says so up to a second later, and refuses a new size until then. */
 const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined
-const running = (id: string): IPty | undefined => {
-  const p = live.get(id)
+const running = (key: string): IPty | undefined => {
+  const p = live.get(key)
   return p && !ending.has(p) && !(windows && gone(p)) ? p : undefined
 }
 const until = async (done: () => boolean, ms: number): Promise<void> => {
@@ -119,15 +121,17 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
   }
 }
 
+/** owner: the window that shows it. */
 export async function open(
-  id: string, req: PtyRequest, cols: number, rows: number,
+  owner: number, id: string, req: PtyRequest, cols: number, rows: number,
   onData: (data: string) => void, onExit: (e: PtyExit) => void
 ): Promise<void> {
-  if (live.has(id)) throw new Error('That terminal is already open')
+  const key = keyOf(owner, id)
+  if (live.has(key)) throw new Error('That terminal is already open')
   const { file, args, cwd } = await commandFor(req)
   const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus', BASH_SILENCE_DEPRECATION_WARNING: '1' }
   const pty = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: cwd ?? process.cwd(), env })
-  live.set(id, pty)
+  live.set(key, pty)
   if (windows) threads.add(pty)
   let tail = ''
   pty.onData((data) => {
@@ -135,20 +139,21 @@ export async function open(
     onData(data)
   })
   pty.onExit(({ exitCode }) => {
-    live.delete(id)
+    live.delete(key)
     onExit({ id, code: exitCode, agent: req.kind === 'dispatch' ? dispatchedId(tail) : undefined })
   })
 }
 
-export const input = (id: string, data: string): void => running(id)?.write(data)
-export const resize = (id: string, cols: number, rows: number): void => {
-  if (cols > 1 && rows > 1) running(id)?.resize(cols, rows)
+export const input = (owner: number, id: string, data: string): void => running(keyOf(owner, id))?.write(data)
+export const resize = (owner: number, id: string, cols: number, rows: number): void => {
+  if (cols > 1 && rows > 1) running(keyOf(owner, id))?.resize(cols, rows)
 }
-export const close = (id: string): void => {
-  const p = live.get(id)
+export const close = (owner: number, id: string): void => {
+  const p = live.get(keyOf(owner, id))
   if (p) end(p)
 }
-export const closeAll = (): void => live.forEach(end)
+/** Those of one window, or of all. */
+export const closeAll = (owner?: number): void => live.forEach((p, key) => { if (owner === undefined || key.startsWith(`${owner}/`)) end(p) })
 export const anyOpen = (): boolean => live.size > 0 || threadsLeft()
 
 /** Ends every terminal and waits until they are gone. What does not react gets no choice. */

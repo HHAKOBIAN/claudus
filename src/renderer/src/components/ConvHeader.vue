@@ -80,7 +80,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
     </Menu>
     <button v-if="state.git.changes.length" class="btn changed" title="Review the changes" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
     <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat'" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
-    <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. Its own window stays open.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
+    <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. It stays open where it runs.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
     <button v-else-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
     <button v-else-if="mine" class="btn quiet" title="Take it off the list. Its conversation is kept, and its worktree is deleted when nothing would be lost." @click="removeAgent(s)">Remove</button>
   </div></header>

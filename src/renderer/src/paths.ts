@@ -65,7 +65,9 @@ setInterval(() => {
 }, 3000)
 
 /** The small menu of a path. */
-export const chosen = shallowRef<{ file: Found; at: DOMRect } | null>(null)
+export const chosen = shallowRef<{ file: Found; at: DOMRect; own?: Own } | null>(null)
+/** What can have a window of its own: a folder, or the project of an agent. */
+interface Own { cwd: string; agent?: string }
 
 /** Next to what was clicked, or at the pointer for a click with the right button. */
 function placeOf(e: Event): { at: DOMRect; ready: Promise<unknown> } {
@@ -82,13 +84,13 @@ async function now(name: string): Promise<Found | null> {
 }
 
 /** Copy it, show it, open it or save it somewhere else. */
-export async function pathMenu(e: Event, name: string): Promise<void> {
+export async function pathMenu(e: Event, name: string, own?: Own): Promise<void> {
   e.preventDefault()
   e.stopPropagation()
   const { at, ready } = placeOf(e)
   const file = await now(name)
   await ready
-  if (file) chosen.value = { file, at }
+  if (file) chosen.value = { file, at, own }
   else toast('It is not there any more.')
 }
 

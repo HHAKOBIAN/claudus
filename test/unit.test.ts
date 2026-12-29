@@ -379,6 +379,8 @@ describe('settings', () => {
     expect(cleanSettings({ detail: 'final', remote: false })).toEqual({ ...DEFAULTS, detail: 'final', remote: false })
     expect(cleanSettings({ files: 'split', guided: true })).toEqual({ ...DEFAULTS, files: 'split', guided: true })
     expect(cleanSettings({ files: 'window', guided: 1 })).toEqual(DEFAULTS)
+    expect(cleanSettings({ openIn: 'new', only: true })).toEqual({ ...DEFAULTS, openIn: 'new', only: true })
+    expect(cleanSettings({ openIn: 'there', only: 'yes' })).toEqual(DEFAULTS)
   })
 })
 describe('the context report', () => {
@@ -479,7 +481,7 @@ describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
     allowRoot(process.cwd())
     for (const [i, f] of all.entries()) {
       vi.mocked(spawn).mockReturnValueOnce(f as never)
-      await pty.open(`t${i}`, { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
+      await pty.open(1, `t${i}`, { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
     }
     return pty
   }
@@ -488,12 +490,12 @@ describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
   it('are told to end only once, and get nothing after that', async () => {
     const f = fake()
     const pty = await start(f)
-    pty.input('t0', 'x')
-    pty.close('t0')
+    pty.input(1, 't0', 'x')
+    pty.close(1, 't0')
     pty.closeAll()
     pty.closeAll()
-    pty.input('t0', 'y')
-    pty.resize('t0', 90, 30)
+    pty.input(1, 't0', 'y')
+    pty.resize(1, 't0', 90, 30)
     await vi.waitFor(() => expect(f.kill).toHaveBeenCalled())
     ends(f)
     await pty.endAll()
@@ -502,14 +504,38 @@ describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
     expect(f.resize).not.toHaveBeenCalled()
     expect(pty.anyOpen()).toBe(false)
   })
+  it('belong to the window that opened them', async () => {
+    const [a, b] = [fake(), fake()]
+    const pty = await start(a, b)
+    const c = fake()
+    vi.mocked((await import('node-pty')).spawn).mockReturnValueOnce(c as never)
+    await pty.open(2, 't0', { kind: 'shell', root: process.cwd() }, 80, 24, () => {}, () => {})
+    pty.input(2, 't0', 'x')
+    pty.input(2, 't1', 'x')
+    pty.close(2, 't1')
+    expect([a, b, c].map((f) => f.write.mock.calls.length)).toEqual([0, 0, 1])
+    pty.closeAll(2)
+    await vi.waitFor(() => expect(c.kill).toHaveBeenCalled())
+    expect(a.kill).not.toHaveBeenCalled()
+    expect(b.kill).not.toHaveBeenCalled()
+    ends(c)
+    // On Windows they go one after another.
+    pty.closeAll()
+    await vi.waitFor(() => expect(a.kill).toHaveBeenCalled())
+    ends(a)
+    await vi.waitFor(() => expect(b.kill).toHaveBeenCalled())
+    ends(b)
+    await pty.endAll()
+    expect(pty.anyOpen()).toBe(false)
+  })
   if (platform === 'win32') it('get nothing between their end and the news of it', async () => {
     const f = fake()
     f.resize.mockImplementation(() => { if (f._agent.exitCode !== undefined) throw new Error('Cannot resize a pty that has already exited') })
     const pty = await start(f)
-    pty.resize('t0', 90, 30)
+    pty.resize(1, 't0', 90, 30)
     f._agent.exitCode = 0
-    pty.resize('t0', 100, 30)
-    pty.input('t0', 'x')
+    pty.resize(1, 't0', 100, 30)
+    pty.input(1, 't0', 'x')
     expect(f.resize).toHaveBeenCalledTimes(1)
     expect(f.write).not.toHaveBeenCalled()
     ends(f)

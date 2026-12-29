@@ -153,7 +153,7 @@ function type(ch: string): void {
 <template>
   <div v-if="account && !account.signedIn" class="away"><span class="dim">Sign in to Claude Code to send messages.</span><button class="btn primary" @click="signIn()">Sign in</button></div>
   <form v-else class="composer" @submit.prevent="send">
-    <p v-if="elsewhere" class="note dim">Open in another window. Your message goes on in a copy here, and the original stays as it is.</p>
+    <p v-if="elsewhere" class="note dim">Open in a terminal or editor. Your message goes on in a copy here, and the original stays as it is.</p>
     <div v-if="hints.length" class="hints" role="listbox" aria-label="Suggestions">
       <button v-for="(h, i) in hints" :key="h.value" type="button" role="option" :aria-selected="i === at" :class="{ on: i === at }" :ref="(e) => { if (i === at) (e as HTMLElement | null)?.scrollIntoView({ block: 'nearest' }) }" @mousemove="at = i" @mousedown.prevent="take(h)"><span class="mono ellipsis">{{ h.value }}</span><span class="dim ellipsis">{{ h.about }}</span></button>
     </div>

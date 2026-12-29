@@ -19,16 +19,19 @@ async function locate(sessionId: string, cwd: string): Promise<string | undefine
   return undefined
 }
 
-let stopCurrent = (): void => {}
-export const close = (): void => stopCurrent()
+const following = new Map<number, () => void>()
+export function close(owner: number): void {
+  following.get(owner)?.()
+  following.delete(owner)
+}
 
-/** Follows the conversation on screen, or one of its subagents. Only one is followed at a time. */
-export function follow(sessionId: string, cwd: string, subagent: string, send: (u: ChatUpdate) => void): void {
-  stopCurrent()
+/** Follows the conversation on screen, or one of its subagents. Only one is followed at a time in each window. */
+export function follow(owner: number, sessionId: string, cwd: string, subagent: string, send: (u: ChatUpdate) => void): void {
+  close(owner)
   if (!/^[0-9a-z-]{8,64}$/i.test(sessionId)) return
   let stopped = false
   let timer: NodeJS.Timeout | undefined
-  stopCurrent = () => { stopped = true; clearTimeout(timer) }
+  following.set(owner, () => { stopped = true; clearTimeout(timer) })
 
   let file: string | undefined
   let at = 0

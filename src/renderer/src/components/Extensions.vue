@@ -109,7 +109,6 @@ async function remove(e: ExtensionInfo): Promise<void> {
   await refresh()
 }
 function openFiles(path: string): void {
-  state.folders = [path, ...state.folders.filter((f) => f !== path)]
   openFolder(path)
   state.showFiles = true
   state.sideTab = 'files'

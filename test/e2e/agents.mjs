@@ -91,7 +91,7 @@ await step('marks a chat as ended and keeps its conversation', async () => {
   await messages.getByText('now takes a currency').waitFor()
   await page.locator('.head').getByText('Ended', { exact: true }).waitFor()
 })
-await step('marks a chat of another window as ended only here, and takes that back', async () => {
+await step('marks a chat of a terminal as ended only here, and takes that back', async () => {
   await agent('Notes').hover()
   await page.getByRole('button', { name: 'Mark Notes as ended' }).click()
   await until('moved', async () => (await group('Ready').getByText('Notes', { exact: true }).count()) === 0)
@@ -100,7 +100,7 @@ await step('marks a chat of another window as ended only here, and takes that ba
   await agent('Notes').hover()
   await page.getByRole('button', { name: 'Mark Notes as ended' }).click()
   await until('moved again', async () => (await group('Ready').getByText('Notes', { exact: true }).count()) === 0)
-  // It goes on in its window, so it is not ended any more.
+  // It goes on in its terminal, so it is not ended any more.
   change('Notes', { status: 'busy' })
   await group('Working').getByText('Notes', { exact: true }).waitFor()
   change('Notes', { status: 'idle' })

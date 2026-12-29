@@ -101,6 +101,14 @@ export function startAccount(): void {
   const take = (next: SessionStats[]): void => { all.value = next.map((s) => (s.at < signedAt ? { ...s, limits: [] } : s)) }
   void window.api.stats().then(take, () => {})
   window.api.onStats(take)
+  window.api.onAccount(() => void refreshAccount())
+  // Another window asked, so this one doesn't have to.
+  window.api.onUsage((next) => {
+    if (account.value?.method !== 'claude.ai' || !next.limits.length) return
+    asked.value = next
+    askedAt = now.value = Date.now()
+    usage.failed = false
+  })
   setInterval(() => (now.value = Date.now()), 30000)
   // An answer of Claude used some of the plan. Work in other windows does too, so also look now and then.
   watch(() => state.sessions.filter((s) => s.status === 'busy').length, (n, before) => { if (n < before) refreshSoon() })
