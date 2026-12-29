@@ -80,20 +80,23 @@ await step('keeps conversations, terminals and dialogs apart', async () => {
   await page.getByLabel('Message', { exact: true }).press('Enter')
   await until('sent', () => w.sent('aaaa1111').includes('From the first'))
   // A window cannot type into a terminal of another one, even with its id.
-  const echo = (p, text) => p.evaluate(async (t) => {
-    const got = []
-    window.api.onPtyData((id, d) => { if (id === 'same') got.push(d) })
-    window.heard = got
-    await window.api.ptyOpen('same', { kind: 'shell', root: t.root }, 80, 24)
-    await window.api.ptyInput('same', `echo ${t.text}\r`)
-  }, { root: p === page ? repo : shop, text })
-  await Promise.all([echo(page, 'one'), echo(second, 'two')])
-  const heard = (p) => p.evaluate(() => window.heard.join(''))
-  await until('both answered', async () => /one\s+[^]*one/.test(await heard(page)) && /two\s+[^]*two/.test(await heard(second)))
-  assert.ok(!(await heard(page)).includes('two') && !(await heard(second)).includes('one'))
+  // The words are typed in two halves, so only the answer has them whole. PowerShell draws what is typed letter by letter.
+  const say = (text) => (process.platform === 'win32' ? `echo ('${text}'+'-heard')\r` : `echo ${text}''-heard\r`)
+  const type = (p, text) => p.evaluate((t) => window.api.ptyInput('same', t), say(text))
+  const open = (p, root) => p.evaluate(async (r) => {
+    window.heard = ''
+    window.api.onPtyData((id, d) => { if (id === 'same') window.heard += d })
+    await window.api.ptyOpen('same', { kind: 'shell', root: r }, 80, 24)
+  }, root)
+  const heard = (p) => p.evaluate(() => window.heard)
+  const hears = (what, fn) => until(what, fn).catch(async (e) => { throw new Error(`${e.message}: ${JSON.stringify([await heard(page), await heard(second)])}`) })
+  await Promise.all([open(page, repo), open(second, shop)])
+  await Promise.all([type(page, 'one'), type(second, 'two')])
+  await hears('both answered', async () => (await heard(page)).includes('one-heard') && (await heard(second)).includes('two-heard'))
+  assert.ok(!(await heard(page)).includes('two-heard') && !(await heard(second)).includes('one-heard'))
   await second.evaluate(() => window.api.ptyClose('same'))
-  await page.evaluate(() => window.api.ptyInput('same', 'echo still\r'))
-  await until('the other one goes on', async () => (await heard(page)).includes('still'))
+  await type(page, 'still')
+  await hears('the other one goes on', async () => (await heard(page)).includes('still-heard'))
   await page.evaluate(() => window.api.ptyClose('same'))
 })
 await step('shares settings, folders and ended chats', async () => {
