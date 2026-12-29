@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { changeList } from '../fake-list.mjs'
 import { ASKS } from '../fake-questions.mjs'
 import { open } from './world.mjs'
 
@@ -10,7 +11,6 @@ const messages = page.getByRole('log')
 const box = page.getByRole('textbox', { name: 'Message' })
 const card = page.locator('.card')
 const own = card.getByRole('textbox', { name: 'Your own answer' })
-const list = join(state, 'sessions.json')
 let n = 0
 
 /** An agent that waits with this kind of question. words: what it said before, when only its screen has all that. */
@@ -23,7 +23,7 @@ async function waiting(asks, waitingFor, name, words) {
     line('user', `Work on ${name}`, 0),
     ...(words ? [] : [line('assistant', [Array.isArray(ASKS[asks]) ? { type: 'tool_use', id: 'ask-1', name: 'AskUserQuestion', input: { questions: ASKS[asks] } } : { type: 'text', text: 'I need you for a moment.' }], 1)])
   ].join('\n') + '\n')
-  writeFileSync(list, JSON.stringify([...JSON.parse(readFileSync(list, 'utf8')), s]))
+  changeList(state, (all) => [...all, s])
   await refresh()
   await agent(name).click()
   return s.id
@@ -216,8 +216,7 @@ await step('leaves a screen it does not know to Claude Code', async () => {
   await answered(id)
 })
 await step('keeps the message box when Claude only asks in its text, and offers its idea', async () => {
-  const all = JSON.parse(readFileSync(list, 'utf8'))
-  writeFileSync(list, JSON.stringify(all.map((s) => (s.id === 'aaaa1111' ? { ...s, status: 'idle', state: 'blocked', waitingFor: undefined, hint: 'yes, follow the language too' } : s))))
+  changeList(state, (all) => all.map((s) => (s.id === 'aaaa1111' ? { ...s, status: 'idle', state: 'blocked', waitingFor: undefined, hint: 'yes, follow the language too' } : s)))
   await refresh()
   await agent('Price currency').click()
   await box.waitFor()
@@ -233,7 +232,7 @@ await step('keeps the message box when Claude only asks in its text, and offers 
 })
 await step('shows the use of the plan and the context as Claude Code does', async () => {
   // The figures from a real computer: the status line said 48 while Claude Code itself said 49, and 303k of 1M was 76%.
-  const { sessionId } = JSON.parse(readFileSync(list, 'utf8')).find((s) => s.id === 'aaaa1111')
+  const { sessionId } = JSON.parse(readFileSync(join(state, 'sessions.json'), 'utf8')).find((s) => s.id === 'aaaa1111')
   const chip = page.getByRole('button', { name: 'Account and usage' })
   const week = async () => (await chip.getByRole('meter', { name: 'Week' }).getAttribute('aria-valuenow'))
   await until('asked', async () => (await week()) === '47')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { changeList } from '../fake-list.mjs'
 import { helpers, open } from './world.mjs'
 
 const w = await open('agents')
@@ -9,11 +9,10 @@ const palette = page.getByPlaceholder('Run a command, open a file')
 const messages = page.getByRole('log')
 
 await step("shows the open project's agents first, and those of other projects under them", async () => {
-  const list = join(state, 'sessions.json')
   const other = { id: 'cccc9999', sessionId: '99999999-0000-4000-8000-000000000000', name: 'Redesign the menu', cwd: at('web-shop'), kind: 'background', startedAt: Date.now() - 6 * 60000, state: 'working', status: 'busy', pid: 9 }
   mkdirSync(other.cwd)
   helpers(state, other, other.cwd)
-  writeFileSync(list, JSON.stringify([other, ...JSON.parse(readFileSync(list, 'utf8'))]))
+  changeList(state, (all) => [other, ...all])
   await refresh()
   const [here, others] = [page.getByRole('group', { name: 'shop-api' }), page.getByRole('group', { name: 'Other projects' })]
   await agent('Redesign the menu').waitFor()
@@ -35,7 +34,7 @@ await step("shows the open project's agents first, and those of other projects u
   assert.equal(await page.locator('.tree .on').count(), 1, 'only the subagent on screen is marked')
   await others.locator('.row', { hasText: 'Fix flaky checkout test' }).getByText('shop-api', { exact: true }).waitFor()
   await shot('projects-switched')
-  writeFileSync(list, JSON.stringify(JSON.parse(readFileSync(list, 'utf8')).filter((s) => s.id !== other.id)))
+  changeList(state, (all) => all.filter((s) => s.id !== other.id))
   await refresh()
   await until('gone', async () => (await agent('Redesign the menu').count()) === 0)
 })
@@ -68,10 +67,7 @@ await step('shows context, model and limits that the agent reports', async () =>
   assert.match(await page.getByRole('button', { name: 'Model and effort' }).textContent(), /Opus 5\.6\s*High/)
 })
 const ends = () => log().filter((l) => l.stopped).map((l) => l.stopped)
-const change = (name, to) => {
-  const list = join(state, 'sessions.json')
-  writeFileSync(list, JSON.stringify(JSON.parse(readFileSync(list, 'utf8')).map((s) => (s.name === name ? { ...s, ...to } : s))))
-}
+const change = (name, to) => changeList(state, (all) => all.map((s) => (s.name === name ? { ...s, ...to } : s)))
 const group = (name) => page.locator('.agents section', { has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) })
 await step('stops an agent that works, and offers to end only one that is ready', async () => {
   await agent('Upgrade to Node 24').click()

@@ -2,33 +2,23 @@
 // Stands in for Claude Code in tests: same commands, files and output shapes, no account needed.
 import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { changeList, write as replace } from './fake-list.mjs'
 import { questionScreen } from './fake-questions.mjs'
 
 const dir = process.env.FAKE_CLAUDE_DIR
 const args = process.argv.slice(2)
 const at = (name) => join(dir, name)
 const read = (name) => JSON.parse(readFileSync(at(name), 'utf8'))
-const write = (name, value) => {
-  // The app reads these files at any moment, so they are replaced in one step.
-  const tmp = at(`${name}.${process.pid}`)
-  writeFileSync(tmp, JSON.stringify(value))
-  // Windows refuses this for a moment while someone reads the old file.
-  for (let left = 50; ; left--) {
-    try { return renameSync(tmp, at(name)) } catch (e) {
-      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
-    }
-  }
-}
+const write = (name, value) => replace(at(name), value)
 const log = (x) => appendFileSync(at('log.jsonl'), JSON.stringify(x) + '\n')
 process.on('uncaughtException', (e) => {
   log({ crashed: args, why: String(e.stack ?? e) })
   console.error(e)
   process.exit(1)
 })
-const patch = (id, change) => write('sessions.json', read('sessions.json').map((s) => (s.id === id ? { ...s, ...change } : s)))
+const patch = (id, change) => changeList(dir, (all) => all.map((s) => (s.id === id ? { ...s, ...change } : s)))
 /** Every conversation that runs has a small file, which says where Remote Control has it. */
 const live = (s, on) => {
   mkdirSync(at('sessions'), { recursive: true })
@@ -323,7 +313,7 @@ else if (command === 'stop') {
     console.error('This worktree has commits that are not merged. Nothing was removed.')
     process.exit(1)
   }
-  write('sessions.json', read('sessions.json').filter((s) => s.id !== args[1]))
+  changeList(dir, (all) => all.filter((s) => s.id !== args[1]))
 } else if (command === 'doctor') console.log('Installation looks healthy.')
 else if (command === '--version') console.log('2.1.358 (Claude Code)')
 else if (command === 'plugin') {
@@ -401,9 +391,9 @@ else if (command === '-p') {
   const id = randomUUID().slice(0, 8)
   const name = flag('name')
   const resume = flag('resume')
-  if (resume && !args.includes('--fork-session')) write('sessions.json', read('sessions.json').filter((x) => x.sessionId !== resume))
+  if (resume && !args.includes('--fork-session')) changeList(dir, (all) => all.filter((x) => x.sessionId !== resume))
   const s = { id, sessionId: resume && !args.includes('--fork-session') ? resume : randomUUID(), name: name ?? (resume ? 'Continued' : undefined), remote: JSON.parse(settings).remoteControlAtStartup, cwd: process.cwd(), kind: 'background', startedAt: Date.now(), state: 'done', status: 'idle', pid: 9, mode: flag('permission-mode'), model: flag('model'), effort: flag('effort'), ultracode: JSON.parse(settings).ultracode, statusLine: JSON.parse(settings).statusLine.command }
-  write('sessions.json', [...read('sessions.json'), s])
+  changeList(dir, (all) => [...all, s])
   live(s, s.remote)
   transcript(s).add('user', args.at(-1).trim())
   transcript(s).add('assistant', [{ type: 'text', text: 'On it.' }])
