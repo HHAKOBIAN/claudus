@@ -33,8 +33,12 @@ function grow(): void {
   b.style.height = 'auto'
   b.style.height = `${Math.min(b.scrollHeight, 200)}px`
 }
+/** A wider box needs fewer lines for the same text. */
+let wide = 0
+const resized = new ResizeObserver(([e]) => { if (e.contentRect.width !== wide) { wide = e.contentRect.width; grow() } })
+watch(box, (now) => { resized.disconnect(); if (now) resized.observe(now) })
 onMounted(() => { grow(); composer.focus() })
-onBeforeUnmount(() => (composer.focus = () => {}))
+onBeforeUnmount(() => { composer.focus = () => {}; resized.disconnect() })
 watch(() => draft.value.text, () => nextTick(grow))
 watch(() => state.selected, () => { hide(); composer.focus() })
 

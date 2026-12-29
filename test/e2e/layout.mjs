@@ -50,6 +50,18 @@ await step('goes back to the chat and to the file, and keeps both as they were',
   await until('the keyboard is back', () => box.evaluate((e) => e === document.activeElement))
   await box.fill('')
 })
+await step('fits the message box to its text, also when the window changes', async () => {
+  const height = async () => { const b = await at(box); return b.bottom - b.top }
+  const width = (w) => page.evaluate((w) => (document.querySelector('.composer').style.width = w), w)
+  await box.fill('This message needs more lines where there is less room for it, and fewer where there is more of it')
+  await page.waitForTimeout(100)
+  const before = await height()
+  await width('240px')
+  await until('more lines', async () => (await height()) > before + 15)
+  await width('')
+  await until('as before', async () => (await height()) === before)
+  await box.fill('')
+})
 await step('goes through the tabs with the keyboard, and closes only what can be seen', async () => {
   await change('price.test.ts').click()
   await until('the second file', async () => (await editorText()).includes("from './price'"))

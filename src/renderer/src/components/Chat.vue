@@ -256,7 +256,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .md .acts button:hover, .md .acts button:focus-visible { background: var(--control); color: var(--strong); }
 .md .acts + pre { border-radius: 0 0 8px 8px; }
 .md a { color: var(--accent); text-decoration: none; } .md a:hover { text-decoration: underline; }
-.md blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
+.md blockquote { padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 .md hr { border: 0; border-top: 1px solid var(--line); }
 .md .table { overflow-x: auto; }
 .md table { border-collapse: collapse; } .md th, .md td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }

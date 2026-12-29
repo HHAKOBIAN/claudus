@@ -56,6 +56,8 @@ Press <kbd>Enter</kbd>, H<sub>2</sub>O, and use \`<Button>\`. A <Price> stays as
 - [x] Prices
 - [ ] Taxes
 
+> A quote under a list.
+
 \`\`\`bash
 npm install
 \`\`\`
@@ -97,6 +99,9 @@ await step('opens a Markdown file formatted, with what files have and messages d
   await paper.getByText('More about taxes').click()
   await paper.getByText('They are included.').waitFor()
   await shot('markdown')
+  // Everything keeps its distance, also what stands under a list.
+  const gap = await paper.locator('blockquote').evaluate((e) => e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom)
+  assert.ok(gap > 8, `${gap} px between a list and a quote`)
 })
 await step('runs nothing, and loads nothing from the internet', async () => {
   assert.equal(await page.evaluate(() => window.hacked), undefined)
