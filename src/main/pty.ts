@@ -15,9 +15,11 @@ const windows = process.platform === 'win32'
 const live = new Map<string, IPty>()
 /** Told to end, and not gone yet. On Windows, a second call or a new size would touch memory that is already free. */
 const ending = new WeakSet<IPty>()
+/** Its program has ended. On Windows, the terminal only says so up to a second later, and refuses a new size until then. */
+const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined
 const running = (id: string): IPty | undefined => {
   const p = live.get(id)
-  return p && !ending.has(p) ? p : undefined
+  return p && !ending.has(p) && !(windows && gone(p)) ? p : undefined
 }
 const until = async (done: () => boolean, ms: number): Promise<void> => {
   for (const last = Date.now() + ms; !done() && Date.now() < last;) await new Promise((r) => setTimeout(r, 20))
@@ -29,7 +31,6 @@ const until = async (done: () => boolean, ms: number): Promise<void> => {
  * and count as gone once the thread has said so.
  */
 const threads = new Set<IPty>()
-const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined
 const threadsLeft = (): boolean => {
   threads.forEach((p) => { if (gone(p)) threads.delete(p) })
   return threads.size > 0

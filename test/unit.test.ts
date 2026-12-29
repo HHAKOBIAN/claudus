@@ -486,6 +486,18 @@ describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
     expect(f.resize).not.toHaveBeenCalled()
     expect(pty.anyOpen()).toBe(false)
   })
+  if (platform === 'win32') it('get nothing between their end and the news of it', async () => {
+    const f = fake()
+    f.resize.mockImplementation(() => { if (f._agent.exitCode !== undefined) throw new Error('Cannot resize a pty that has already exited') })
+    const pty = await start(f)
+    pty.resize('t0', 90, 30)
+    f._agent.exitCode = 0
+    pty.resize('t0', 100, 30)
+    pty.input('t0', 'x')
+    expect(f.resize).toHaveBeenCalledTimes(1)
+    expect(f.write).not.toHaveBeenCalled()
+    ends(f)
+  })
   if (platform === 'win32') it('end one after another, and count until their thread is done', async () => {
     const [a, b, c] = [fake(), fake(), fake()]
     const pty = await start(a, b, c)

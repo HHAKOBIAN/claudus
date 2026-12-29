@@ -141,7 +141,8 @@ await step('does not come back by itself, and opens again when asked', async () 
   await page.waitForTimeout(200)
   assert.ok(await guide.isVisible())
   await page.keyboard.press('Escape')
-  await guide.waitFor({ state: 'detached' })
+  // It is out of sight a moment before Claudus knows that it was closed, and keeps that. The next step changes it back.
+  await until('closed', async () => (await page.locator('dialog').count()) === 0)
 })
 await step('can be skipped, but not by accident', async () => {
   await page.evaluate(() => window.api.setSettings({ guided: false }))
