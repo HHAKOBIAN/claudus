@@ -1,11 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
-import { join, resolve } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { BrowserId } from '../shared/browsers'
 import { displayName, keyOf, waitingText } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
 import type { DiffMode, PtyRequest } from '../shared/types'
+import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
 import * as extensions from './extensions'
@@ -18,6 +21,7 @@ import * as pty from './pty'
 import { allowRoot, isInside } from './roots'
 import * as sessions from './sessions'
 import * as settings from './settings'
+import * as snippets from './snippets'
 import * as transcript from './transcript'
 import * as updates from './updates'
 import { inUserData, readJson, writeJson } from './store'
@@ -123,7 +127,7 @@ handle('ext:edit', async (id: string) => {
 })
 handle('ext:load', (id: string) => extensions.loadData(id))
 handle('ext:save', (id: string, value: unknown) => extensions.saveData(id, value))
-handle('tools:list', () => catalog.list())
+handle('tools:list', (root: string) => catalog.list(root))
 handle('tools:computer', () => catalog.computer())
 handle('tools:add', (id: string) => catalog.add(id))
 handle('tools:enable', (id: string, on: boolean) => catalog.enable(id, on))
@@ -149,8 +153,15 @@ handle('pty:input', pty.input)
 handle('pty:resize', pty.resize)
 handle('pty:close', pty.close)
 handle('app:unsaved', (n: number) => void (unsaved = n))
-handle('app:open-link', (url: string) => {
-  if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
+handle('app:open-link', (url: string, browser?: BrowserId) => browsers.openLink(url, browser))
+handle('app:browsers', () => browsers.list())
+handle('snippets:servers', () => snippets.servers())
+handle('snippets:save', async (name: string, text: string) => {
+  const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), basename(name)) })
+  if (r.canceled || !r.filePath) return ''
+  // A script says in its first line what runs it. Then the file can be started as it is.
+  await writeFile(r.filePath, text.endsWith('\n') ? text : `${text}\n`, { mode: text.startsWith('#!') ? 0o755 : 0o644 })
+  return r.filePath
 })
 
 /** Asks first if files have unsaved changes. */
@@ -256,7 +267,7 @@ function createWindow(): void {
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    void browsers.openLink(url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())

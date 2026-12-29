@@ -8,6 +8,7 @@ import { state } from '../store'
 import { checkUpdates, nextStep, releases, update } from '../updates'
 import { now } from '../account'
 import { REMOTE } from '../words'
+import BrowserPicker from './BrowserPicker.vue'
 import Modal from './Modal.vue'
 import PlacePicker from './PlacePicker.vue'
 import ThemePicker from './ThemePicker.vue'
@@ -36,6 +37,9 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
 
       <h3 class="part">Where files open</h3>
       <PlacePicker class="after" />
+
+      <h3 class="part">Browser for links</h3>
+      <BrowserPicker class="after" />
 
       <div class="field">
         <div><strong>Text size</strong><p class="dim">For conversations, code and terminals. {{ settings.codeSize }} px.</p></div>

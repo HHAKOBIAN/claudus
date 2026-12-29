@@ -3,6 +3,7 @@
  * The format is not a stable interface, so anything unknown is skipped, and the terminal view is always there.
  */
 import { withoutTag } from './ask'
+import { parseContext, type ContextReport } from './context'
 
 export interface Todo { text: string; state: 'pending' | 'in_progress' | 'completed' }
 export interface ToolUse {
@@ -27,7 +28,7 @@ export type ChatItem =
   | { id: string; kind: 'claude'; text: string; at?: number }
   | { id: string; kind: 'thought'; text: string }
   | { id: string; kind: 'tool'; tool: ToolUse }
-  | { id: string; kind: 'note'; text: string; bad?: boolean }
+  | { id: string; kind: 'note'; text: string; bad?: boolean; context?: ContextReport }
 
 /** One of the questions Claude asks at once, with the answers it suggests. */
 export interface Question { question: string; header: string; multi: boolean; options: { label: string; about: string }[] }
@@ -131,6 +132,12 @@ function questionsIn(input: Obj): Question[] {
   })).filter((q) => q.question && q.options.length)
 }
 
+/**
+ * Claude Code puts marks around text that was pasted, which is how Claudus hands over a message. They are for Claude.
+ * The same code is in both marks, so what the person wrote about such marks stays.
+ */
+const unmarked = (s: string): string => s.replace(/<pasted_content id="([\w-]+)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, '$2')
+
 /** What the person typed, without the markup Claude Code adds around commands and notices. */
 function userItem(id: string, raw: string, images: number): ChatItem | undefined {
   const command = tag(raw, 'command-name')
@@ -140,10 +147,12 @@ function userItem(id: string, raw: string, images: number): ChatItem | undefined
   const output = tag(raw, 'local-command-stdout') ?? tag(raw, 'bash-stdout')
   if (output !== undefined) {
     const text = plain(output + (tag(raw, 'bash-stderr') ?? ''))
+    const context = parseContext(text)
+    if (context) return { id, kind: 'note', text: clip(text, 60000), context }
     return text ? { id, kind: 'note', text: clip(text, 4000) } : undefined
   }
   if (/^\[Request interrupted by user/.test(raw)) return { id, kind: 'note', text: 'You stopped Claude.' }
-  const text = raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim()
+  const text = unmarked(raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')).trim()
   if (/^<(task-notification|local-command-caveat)>/.test(text) || (!text && !images)) return undefined
   return { id, kind: 'user', text, images }
 }

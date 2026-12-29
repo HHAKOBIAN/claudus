@@ -1,11 +1,13 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { byName, CATALOG, isPluginId, marketplace, parseAdded, PARTS, type Added, type Part, type PartId } from '../shared/catalog'
+import { byName, CATALOG, isPluginId, marketplace, parseAdded, PARTS, type Added, type Found, type Part, type PartId } from '../shared/catalog'
+import { browserPath } from './browsers'
 import { ownDir } from './claude'
 import { claudePath, findProgram, forgetEnv, run, shellEnv } from './env'
+import { elsewhere } from './have'
+import { checkRoot } from './roots'
 import { inUserData } from './store'
 
 const win = process.platform === 'win32'
@@ -57,7 +59,16 @@ async function plugin(...args: string[]): Promise<string> {
   })
 }
 
-export const list = async (): Promise<Added[]> => parseAdded(await plugin('list'))
+/** What Claude has: added for every project, and from elsewhere. root: the open project, empty without one. */
+export async function list(root: string): Promise<{ added: Added[]; found: Found[] }> {
+  // The folder an agent came from is not always open itself. Then only what every project has is known.
+  let at = ''
+  try {
+    at = root && checkRoot(root)
+  } catch { /* Not open. */ }
+  const said = await plugin('list')
+  return { added: parseAdded(said), found: await elsewhere(said, at) }
+}
 
 export async function add(id: string): Promise<void> {
   const item = byName(id)
@@ -75,12 +86,7 @@ export const remove = async (id: string): Promise<void> => void (await plugin('u
 
 // ---- What the tools need on this computer ----
 
-async function chrome(): Promise<string> {
-  const at = win
-    ? ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)'].flatMap((k) => (process.env[k] ? [join(process.env[k], 'Google/Chrome/Application/chrome.exe')] : []))
-    : process.platform === 'darwin' ? ['', homedir()].map((h) => `${h}/Applications/Google Chrome.app`) : ['/opt/google/chrome/chrome']
-  return at.some((p) => existsSync(p)) ? 'installed' : ''
-}
+const chrome = async (): Promise<string> => ((await browserPath('chrome')) ? 'installed' : '')
 
 async function version(program: string): Promise<string> {
   const env = await shellEnv()

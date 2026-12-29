@@ -8,8 +8,9 @@ import { account, external, planName, refreshAccount, signIn } from '../account'
 import { refreshModels } from '../models'
 import { change, resizeCode, settings } from '../settings'
 import { closePane, dispatch, fail, folderName, installClaude, pickFolder, project, state, toast } from '../store'
-import { addedAs, lacks, loadParts, loadTools, partOf, parts } from '../tools'
+import { got, lacks, loadParts, loadTools, onlyHere, partOf, parts } from '../tools'
 import { DETAIL, MODES, REMOTE } from '../words'
+import BrowserPicker from './BrowserPicker.vue'
 import Icon from './Icon.vue'
 import PlacePicker from './PlacePicker.vue'
 import TerminalView from './TerminalView.vue'
@@ -17,7 +18,7 @@ import ThemePicker from './ThemePicker.vue'
 
 /** Shown on a new install, and again from Settings. Every step has a choice already, so nothing has to be answered. */
 const STEPS = [
-  { id: 'claude', name: 'Claude Code' }, { id: 'look', name: 'Look' }, { id: 'files', name: 'Files' },
+  { id: 'claude', name: 'Claude Code' }, { id: 'look', name: 'Look' }, { id: 'files', name: 'Files' }, { id: 'browser', name: 'Browser' },
   { id: 'chats', name: 'Chats' }, { id: 'tools', name: 'Tools and skills' }, { id: 'start', name: 'Your project' }
 ] as const
 const first = !settings.guided
@@ -158,6 +159,12 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
             <PlacePicker big />
           </template>
 
+          <template v-else-if="step === 'browser'">
+            <h2 ref="title" tabindex="-1">Which browser should links open in?</h2>
+            <p class="dim">When you click a link in an answer or in a terminal, it opens there. You can change this later in the settings.</p>
+            <BrowserPicker />
+          </template>
+
           <template v-else-if="step === 'chats'">
             <h2 ref="title" tabindex="-1">How do you want to work with Claude?</h2>
             <h3 id="see">What a chat shows</h3>
@@ -175,10 +182,11 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
             <ul class="tools">
               <li v-for="c in tools" :key="c.id" class="row">
                 <div class="grow"><strong>{{ c.name }}</strong> <span v-if="FIRST.includes(c.id)" class="tag">Good to start with</span><p class="dim">{{ c.about }}</p>
+                  <p v-if="got(c.id)?.from || onlyHere(c.id)" class="from">{{ got(c.id)?.from || 'This project has it already. Add it to have it in all of them' }}.</p>
                   <p v-if="c.server && 'url' in c.server" class="dim">{{ c.sends }}</p>
                   <p v-for="n in lacks(c)" :key="n" class="bad">Needs {{ partOf(n).name }}{{ versionOf(n) && ' in a newer version' }}. <button class="link" @click="open(partOf(n).get)">Download page</button></p>
                 </div>
-                <span v-if="addedAs(c.id)" class="got"><Icon name="check" />Added</span>
+                <span v-if="got(c.id)" class="got"><Icon name="check" />{{ got(c.id)!.label }}</span>
                 <button v-else class="btn" :aria-label="`Add ${c.name}`" :disabled="!installed || !!adding" @click="add(c)">{{ adding === c.id ? 'Adding…' : 'Add' }}</button>
               </li>
             </ul>
@@ -258,6 +266,7 @@ h3 { margin-top: 6px; }
 .list [aria-checked='true'] i { border: 4.5px solid var(--accent); }
 .tools { display: grid; gap: 8px; }
 .tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11px; color: var(--green); background: color-mix(in srgb, var(--panel) 84%, var(--green)); }
+.from { color: var(--green); }
 .got { display: inline-flex; align-items: center; gap: 4px; color: var(--green); }
 .check { display: grid; gap: 8px; margin-top: 6px; padding: 16px 18px; border-radius: 11px; background: var(--raised); }
 .check h3 { margin: 0; font-size: 15px; }

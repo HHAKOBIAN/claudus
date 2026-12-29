@@ -9,6 +9,7 @@ import { claudePath, shellEnv } from './env'
 import { commandOf } from './project'
 import { checkRoot } from './roots'
 import { get as settings } from './settings'
+import { start } from './snippets'
 
 const windows = process.platform === 'win32'
 const live = new Map<string, IPty>()
@@ -87,6 +88,8 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
         // Without pipefail, a download that fails would look like an installation that worked.
         : { file: '/bin/bash', args: ['-o', 'pipefail', '-c', command], cwd: homedir() }
     }
+    case 'command':
+      return { ...(await start(req)), cwd: checkRoot(req.root) }
     case 'claude':
       return { file: await claudePath(), args: req.what === 'doctor' ? ['doctor'] : [], cwd: checkRoot(req.root) }
     case 'shell': {

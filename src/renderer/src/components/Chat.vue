@@ -4,8 +4,9 @@ import type { ChatItem, ToolUse } from '../../../shared/chat'
 import { chat, items, waitingHere, working } from '../chat'
 import { settings } from '../settings'
 import { unsaved } from '../ask'
-import Markdown from '../Markdown'
+import Markdown, { Plain } from '../Markdown'
 import { showTerminal } from '../chat'
+import ContextCard from './ContextCard.vue'
 import Icon from './Icon.vue'
 import ToolRow from './ToolRow.vue'
 
@@ -48,6 +49,8 @@ const rows = computed<Row[]>(() => {
   }
   return out
 })
+/** The last look at the context. What an earlier one says is no longer so. */
+const newest = computed(() => items.value.findLast((i) => i.kind === 'note' && i.context)?.id)
 /** With only the answers on screen, this is how to see that something happens. */
 const doing = computed(() => {
   const last = items.value.at(-1)
@@ -110,10 +113,11 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 
         <template v-for="(r, i) in rows" :key="r.id">
           <time v-if="settings.times && (r.kind === 'user' || r.kind === 'claude') && r.at" class="time" :class="{ mine: r.kind === 'user' }">{{ time(r.at) }}</time>
-          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text ? '\n' : '' }}</span>{{ r.text }}</div>
+          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text ? '\n' : '' }}</span><Plain :text="r.text" /></div>
           <div v-else-if="r.kind === 'claude'" class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
           <p v-else-if="r.kind === 'thought'" class="thought" title="Claude's reasoning">{{ r.text }}</p>
           <button v-else-if="r.kind === 'work'" class="fold" :aria-expanded="open.has(r.id)" title="How Claude got there" @click="open.has(r.id) ? open.delete(r.id) : open.add(r.id)"><Icon name="chevron" :class="{ down: open.has(r.id) }" />{{ r.text }}</button>
+          <ContextCard v-else-if="r.kind === 'note' && r.context" :report="r.context" :text="r.text" :newest="r.id === newest" />
           <pre v-else-if="r.kind === 'note'" class="note out" :class="{ bad: r.bad }">{{ r.text }}</pre>
           <div v-else class="tools">
             <button v-if="folded(r, i === rows.length - 1)" class="fold" @click="open.add(r.id)"><Icon name="chevron" />{{ summary(r.tools) }}</button>
@@ -140,6 +144,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .inner { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 8px; max-width: 860px; margin: 0 auto; }
 .inner > * { flex: none; }
 .user { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 10px; background: var(--selected); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.user :deep(a) { color: var(--accent); }
 .wait { opacity: .6; }
 .claude { position: relative; user-select: text; }
 .unsaved { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -176,6 +181,13 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .md .code code { padding: 0; background: none; }
 .md .code .copy { position: absolute; top: 5px; right: 6px; padding: 1px 8px; border-radius: 5px; font-size: 12px; color: var(--dim); background: var(--control); opacity: 0; }
 .md .code:hover .copy, .md .code .copy:focus-visible { opacity: 1; }
+.md .cmd { cursor: pointer; }
+.md .cmd:hover, .md .cmd:focus-visible { background: var(--control); text-decoration: underline dotted; text-underline-offset: 3px; }
+.md .acts { display: flex; align-items: center; gap: 2px; padding: 4px 5px 4px 12px; border-radius: 8px 8px 0 0; font-size: 12px; color: var(--dim); background: var(--raised); border-bottom: 1px solid var(--line); }
+.md .acts span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md .acts button { padding: 1px 8px; border-radius: 5px; }
+.md .acts button:hover, .md .acts button:focus-visible { background: var(--control); color: var(--strong); }
+.md .acts + pre { border-radius: 0 0 8px 8px; }
 .md a { color: var(--accent); text-decoration: none; } .md a:hover { text-decoration: underline; }
 .md blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 .md hr { border: 0; border-top: 1px solid var(--line); }

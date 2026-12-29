@@ -85,7 +85,9 @@ export function askClaude(p: Pane): void {
   const failed = p.exit !== undefined && p.exit !== 0 && !p.stopping
   // Longer than any fence in the output itself.
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)))
-  const said = `${failed ? `This failed with code ${p.exit}` : 'This is what it printed'}: \`${p.task!.command}\`\n\n${fence}\n${text}\n${fence}\n\n${failed ? 'Find out why and fix it.' : ''}`.trimEnd()
+  const { command } = p.task!
+  const place = p.req.kind === 'command' && p.req.server ? ` on ${p.req.server}` : ''
+  const said = `${failed ? `This failed${place} with code ${p.exit}` : `This is what it printed${place}`}: \`${command.includes('\n') ? p.task!.name : command}\`\n\n${fence}\n${text}\n${fence}\n\n${failed ? 'Find out why and fix it.' : ''}`.trimEnd()
   if (p.root === root.value && (chatting.value || blank.value)) toConversation(`${said}\n`, false).catch(fail)
   else newChat({ prompt: said, root: p.root })
 }

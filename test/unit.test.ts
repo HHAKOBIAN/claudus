@@ -9,13 +9,16 @@ import * as pty from '../src/main/pty'
 import { isInside } from '../src/main/roots'
 import { starter } from '../src/main/starter'
 import { buildChat, modelName, parseLines, summarize, tokenText } from '../src/shared/chat'
-import { byName, CATALOG, marketplace, missing, outdated, parseAdded } from '../src/shared/catalog'
+import { usualId } from '../src/shared/browsers'
+import { byName, CATALOG, marketplace, missing, outdated, parseAdded, parseOthers, serverItem } from '../src/shared/catalog'
 import { COMMANDS } from '../src/shared/commands'
+import { parseContext } from '../src/shared/context'
 import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
 import { rank } from '../src/shared/fuzzy'
 import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
 import { bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
+import { commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
@@ -246,6 +249,13 @@ describe('conversation', () => {
     expect(c.items.map((i) => i.kind)).toEqual(['user', 'claude', 'tool'])
     expect(c.items[2]).toMatchObject({ tool: { target: 'npm test', state: 'failed', result: 'failed' } })
   })
+  it('shows a pasted message without the marks for Claude', () => {
+    n = 0
+    const said = (raw: string) => chat(line('user', raw)).items.map((i) => 'text' in i && i.text)
+    expect(said('\n\n<pasted_content id="6eb1">\nSetting    Now\n\nwhy ?\n</pasted_content id="6eb1">\n')).toEqual(['Setting    Now\n\nwhy ?'])
+    expect(said('See <pasted_content id="a1">\none\n</pasted_content id="a1"> and <pasted_content id="b2">\ntwo\n</pasted_content id="b2">')).toEqual(['See one and two'])
+    expect(said('What does <pasted_content id="a1"> mean?')).toEqual(['What does <pasted_content id="a1"> mean?'])
+  })
   it('leaves out messages that were rewound', () => {
     n = 0
     const first = line('user', 'one')
@@ -355,6 +365,71 @@ describe('settings', () => {
     expect(cleanSettings({ files: 'window', guided: 1 })).toEqual(DEFAULTS)
   })
 })
+describe('the context report', () => {
+  const said = readFileSync('test/fake-claude.mjs', 'utf8').split('const CONTEXT = `')[1].split('`')[0].replace(/\\x1b\[\d+m/g, '')
+  it('reads what fills it, and with what', () => {
+    const r = parseContext(said)!
+    expect(r).toMatchObject({ used: 235100, size: 400000, buffer: 33000 })
+    expect(r.parts.map((p) => [p.name, p.tokens, p.group])).toEqual([
+      ['System prompt', 5500, 'rules'], ['System tools', 14500, 'tools'], ['MCP tools', 9100, 'tools'], ['MCP server instructions', 4000, 'tools'],
+      ['Custom agents', 283, 'tools'], ['Memory files', 4600, 'rules'], ['Skills', 10000, 'tools'], ['Messages', 187100, 'chat']
+    ])
+    expect(r.parts.every((p) => p.about)).toBe(true)
+    expect(r.lists[0]).toEqual({
+      part: 'MCP tools', now: [{ name: 'shop-files', tokens: 6900, items: ['list', 'read'] }, { name: 'context7', tokens: 2200, items: ['query-docs'] }],
+      later: [{ name: 'Design Kit (claude.ai)', tokens: 0, items: ['read', 'write'] }, { name: 'playwright', tokens: 0, items: ['browser_click'] }]
+    })
+    expect(r.lists[2].now.map((e) => [e.name, e.tokens])).toEqual([['From your claude.ai account', 600], ['Built into Claude Code', 500], ['Plugin stripe', 340]])
+  })
+  it('keeps what it does not know, and leaves other texts alone', () => {
+    const r = parseContext(said.replace('Memory files', 'Dreams').split('MCP tools ·')[0])!
+    expect(r.parts.find((p) => p.name === 'Dreams')).toEqual({ name: 'Dreams', tokens: 4600, group: 'other', about: '' })
+    expect(r.lists).toEqual([])
+    for (const no of ['', 'Context usage: 61k of 1M tokens', '61k/1M tokens (6%)', 'Estimated tokens by category']) expect(parseContext(no)).toBeUndefined()
+  })
+})
+
+describe('commands and scripts in an answer', () => {
+  it('tells a command from a name', () => {
+    for (const yes of ['npm run dev', '$ git status', 'PORT=3000 npm start', './deploy.sh', 'sudo apt install git', 'cd app && npm i']) expect(isCommand(yes), yes).toBe(true)
+    for (const no of ['git', 'price.ts', 'EUR', '1 234,50 €', 'npm', 'const x = 1', 'cd app', 'a\nnpm i', '--force', 'src/app.ts and more']) expect(isCommand(no), no).toBe(false)
+  })
+  it('reads blocks for a terminal, and leaves the others alone', () => {
+    expect(snippetOf('npm i\nnpm test\n', 'bash')).toEqual({ kind: 'commands', runs: 'sh', text: 'npm i\nnpm test', file: 'commands.sh' })
+    expect(snippetOf('npm i\nnpm test', '')?.runs).toBe('sh')
+    expect(snippetOf('Get-ChildItem', 'powershell')?.runs).toBe('powershell')
+    for (const [code, lang] of [['const a = 1', 'ts'], ['print(1)', 'python'], ['PASS 3 tests', ''], ['npm i\nadded 3 packages', ''], ['', 'bash'], ['# only a remark', 'bash'], ['dir', 'bat']]) expect(snippetOf(code, lang), code).toBeUndefined()
+  })
+  it('leaves out what an example prints', () => {
+    expect(snippetOf('$ git status\nnothing to commit\n$ docker run \\\n  -it alpine\n/ #', 'console')?.text).toBe('git status\ndocker run \\\n  -it alpine')
+    expect(snippetOf('PS C:\\work> npm i\nadded 1 package', 'powershell')?.text).toBe('npm i')
+  })
+  it('knows scripts, and what they are called', () => {
+    expect(snippetOf('#!/usr/bin/env python3\nprint(1)', 'python')).toMatchObject({ kind: 'script', runs: 'python3', file: 'script.py' })
+    expect(snippetOf('#!/bin/bash\n# scripts/deploy.sh\necho hi', '')).toMatchObject({ kind: 'script', runs: 'bash', file: 'deploy.sh' })
+    expect(snippetOf('import sys\n\nif __name__ == "__main__":\n    print(1)', 'python')).toMatchObject({ kind: 'script', runs: 'python3' })
+    expect(snippetOf('for f in *; do\n  echo $f\ndone', 'sh')?.kind).toBe('script')
+    expect(snippetOf('#!/usr/bin/lua\nprint(1)', 'lua')).toBeUndefined()
+  })
+  it('gives it to a shell as one word', () => {
+    expect(commandLine({ runs: 'sh', text: "echo 'a b' $HOME\n" })).toBe("bash -lc 'echo '\\''a b'\\'' $HOME\n'")
+    expect(commandLine({ runs: 'python3', text: 'print(1)' })).toBe("python3 -c 'print(1)'")
+  })
+  it('notices letters that cannot be seen, and gaps to fill in', () => {
+    expect(['npm i', 'echo "é ü 日本 →"\n\tls'].map(hidden)).toEqual([false, false])
+    expect(['a\u202eb', 'a\u200bb', 'a\x1b[2Kb', 'a\rb'].map(hidden)).toEqual([true, true, true, true])
+    expect(['git clone <your link>', 'export KEY=YOUR_API_KEY', 'sort < in > out', 'echo $HOME'].map(gap)).toEqual(['<your link>', 'YOUR_API_KEY', '', ''])
+  })
+  it('finds the servers that ssh knows', () => {
+    expect(sshHosts('Host github.com gitlab.com\n  User git\nHost web db-1\n  HostName 192.0.2.1\n\nHost *\n  Port 22\nHost work\n  Hostname=gitlab.com\nHost code\n User git\nhost = last\nMatch host x\n  User y')).toEqual(['web', 'db-1', 'last'])
+    expect(sshHosts('Host -oProxyCommand=x ok !no a?b\n')).toEqual(['ok'])
+  })
+  it('knows the usual browser by the name each system gives it', () => {
+    expect(['Google Chrome', 'Brave Browser', 'brave-browser.desktop', 'firefox_firefox.desktop', 'Microsoft Edge', 'Safari', 'chromium.desktop', '', 'Orion'].map(usualId))
+      .toEqual(['chrome', 'brave', 'brave', 'firefox', 'edge', 'safari', 'chromium', undefined, undefined])
+  })
+})
+
 describe('commands', () => {
   it('has no duplicates', () => expect(new Set(COMMANDS.map((c) => c.name)).size).toBe(COMMANDS.length))
   it('finds the prompt audit by its everyday name', () => {
@@ -493,6 +568,36 @@ describe('tools and skills', () => {
     ]))
     expect(list.map((a) => [a.id, a.version, a.on, a.error])).toEqual([['playwright@claudus', '0.0.88', true, undefined], ['x@other', '', false, 'Marketplace other failed to load']])
     expect(() => parseAdded('error: unknown option')).toThrow('did not say')
+  })
+  it('recognises a tool that was added in another way', () => {
+    expect(serverItem('playwright', {})).toBe('playwright')
+    expect(serverItem('browser', { command: 'npx', args: ['@playwright/mcp@latest'] })).toBe('playwright')
+    expect(serverItem('browser', { command: 'cmd', args: ['/c', 'npx -y @playwright/mcp'] })).toBe('playwright')
+    expect(serverItem('b', { command: 'node', args: ['C:\\x\\node_modules\\@playwright\\mcp\\cli.js'] })).toBe('playwright')
+    expect(serverItem('speed', { command: 'npx', args: ['chrome-devtools-mcp@1.0.0'] })).toBe('chrome-devtools')
+    expect(serverItem('docs', { type: 'http', url: 'https://mcp.context7.com/mcp/oauth' })).toBe('context7')
+    expect(serverItem('docs', { command: 'npx', args: ['-y', '@upstash/context7-mcp', '--api-key', 'x'] })).toBe('context7')
+    expect(serverItem('docs', { type: 'http', url: 'https://mcp.context7.com.example.org/mcp' })).toBeUndefined()
+    expect(serverItem('x', { command: 'npx', args: ['my-chrome-devtools-mcp'] })).toBeUndefined()
+    expect(serverItem('x', { command: 5, args: 'no', url: null })).toBeUndefined()
+    expect(serverItem('x', null)).toBeUndefined()
+  })
+  it('finds what other plugins bring, here and everywhere', () => {
+    const list = JSON.stringify([
+      { id: 'playwright@claudus', scope: 'user', enabled: true, mcpServers: { playwright: { command: 'npx', args: ['@playwright/mcp'] } } },
+      { id: 'web-kit@other', scope: 'user', enabled: true, installPath: '/p/web', mcpServers: { b: { command: 'npx', args: ['@playwright/mcp'], env: { KEY: 'secret' } } } },
+      { id: 'off@other', scope: 'user', enabled: false, mcpServers: { context7: {} } },
+      { id: 'context7@official', scope: 'project', enabled: false, projectEnabled: true, projectPath: '/work/shop' },
+      { id: 'feature-dev@official', scope: 'local', enabled: true, projectEnabled: true, projectPath: '/work/other' },
+      { id: 'playground@company', scope: 'managed', enabled: true }
+    ])
+    const found = parseOthers(list, (path) => path === '/work/shop')
+    expect(found.filter((f) => f.items.length)).toEqual([
+      { name: 'web-kit', list: 'other', where: 'plugin', path: '/p/web', items: ['playwright'] },
+      { name: 'context7', list: 'official', where: 'project', path: '', items: ['context7'] },
+      { name: 'playground', list: 'company', where: 'plugin', path: '', items: ['playground'] }
+    ])
+    expect(JSON.stringify(found)).not.toContain('secret')
   })
   it('knows what is missing on this computer', () => {
     const parts = [{ id: 'node' as const, version: '20.1.0' }, { id: 'chrome' as const, version: '' }]

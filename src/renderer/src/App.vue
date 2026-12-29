@@ -10,6 +10,7 @@ import Help from './components/Help.vue'
 import Icon from './components/Icon.vue'
 import Palette from './components/Palette.vue'
 import RunButton from './components/RunButton.vue'
+import RunPanel from './components/RunPanel.vue'
 import Settings from './components/Settings.vue'
 import Setup from './components/Setup.vue'
 import Shells from './components/Shells.vue'
@@ -158,6 +159,7 @@ function act(): void {
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />
     <Setup v-if="state.overlay === 'setup'" />
+    <RunPanel />
     <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">
       <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="act">{{ state.toast.action.label }}</button>
     </div>

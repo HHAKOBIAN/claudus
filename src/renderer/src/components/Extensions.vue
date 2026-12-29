@@ -4,7 +4,7 @@ import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/ca
 import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
 import { extensions } from '../settings'
 import { dispatch, fail, openFolder, state, toast } from '../store'
-import { added, addedAs, letClaudeInstall, loadParts, loadTools, parts, toolsError } from '../tools'
+import { added, addedAs, got, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
 import ExtDetail from './ExtDetail.vue'
 import Icon from './Icon.vue'
 import MakeExtension from './MakeExtension.vue'
@@ -151,7 +151,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
             <p v-if="toolsError" class="error">{{ toolsError }}</p>
             <section v-for="g in groups" :key="g.title">
               <h3>{{ g.title }}</h3><p class="dim">{{ g.about }}</p>
-              <div class="cards"><button v-for="c in g.items" :key="c.id" class="card" @click="show({ kind: 'tool', id: c.id })"><span class="top"><strong>{{ c.name }}</strong><span v-if="addedAs(c.id)" class="got"><Icon name="check" />Added</span></span><span>{{ c.about }}</span><small>{{ c.maker }}</small></button></div>
+              <div class="cards"><button v-for="c in g.items" :key="c.id" class="card" @click="show({ kind: 'tool', id: c.id })"><span class="top"><strong>{{ c.name }}</strong><span v-if="got(c.id)" class="got"><Icon name="check" />{{ got(c.id)!.label }}</span></span><span>{{ c.about }}</span><small>{{ got(c.id)?.from || onlyHere(c.id) || c.maker }}</small></button></div>
             </section>
             <section>
               <h3>For Claudus</h3><p class="dim">Panels, colors and ready-made messages for this window.</p>

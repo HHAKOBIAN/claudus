@@ -53,6 +53,57 @@ function transcript(s) {
   }
 }
 
+/** What the real one prints, with fewer tools. */
+const CONTEXT = ` \x1b[1mContext usage\x1b[22m
+⛁ ⛁ ⛁ ⛁ ⛀ ⛁ ⛁ ⛁ ⛀ ⛁   Opus 5.6
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   claude-opus-5-6
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   235.1k/400k tokens (59%)
+⛁ ⛁ ⛁ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ 
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   \x1b[2mEstimated tokens by category\x1b[22m
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 5.5k (1%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 14.5k (4%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP tools: 9.1k (2%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP server instructions: 4k (1%)
+⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛁ Custom agents: 283 (0.1%)
+                      ⛁ Memory files: 4.6k (1%)
+                      ⛁ Skills: 10k (2%)
+                      ⛁ Messages: 187.1k (47%)
+                      ⛶ Free space: 131.9k (33%)
+                      ⛝ Autocompact buffer: 33k (8%)
+
+Auto-compact window:  auto (400k tokens)
+
+MCP tools · /mcp (loaded on-demand)
+
+Loaded
+├ mcp__shop-files__list: 1.3k tokens
+├ mcp__shop-files__read: 5.6k tokens
+└ mcp__plugin_context7_context7__query-docs: 2.2k tokens
+
+Available
+├ mcp__claude_ai_Design_Kit__read
+├ mcp__claude_ai_Design_Kit__write
+└ mcp__plugin_playwright_playwright__browser_click
+
+Custom agents · .claude/agents/
+
+Plugin
+└ feature-dev:code-reviewer: 283 tokens
+
+Skills · /skills
+
+claude.ai sync
+├ docs: ~340 tokens
+└ pdf: ~260 tokens
+
+Plugin (stripe)
+├ stripe:stripe-best-practices: ~310 tokens
+└ stripe:test-cards: ~30 tokens
+
+Built-in
+├ dataviz: ~480 tokens
+└ init: ~20 tokens`
+
 const FIVE = ['low', 'medium', 'high', 'xhigh', 'max']
 /** Name, usual level, levels, older. */
 const MODELS = {
@@ -160,7 +211,7 @@ function attach(id) {
     }
     if (text.startsWith('/context')) {
       file.add('user', '<command-name>/context</command-name>')
-      return file.add('user', '<local-command-stdout>Context usage: 61k of 1M tokens</local-command-stdout>')
+      return file.add('user', `<local-command-stdout>${text.endsWith('all') ? CONTEXT : 'Context usage: 61k of 1M tokens'}</local-command-stdout>`)
     }
     if (text.startsWith('/model ')) {
       asked = text.slice(7)
@@ -182,7 +233,8 @@ function attach(id) {
       return statusLine(find(), 12)
     }
     if (text.startsWith('/')) return file.add('user', `<command-name>${text.split(' ')[0]}</command-name><command-args>${text.split(' ').slice(1).join(' ')}</command-args>`)
-    file.add('user', text, { permissionMode: MODES[mode][1] })
+    // The real one marks what was pasted, when it is long, and turns tabs into spaces.
+    file.add('user', text.split('\n').length > 5 ? `\n\n<pasted_content id="6eb1">\n${text.replaceAll('\t', '    ')}\n</pasted_content id="6eb1">\n` : text, { permissionMode: MODES[mode][1] })
     patch(id, { status: 'busy', state: 'working' })
     setTimeout(() => {
       file.add('assistant', [{ type: 'text', text: `You said: ${text.split('\n')[0]}` }])

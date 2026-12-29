@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { byName } from '../../../shared/catalog'
 import { newChat } from '../chat'
-import { added, addedAs, lacks, letClaudeInstall, partOf, parts } from '../tools'
+import { added, addedAs, elsewhere, lacks, letClaudeInstall, onlyHere, partOf, parts } from '../tools'
 import Icon from './Icon.vue'
 
 /** A tool or skill for Claude, by its name, or by the name Claude Code gives it when it comes from elsewhere. */
@@ -10,6 +10,10 @@ const props = defineProps<{ id: string; busy: string }>()
 defineEmits<{ add: [id: string]; enable: [id: string, on: boolean]; remove: [id: string]; close: [] }>()
 const item = computed(() => byName(props.id))
 const have = computed(() => (item.value ? addedAs(item.value.id) : added.value.find((a) => a.id === props.id)))
+const other = computed(() => (item.value ? elsewhere(item.value.id) : ''))
+const here = computed(() => (item.value ? onlyHere(item.value.id) : ''))
+/** Claude can use it in the open project. */
+const ready = computed(() => !!have.value?.on || !!other.value || !!here.value)
 const needs = computed(() => (item.value ? lacks(item.value) : []))
 const link = (url: string): void => void window.api.openLink(url)
 const date = computed(() => item.value && new Date(`${item.value.read}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }))
@@ -23,7 +27,8 @@ const line = computed(() => (item.value?.server && 'command' in item.value.serve
         <h3>{{ item?.name ?? have?.name }}</h3>
         <p class="dim">{{ item ? `${item.server ? 'Tool' : 'Skill'} by ${item.maker}` : `From the list "${have?.from}"` }}<template v-if="item"> · <button class="link" @click="link(item.source)">See its files</button></template></p>
       </div>
-      <button v-if="!have" class="btn primary" :disabled="!!busy" @click="$emit('add', id)">{{ busy === id ? 'Adding…' : 'Add' }}</button>
+      <span v-if="!have && other" class="got"><Icon name="check" />You have this</span>
+      <button v-else-if="!have" class="btn primary" :disabled="!!busy" @click="$emit('add', id)">{{ busy === id ? 'Adding…' : here ? 'Add to all projects' : 'Add' }}</button>
       <template v-else>
         <button class="btn quiet" :disabled="!!busy" @click="$emit('remove', have.id)">Remove</button>
         <input type="checkbox" class="switch" role="switch" :aria-label="`Turn ${item?.name ?? have.name} on or off`" :checked="have.on" :disabled="!!busy" @click.prevent="$emit('enable', have.id, !have.on)" />
@@ -31,6 +36,8 @@ const line = computed(() => (item.value?.server && 'command' in item.value.serve
     </header>
     <p v-if="item">{{ item.about }}</p>
     <p v-if="have?.error" class="error">{{ have.error }}</p>
+    <p v-if="other" class="note">{{ other }}.{{ have ? ' One is enough, so you can remove this one.' : ' It works in every project, so there is nothing to add.' }}</p>
+    <p v-else-if="here" class="note">This project has it already. Add it if you want it in all your projects.</p>
 
     <div v-for="n in needs" :key="n" class="lack">
       <Icon name="warn" /><p class="grow">{{ parts.find((p) => p.id === n)?.version ? `It needs a newer ${partOf(n).name} than the ${parts.find((p) => p.id === n)?.version} on this computer.` : `It needs ${partOf(n).name}, which is not on this computer.` }}</p>
@@ -43,10 +50,10 @@ const line = computed(() => (item.value?.server && 'command' in item.value.serve
         <p>{{ item.use }}</p>
         <p v-if="have" class="dim">Every chat you start from now on has it. For a chat that is open already, send <span class="mono">/reload-plugins --force</span> there.</p>
       </div>
-      <div class="tries" :class="{ off: !have?.on }">
-        <h4>{{ have?.on ? 'Try it' : 'What you can ask once it is added' }}</h4>
-        <button v-for="t in item.tries" :key="t.title" :disabled="!have?.on" @click="$emit('close'), newChat({ prompt: t.prompt })"><span class="grow"><strong>{{ t.title }}</strong><span class="dim">{{ t.prompt.trim() }}</span></span><Icon v-if="have?.on" name="chevron" /></button>
-        <p v-if="have?.on" class="dim">Opens a new chat with this message. You can change it before you send it.</p>
+      <div class="tries" :class="{ off: !ready }">
+        <h4>{{ ready ? 'Try it' : 'What you can ask once it is added' }}</h4>
+        <button v-for="t in item.tries" :key="t.title" :disabled="!ready" @click="$emit('close'), newChat({ prompt: t.prompt })"><span class="grow"><strong>{{ t.title }}</strong><span class="dim">{{ t.prompt.trim() }}</span></span><Icon v-if="ready" name="chevron" /></button>
+        <p v-if="ready" class="dim">Opens a new chat with this message. You can change it before you send it.</p>
       </div>
       <div>
         <h4>Good to know</h4>
@@ -62,3 +69,8 @@ const line = computed(() => (item.value?.server && 'command' in item.value.serve
     <p v-else class="dim">You added this one outside of this window, so Claudus knows little about it.</p>
   </section>
 </template>
+
+<style scoped>
+.got { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--green); }
+.got svg { width: 14px; }
+</style>

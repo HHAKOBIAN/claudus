@@ -60,7 +60,7 @@ await step('offers commands after a slash, and shows what they print', async () 
   await box.pressSequentially('/cont')
   await page.getByRole('option', { name: /^\/context/ }).first().click()
   await box.press('Enter')
-  await messages.getByText('61k of 1M tokens').waitFor()
+  await messages.getByText('235k of 400k tokens').waitFor()
   assert.equal(await page.locator('.terms.dock').count(), 0)
 })
 await step('shows the screen a command opens, and the input again once it closes', async () => {

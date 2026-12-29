@@ -31,7 +31,7 @@ The first time you open it:
 
 ### Setup guide
 
-A new install starts with a short guide: get Claude Code and sign in, pick the look, choose where files open and how chats work, add tools and skills, and open your project. Every step has a choice already, so you can skip any of them.
+A new install starts with a short guide: get Claude Code and sign in, pick the look, choose where files open, which browser links open in and how chats work, add tools and skills, and open your project. Every step has a choice already, so you can skip any of them.
 
 At the end it offers to let Claude check how you use it. That runs Claude Code's `/doctor` in a new chat, which looks at your setup, says what you could do better, and asks before it changes anything. The guide can be opened again from **Settings** or **Help**, and everything in it can be changed there too.
 
@@ -52,12 +52,19 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Subagents appear under the agent that started them. Open one to read what it did.
 - Pick the model by its version, set the effort on a slider, and switch Ultracode on or off, also in a chat that is running.
 - Shows the mode, how full the context is, and your 5-hour and weekly limits if your plan has them.
+- `/context all` becomes an overview: what fills the context, what each part is, and what you can do about it. The text of Claude Code is one click away.
 
 **Run what Claude built**
 - **Run** starts the project on screen, and turns into **Stop** while it runs. The arrow next to it has build, test, checks and the project's other scripts. Each one shows the command it runs, and nothing runs until you click.
 - It knows JavaScript and TypeScript (npm, pnpm, Yarn, Bun), Python (Django, FastAPI, Flask), Java and Kotlin (Gradle, Maven, Spring Boot, Android), C# (.NET), Go, Rust, PHP (Laravel), Ruby (Rails), Flutter, Swift, C and C++ (CMake, Make) and Docker Compose, also when a project has several parts.
 - Missing packages are installed first, for example in a fresh worktree. If a program such as Go is missing, it says so and where to get it.
 - When a server is up, one click opens it in your browser. When something fails, one click puts the output into your message to Claude.
+
+**Use what Claude answers**
+- Links open in the browser you chose. The list shows which of your browsers has the Claude extension.
+- Click a command in an answer to copy or run it. You see all of it first, and can change it.
+- Scripts can be copied, downloaded or run.
+- If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
 
 **Check and commit**
 - The files and changes of the worktree Claude is editing. Select code and ask Claude to explain, fix or test it.
@@ -76,7 +83,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
 **More for Claude to work with**
-- **Extensions** offers tools and skills for Claude, each with examples to start from: a browser to try out your site (Playwright), speed and errors of a page (Chrome DevTools), current documentation (Context7), and skills by Anthropic. You see what each one runs and sends before you add it. [How they are chosen](docs/catalog.md)
+- **Extensions** offers tools and skills for Claude, each with examples to start from: a browser to try out your site (Playwright), speed and errors of a page (Chrome DevTools), current documentation (Context7), and skills by Anthropic. You see what each one runs and sends before you add it. What you have already is marked with where it comes from, such as your claude.ai account or another plugin. [How they are chosen](docs/catalog.md)
 - It also shows which programs are missing on your computer, such as Node.js, and lets Claude install them if you want.
 
 **Yours to change**
@@ -106,6 +113,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - New chats are told to ask with answers to choose from. You can turn that off in the settings.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
+- A connector you added on claude.ai itself, such as Context7, is not recognized as something you have already.
 - No language servers beyond Monaco's built-in ones.
 
 ## Your account

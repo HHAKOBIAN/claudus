@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { again, askClaude, stop } from '../run'
 import { closeShell, newShell, state, type Pane } from '../store'
 import Icon from './Icon.vue'
@@ -8,13 +8,16 @@ import TerminalView from './TerminalView.vue'
 const shown = computed(() => state.shells.find((p) => p.id === state.activeShell && p.task))
 const failed = (p: Pane): boolean => !!p.exit && !p.stopping
 const how = (p: Pane): string => (p.exit === undefined ? (p.stopping ? 'Stopping…' : '') : p.stopping ? 'Stopped' : p.exit ? `Failed with code ${p.exit}` : 'Done')
+const bar = ref<HTMLElement>()
+// In a narrow window, the open terminal could be out of sight. What stands next to the tabs takes their room.
+watch(() => [state.activeShell, shown.value && how(shown.value), shown.value?.url], () => void nextTick(() => bar.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { immediate: true })
 const link = (url: string): void => void window.api.openLink(url)
 </script>
 
 <template>
   <section class="island shells" aria-label="Terminal">
     <header>
-      <div class="tabs">
+      <div ref="bar" class="tabs">
         <div v-for="p in state.shells" :key="p.id" class="tab" :class="{ on: p.id === state.activeShell }">
           <template v-if="p.task"><span v-if="p.exit === undefined" class="dot working" /><Icon v-else :name="failed(p) ? 'warn' : p.stopping ? 'stop' : 'check'" :class="failed(p) ? 'bad' : 'good'" /></template>
           <button class="ellipsis" :title="p.task ? `${p.task.command}\n${p.root}` : p.root" @click="state.activeShell = p.id">{{ p.title }}</button>

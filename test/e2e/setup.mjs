@@ -10,6 +10,10 @@ const w = await open('setup', {
   signedIn: false, settings: null, sessions: false,
   env: (at) => {
     mkdirSync(at('bin'))
+    // What a claude.ai account brings along.
+    mkdirSync(at('state/skills/synced/org-1_me/pdf'), { recursive: true })
+    writeFileSync(at('state/skills/synced/org-1_me/pdf/SKILL.md'), '---\nname: pdf\n---\n')
+    writeFileSync(at('state/.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: 'org-1', accountUuid: 'me' } }))
     const [to, net, odd] = [at(windows ? 'bin/claude.exe' : 'bin/claude'), at('online'), at('elsewhere')]
     return {
       CLAUDUS_CLAUDE: to,
@@ -71,19 +75,39 @@ await step('sets the look, where files open and how chats work', async () => {
   assert.equal(await guide.getByRole('radio', { name: /^Tab/ }).getAttribute('aria-checked'), 'true')
   await shot('setup-files')
   await guide.getByRole('radio', { name: /^Large/ }).click()
+  // Every computer that runs this test has other browsers, so the answer is given here.
+  await app.evaluate(({ ipcMain, shell }) => {
+    globalThis.opened = []
+    shell.openExternal = async (url) => void globalThis.opened.push(url)
+    ipcMain.removeHandler('app:browsers')
+    ipcMain.handle('app:browsers', () => [{ id: 'chrome', name: 'Google Chrome', usual: true, claude: false }, { id: 'brave', name: 'Brave', usual: false, claude: true }, { id: 'firefox', name: 'Firefox', usual: false }])
+  })
+  await next.click()
+  await heading('Which browser should links open in?')
+  await guide.getByText('Now that is Google Chrome.').waitFor()
+  assert.equal(await guide.getByRole('radio', { name: /^The usual one/ }).getAttribute('aria-checked'), 'true')
+  assert.deepEqual(await guide.getByRole('radio').filter({ hasText: 'Claude extension' }).allInnerTexts().then((all) => all.map((t) => t.split('\n')[0])), ['Brave'])
+  await guide.getByRole('button', { name: 'Get it for Google Chrome' }).click()
+  await guide.getByRole('radio', { name: /^Brave/ }).click()
+  await shot('setup-browser')
+  await until('no offer for a browser that has it', async () => (await guide.getByRole('button', { name: /^Get it for/ }).count()) === 0)
   await next.click()
   await heading('How do you want to work with Claude?')
   await guide.getByRole('radio', { name: /^Everything/ }).click()
   await guide.getByRole('radio', { name: /^Accept edits/ }).click()
   await guide.getByRole('switch', { name: /^Notify me/ }).click()
   await shot('setup-chats')
-  await until('saved', () => { const s = saved(); return s.files === 'over' && s.detail === 'all' && s.permissionMode === 'acceptEdits' && s.notify === false && s.guided === false })
+  await until('saved', () => { const s = saved(); return s.files === 'over' && s.browser === 'brave' && s.detail === 'all' && s.permissionMode === 'acceptEdits' && s.notify === false && s.guided === false })
   await next.click()
 })
 await step('adds a skill', async () => {
   await heading('Give Claude more to work with')
   await guide.getByRole('button', { name: 'Add Frontend design' }).click()
   await guide.getByText('Added').waitFor()
+  const pdf = guide.getByRole('listitem').filter({ hasText: 'PDF files' })
+  await pdf.getByText('You have this').waitFor()
+  await pdf.getByText('From your claude.ai account.').waitFor()
+  assert.equal(await pdf.getByRole('button', { name: 'Add PDF files' }).count(), 0)
   assert.ok(log().some((l) => l.plugin?.join(' ') === 'install frontend-design@claudus --json'))
   await shot('setup-tools')
   await next.click()

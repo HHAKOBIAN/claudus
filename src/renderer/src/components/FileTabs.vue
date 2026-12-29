@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { PLACES } from '../../../shared/settings'
 import { bucketOf, displayName } from '../../../shared/sessions'
 import { activate, closeDoc, seen, sharing, tabs, type Doc } from '../docs'
@@ -13,11 +13,13 @@ const name = (d: Doc): string => d.path.split('/').pop()!
 const bucket = computed(() => (selected.value ? bucketOf(selected.value) : null))
 /** Behind a file, nobody would see the question. */
 const asks = computed(() => bucket.value === 'needs' && !!seen.value)
+const bar = ref<HTMLElement>()
+watch(seen, () => void nextTick(() => bar.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { immediate: true })
 </script>
 
 <template>
   <header class="strip">
-    <div class="tabs">
+    <div ref="bar" class="tabs">
       <button v-if="sharing" class="tab chat" :class="{ on: !seen }" :aria-current="!seen" :title="selected ? displayName(selected) : 'New chat'" @click="state.front = 'chat'"><span v-if="bucket" class="dot" :class="bucket" /><Icon v-else name="mention" /><span :class="{ asks }">{{ asks ? 'Claude asks you' : 'Chat' }}</span></button>
       <div v-for="d in tabs" :key="d.key" class="tab" :class="{ on: d === seen }" @mousedown.middle.prevent="closeDoc(d)">
         <button :title="d.path" :aria-current="d === seen" @click="activate(d)">{{ name(d) }}</button>

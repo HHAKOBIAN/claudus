@@ -22,7 +22,7 @@ const draftFor = (key: string): Draft => {
 const newKey = (folder: string | null): string => `new:${folder ?? ''}`
 export const draft = computed<Draft>(() => draftFor(state.selected ?? newKey(state.folder)))
 /** Sent, but not in the conversation yet. */
-export const pending = ref<{ key: string; text: string }[]>([])
+export const pending = ref<{ key: string; text: string; at: number }[]>([])
 export const waitingHere = computed(() => (state.subagent ? [] : pending.value.filter((p) => p.key === state.selected)))
 export const sending = ref(false)
 
@@ -51,7 +51,14 @@ window.api.onChat(({ sessionId, subagent: sub, from, items: changed, ...rest }) 
   Object.assign(chat, { ultracode: undefined, ask: undefined }, rest, { loaded: true })
   const said = changed.flatMap((i) => (i.kind === 'user' && !i.answer ? [i.text] : []))
   if (said.length) pending.value = pending.value.filter((p) => p.key !== state.selected || !said.some((t) => same(t, p.text)))
+  tidy()
 })
+/** Claude Code can store a message in another form. Once Claude has answered and is ready again, it was read all the same. */
+function tidy(): void {
+  const answered = items.value.findLast((i) => i.kind === 'claude')?.at ?? 0
+  if (!working.value && pending.value.some((p) => p.key === state.selected && p.at < answered)) pending.value = pending.value.filter((p) => p.key !== state.selected || p.at >= answered)
+}
+watch(working, tidy)
 const same = (a: string, b: string): boolean => {
   const flat = (s: string): string => s.replace(/\s+/g, ' ').trim()
   return flat(a) === flat(b) || flat(a).endsWith(flat(b))
@@ -60,9 +67,11 @@ const same = (a: string, b: string): boolean => {
 export const composer = { focus: (): void => {} }
 
 /** Puts text at the end of the message without sending it. */
+const add = (d: Draft, text: string): void => { d.text = d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text }
+/** Puts text into the message box of an agent, which may not be the one on screen. */
+export const keepFor = (key: string, text: string): void => add(draftFor(key), text)
 export function insert(text: string): void {
-  const d = draft.value
-  d.text = d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text
+  add(draft.value, text)
   state.front = 'chat'
   composer.focus()
 }
@@ -135,7 +144,7 @@ function start(text: string, images: string[]): boolean {
 }
 hooks.started = (key, text) => {
   // The chat opens a moment before Claude Code has written the message down.
-  const mine = { key, text }
+  const mine = { key, text, at: Date.now() }
   pending.value.push(mine)
   setTimeout(() => (pending.value = pending.value.filter((x) => x !== mine)), 60000)
 }
@@ -225,7 +234,7 @@ export async function submit(text: string, images: string[] = [], force = false,
     if (command) {
       if (known) void showScreen(p, yes)
     } else {
-      const mine = { key, text: clean }
+      const mine = { key, text: clean, at: Date.now() }
       pending.value.push(mine)
       // Never leave a message hanging if Claude Code stored it in another form.
       setTimeout(() => (pending.value = pending.value.filter((x) => x !== mine)), 10 * 60000)

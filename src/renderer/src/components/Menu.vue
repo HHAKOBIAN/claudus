@@ -40,12 +40,12 @@ defineExpose({ close, show })
 <style scoped>
 .trigger { display: inline-flex; align-items: center; min-width: 0; border-radius: 7px; }
 .trigger:disabled { opacity: .6; }
-/* A menu in the top bar would otherwise count as a place to drag the window, and get no clicks. */
-.menu { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 6px; overflow-y: auto; min-width: 200px; max-width: 320px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 44px #0006; }
 </style>
 
 <style>
-/* Shared by everything put inside a menu. */
+/* Shared with other small panels, and by everything put inside a menu. */
+/* A menu in the top bar would otherwise count as a place to drag the window, and get no clicks. */
+.menu { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 6px; overflow-y: auto; min-width: 200px; max-width: 320px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 44px #0006; }
 .menu .entry { display: grid; grid-template-columns: 16px 1fr; column-gap: 8px; align-items: center; width: 100%; padding: 5px 8px; border-radius: 6px; }
 .menu .entry:hover:not(:disabled), .menu .entry:focus-visible { background: var(--control); }
 .menu .entry:disabled { opacity: .5; }

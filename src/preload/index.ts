@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Added, Part } from '../shared/catalog'
+import type { Browser, BrowserId } from '../shared/browsers'
+import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
@@ -46,7 +47,7 @@ const api = {
   extEdit: (id: string) => call<string>('ext:edit', id),
   extLoad: (id: string) => call<unknown>('ext:load', id),
   extSave: (id: string, value: unknown) => call<void>('ext:save', id, value),
-  tools: () => call<Added[]>('tools:list'),
+  tools: (root: string) => call<{ added: Added[]; found: Found[] }>('tools:list', root),
   computer: () => call<Part[]>('tools:computer'),
   toolAdd: (id: string) => call<void>('tools:add', id),
   toolEnable: (id: string, on: boolean) => call<void>('tools:enable', id, on),
@@ -76,7 +77,12 @@ const api = {
   updateDownload: () => call<void>('updates:download'),
   updateInstall: () => call<void>('updates:install'),
   setUnsaved: (n: number) => call<void>('app:unsaved', n),
-  openLink: (url: string) => call<void>('app:open-link', url),
+  /** browser: this one, and not the one from the settings. */
+  openLink: (url: string, browser?: BrowserId) => call<void>('app:open-link', url, browser),
+  browsers: () => call<Browser[]>('app:browsers'),
+  servers: () => call<string[]>('snippets:servers'),
+  /** Asks where, and says where it went. Empty when nothing was saved. */
+  saveSnippet: (name: string, text: string) => call<string>('snippets:save', name, text),
   onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
   onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),

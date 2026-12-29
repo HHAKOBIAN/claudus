@@ -9,6 +9,12 @@
 
 Claudus writes the list to its data folder and gives it to Claude Code as a plugin marketplace named `claudus`. That happens when you add the first item, not before. Claude Code does the rest, so everything also appears in `/plugin` there, and works without Claudus.
 
+## What you have already
+
+Before Claudus offers something, it looks for it in the places Claude Code uses: your own skills and servers, those of the open project, your other plugins, and the skills of the claude.ai account you are signed in to. What works in every project is marked **You have this**, with where it comes from. What only the open project has can still be added for all of them.
+
+Only names are compared. The settings of your servers, which can contain keys, are not passed on to the window.
+
 ## What was checked
 
 For a skill: every file was read from start to end, also the programs in it. (For Excel files, the 39 schema files were only checked for being plain schemas.) It is only listed if

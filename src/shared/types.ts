@@ -1,3 +1,5 @@
+import type { Snippet } from './snippets'
+
 /** One entry of `claude agents --json`. Fields follow the Claude Code docs. */
 export interface Session {
   cwd: string
@@ -92,6 +94,8 @@ export type PtyRequest =
   | { kind: 'shell'; root: string }
   /** Runs, builds or tests a project. id is one of its tasks (stacks.ts). */
   | { kind: 'run'; root: string; id: string }
+  /** Runs what is in an answer, here in the project or on a server that ssh knows. */
+  | { kind: 'command'; root: string; runs: Snippet['runs']; text: string; server: string }
   | { kind: 'claude'; root: string; what: 'session' | 'doctor' }
   | { kind: 'login'; console: boolean }
   /** Anthropic's own installer for Claude Code. */

@@ -1,17 +1,21 @@
 import { ref } from 'vue'
-import { missing, PARTS, type Added, type CatalogItem, type Part, type PartId } from '../../shared/catalog'
+import { missing, PARTS, type Added, type CatalogItem, type Found, type Part, type PartId } from '../../shared/catalog'
 import { newChat } from './chat'
-import { message } from './store'
+import { message, project } from './store'
 
 /** Tools and skills that Claude Code has. Empty until it has answered. */
 export const added = ref<Added[]>([])
+/** What it has from elsewhere, such as the claude.ai account. */
+export const found = ref<Found[]>([])
 export const parts = ref<Part[]>([])
 /** Why Claude Code didn't say what it has. */
 export const toolsError = ref('')
 
 export async function loadTools(): Promise<void> {
   try {
-    added.value = await window.api.tools()
+    const all = await window.api.tools(project.value ?? '')
+    added.value = all.added
+    found.value = all.found
     toolsError.value = ''
   } catch (e) {
     toolsError.value = message(e)
@@ -23,6 +27,27 @@ export async function loadParts(): Promise<void> {
 
 /** The same skill can also come from another list. Ours goes first. */
 export const addedAs = (id: string): Added | undefined => added.value.find((a) => a.id === `${id}@claudus`) ?? added.value.find((a) => a.name === id)
+
+const SOURCE = {
+  account: () => 'From your claude.ai account', yours: () => 'You added it to Claude Code yourself',
+  plugin: (from: string) => `Part of the plugin "${from}"`, project: () => 'Only in this project'
+}
+const at = (id: string, inProject: boolean): string => {
+  const f = found.value.find((x) => x.id === id && (x.where === 'project') === inProject)
+  return f ? SOURCE[f.where](f.from) : ''
+}
+/** Where Claude has it from in every project, apart from what was added here. Empty when it hasn't. */
+export const elsewhere = (id: string): string => at(id, false)
+/** It is in the open project, and not in the others. */
+export const onlyHere = (id: string): string => (addedAs(id) || elsewhere(id) ? '' : at(id, true))
+/** For the lists: whether Claude has it in every project, and what to say about it. */
+export function got(id: string): { label: string; from: string } | undefined {
+  const mine = addedAs(id)
+  const other = elsewhere(id)
+  if (other && !mine?.on) return { label: 'You have this', from: other }
+  if (!mine) return undefined
+  return mine.from === 'claudus' ? { label: 'Added', from: '' } : { label: 'You have this', from: `From the list "${mine.from}"` }
+}
 export const lacks = (item: CatalogItem): PartId[] => missing(item, parts.value, window.api.platform)
 export const partOf = (id: PartId): (typeof PARTS)[number] => PARTS.find((p) => p.id === id)!
 

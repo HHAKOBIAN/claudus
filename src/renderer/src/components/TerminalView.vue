@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FitAddon } from '@xterm/addon-fit'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isAsking, keyOf } from '../../../shared/sessions'
@@ -39,6 +40,8 @@ onMounted(async () => {
   const t = term
   const fit = (fitter = new FitAddon())
   t.loadAddon(fit)
+  // The option above is for links that a program marks as such. This one finds those in plain text.
+  t.loadAddon(new WebLinksAddon((_e, url) => void window.api.openLink(url)))
   t.open(el.value)
   fit.fit()
   t.attachCustomKeyEventHandler((e) => {

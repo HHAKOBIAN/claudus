@@ -77,10 +77,11 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   writeFileSync(join(state, 'account.json'), JSON.stringify(signedIn
     ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max', earliest: new Date(t + 7.5 * 86400000).toISOString().slice(0, 10), loginExpiresAt: new Date(t + 10.5 * 86400000).toISOString() }
     : { loggedIn: false, authMethod: 'none' }))
-  if (settings) writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...settings }))
+  if (settings) writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...(process.env.THEME ? { theme: process.env.THEME } : {}), ...settings }))
   conversation(state, sessions[0], tree)
   conversation(state, sessions[1], repo, true)
   helpers(state, sessions[0], tree)
+  const talk = join(state, 'projects', tree.replace(/[^a-zA-Z0-9]/g, '-'), `${sessions[0].sessionId}.jsonl`)
   // A chat from yesterday that no process has open any more.
   const old = { id: 'past', sessionId: id(7) }
   conversation(state, old, repo, true)
@@ -93,7 +94,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
     env: {
       ...process.env, CLAUDUS_CLAUDE: resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
-      GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...env(at)
+      // Its browsers and its servers stay out of it too.
+      CLAUDUS_HOME: at('home'), GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...env(at)
     }
   }
   const app = await _electron.launch(how)
@@ -140,6 +142,12 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     /** Errors a test causes on purpose. */
     expected: [],
     how, app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
+    /** The conversation of "Price currency", and one more answer in it. */
+    transcript: talk,
+    say: (text) => {
+      const last = readFileSync(talk, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).findLast((l) => l.uuid)
+      appendFileSync(talk, JSON.stringify({ type: 'assistant', uuid: `said-${Date.now()}`, parentUuid: last.uuid, sessionId: sessions[0].sessionId, cwd: tree, timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text }], model: 'claude-opus-5-6', usage: { input_tokens: 9, output_tokens: 90 } } }) + '\n')
+    },
     /** Chooses something from the menu bar, once the window before it has closed. */
     async menu(a) {
       await until('no open window', async () => (await page.locator('dialog').count()) === 0)

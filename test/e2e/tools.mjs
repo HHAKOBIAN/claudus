@@ -1,7 +1,7 @@
 // Tools and skills for Claude itself: finding, adding, trying and removing them.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { open } from './world.mjs'
 
 const w = await open('tools')
@@ -65,6 +65,42 @@ await step('turns tools off and on, also those from elsewhere', async () => {
   await detail.getByText('From the list "other-list"').waitFor()
   await back()
   await shot('yours-tools')
+})
+await step('knows what Claude has from elsewhere, and does not offer it again', async () => {
+  const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text) }
+  const skill = '---\nname: x\n---\n'
+  // This account, and one that was signed in here before.
+  put(join(state, 'skills/synced/org-1_me/pdf/SKILL.md'), skill)
+  put(join(state, 'skills/synced/org-2_other/playground/SKILL.md'), skill)
+  put(join(w.repo, '.claude/skills/xlsx/SKILL.md'), skill)
+  writeFileSync(join(state, '.claude.json'), JSON.stringify({
+    oauthAccount: { organizationUuid: 'org-1', accountUuid: 'me' },
+    mcpServers: { speed: { type: 'stdio', command: 'npx', args: ['chrome-devtools-mcp@latest'], env: { TOKEN: 'hunter2' } }, docs: { type: 'http', url: 'https://mcp.context7.com/mcp', headers: { KEY: 'hunter2' } } },
+    projects: { [w.repo]: { disabledMcpServers: ['docs'] } }
+  }))
+  await page.keyboard.press('Escape')
+  await menu('extensions')
+  await card('PDF files').getByText('You have this').waitFor()
+  await card('PDF files').getByText('From your claude.ai account').waitFor()
+  await card('Chrome DevTools').getByText('You added it to Claude Code yourself').waitFor()
+  await card('Excel files').getByText('Only in this project').waitFor()
+  for (const name of ['Excel files', 'Context7', 'Playground']) assert.equal(await card(name).first().getByText('You have this').count(), 0, name)
+  await shot('have')
+  await card('PDF files').click()
+  await detail.getByText('It works in every project, so there is nothing to add.').waitFor()
+  assert.equal(await button('Add').count(), 0)
+  assert.ok(await detail.getByRole('button', { name: /^Fill in a form/ }).isEnabled())
+  await shot('have-detail')
+  await back()
+  await card('Excel files').click()
+  await detail.getByText('This project has it already.').waitFor()
+  await button('Add to all projects').click()
+  await page.getByRole('switch', { name: 'Turn Excel files on or off' }).waitFor()
+  await back()
+  const said = await page.evaluate((root) => window.api.tools(root).then(JSON.stringify), w.repo)
+  assert.match(said, /"chrome-devtools"/)
+  assert.ok(!/hunter2|TOKEN|headers/.test(said), 'only the names go to the window')
+  await page.getByRole('tab', { name: 'Yours' }).click()
 })
 await step('removes a tool', async () => {
   await row('Playwright').click()

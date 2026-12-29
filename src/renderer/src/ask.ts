@@ -1,8 +1,8 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { flat, isOwn, isPlan, isQuestion, isReview, letters, questionOf, readAsk, sameText, type Ask, type Choice } from '../../shared/ask'
 import type { Question } from '../../shared/chat'
-import { canAttach, isAsking, keyOf } from '../../shared/sessions'
-import { chat, chatting, insert, items, pane, promptGone, submit, wait } from './chat'
+import { canAttach, displayName, isAsking, keyOf } from '../../shared/sessions'
+import { chat, chatting, items, keepFor, pane, promptGone, submit, wait } from './chat'
 import { attach, fail, screens, selected, state, toast, type Pane } from './store'
 
 /** The agent on screen waits for an answer, and its keys go to that. */
@@ -31,7 +31,9 @@ export const unsaved = computed(() => {
   const plan = isPlan(a) ? a.about.filter((l, i) => i || !/^Here is Claude's plan:$/.test(l.trim())).join('\n').trim() : ''
   return [saved ? '' : a.before, plan].filter((t) => t && !said.some((s) => s.includes(letters(t)))).join('\n\n')
 })
-export const answering = ref(false)
+/** Agents whose answer is on its way. Meanwhile, the others can be answered. */
+const onTheWay = reactive(new Set<string>())
+export const answering = computed(() => !!state.selected && onTheWay.has(state.selected))
 /** The person would rather answer on Claude Code's own screen, or has to. */
 const own = reactive(new Set<string>())
 /** Its screen shows nothing that can be made into buttons. */
@@ -175,14 +177,14 @@ async function answerOne(p: Pane, list: Question[], q: Question, a: Answer): Pro
 }
 
 /** Runs one answer to its end, and shows Claude Code's own screen when that does not go as expected. */
-async function carefully(work: (p: Pane) => Promise<void>): Promise<boolean> {
+async function carefully(work: (p: Pane, waits: () => boolean) => Promise<void>): Promise<boolean> {
   const s = asking.value
   if (!s || answering.value) return false
   const key = keyOf(s)
-  answering.value = true
+  onTheWay.add(key)
   try {
     const p = attach(s)
-    await work(p)
+    await work(p, () => state.sessions.some((x) => keyOf(x) === key && isAsking(x)))
     // Until Claude Code's list says so too, the card would come back for a moment.
     for (let i = 0; i < 12; i++) {
       const update = await window.api.refresh()
@@ -198,22 +200,22 @@ async function carefully(work: (p: Pane) => Promise<void>): Promise<boolean> {
   } catch (e) {
     own.add(key)
     if (!(e instanceof Lost)) fail(e)
-    else toast('This answer did not arrive. Please answer on the screen of Claude Code.')
+    else if (state.selected === key) toast('This answer did not arrive. Please answer on the screen of Claude Code.')
+    else toast(`The answer to “${displayName(s)}” did not arrive. Please open that agent and answer again.`)
     return false
   } finally {
-    answering.value = false
+    onTheWay.delete(key)
   }
 }
 
 /** single: there can be more questions, which come after this one. */
-export const answer = (list: Question[], answers: Answer[], single = false): Promise<boolean> => carefully(async (p) => {
+export const answer = (list: Question[], answers: Answer[], single = false): Promise<boolean> => carefully(async (p, waits) => {
   for (const [i, q] of list.entries()) await answerOne(p, list, q, answers[i])
   if (single) return
   // With several questions, Claude Code shows all answers once more.
   const review = (): Ask | undefined => { const now = read(p); return now && isReview(now) ? now : undefined }
-  const s = state.selected
   let seen = 0
-  const end = await until(p, () => review() ?? ((list.length === 1 ? ++seen > 4 : state.selected === s && !asking.value) && 'done'), 10000)
+  const end = await until(p, () => review() ?? ((list.length === 1 ? ++seen > 4 : !waits()) && 'done'), 10000)
   if (end === 'done') return
   await until(p, () => review()?.choices[0].here)
   await press(p, ENTER)
@@ -244,10 +246,13 @@ export async function reply(from: Ask, text: string): Promise<boolean> {
     })
   }
   const no = refusal(from)
-  if (!no || !(await choose(from, no.n))) return false
-  const p = pane.value
+  const key = state.selected
+  if (!no || !key || !(await choose(from, no.n))) return false
+  // The person may have gone on to another agent by now. The words are still for this one.
+  const s = state.sessions.find((x) => keyOf(x) === key)
+  const p = s && attach(s)
   for (let i = 0; i < 40 && p && promptGone(p); i++) await wait(100)
   // What can't be sent waits in the message box.
-  if (!(await submit(text))) insert(text)
+  if (!s || !(await submit(text, [], false, s))) keepFor(key, text)
   return true
 }

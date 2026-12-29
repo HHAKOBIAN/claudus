@@ -1,3 +1,4 @@
+import { BROWSERS, type BrowserId } from './browsers'
 import { isModel } from './models'
 import { EFFORTS, PERMISSION_MODES } from './types'
 
@@ -26,6 +27,8 @@ export interface Settings {
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
   files: Place
+  /** Opens links. Empty means the one this computer uses. */
+  browser: BrowserId | ''
   detail: Detail
   /** Claude's reasoning, as far as Claude Code gives a summary of it. */
   reasoning: boolean
@@ -55,7 +58,7 @@ export interface Settings {
 
 export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
-  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab',
+  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab', browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
   model: '', effort: '', permissionMode: '', remote: true, choices: true, updates: true, guided: false
 }
@@ -72,6 +75,7 @@ export function cleanSettings(value: unknown): Settings {
       : DEFAULTS.codeSize,
     background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background,
     files: one(v.files, PLACES.map((p) => p.key), DEFAULTS.files),
+    browser: one(v.browser, ['', ...BROWSERS.map((b) => b.id)], ''),
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), updates: yes('updates'), guided: yes('guided'),

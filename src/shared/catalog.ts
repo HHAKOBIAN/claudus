@@ -29,6 +29,8 @@ export interface CatalogItem {
   read: string
   /** Set for a tool: how Claude Code starts or reaches it. A skill is text. */
   server?: Server
+  /** Another program for the same tool, which people add by hand. */
+  also?: string
   /** How it is used. */
   use: string
   /** Messages to start with. */
@@ -50,7 +52,6 @@ const anthropic = (id: string, version: string, from = PLUGINS): Pick<CatalogIte
   runs: 'Nothing. It is text that Claude reads. Claude still asks you as usual before it runs something.',
   sends: 'Nothing.', needs: []
 })
-const HAVE = 'With a claude.ai account, Claude may have this one already. Send /skills in a chat to see.'
 
 export const CATALOG: CatalogItem[] = [
   {
@@ -87,7 +88,7 @@ export const CATALOG: CatalogItem[] = [
     id: 'context7', name: 'Context7', maker: 'Upstash', version: '1.0.0', read: '2026-12-28',
     source: 'https://github.com/upstash/context7',
     about: 'Current documentation of thousands of libraries, so Claude doesn\'t rely on what it remembers.',
-    server: { type: 'http', url: 'https://mcp.context7.com/mcp' },
+    server: { type: 'http', url: 'https://mcp.context7.com/mcp' }, also: '@upstash/context7-mcp',
     use: 'Claude looks things up by itself when it writes code with a library.',
     tries: [
       { title: 'Check my code against the docs', prompt: 'Look up the current documentation of the main libraries this project uses, in the versions it uses. Tell me where our code does something outdated or discouraged. Change nothing yet.' }
@@ -134,7 +135,7 @@ export const CATALOG: CatalogItem[] = [
     ],
     runs: 'Small Python programs that come with it. Claude may also want to install free Python packages, and asks you first.',
     sends: 'Nothing. Packages come from the Python package site.', needs: ['python'],
-    note: `${HAVE} Scanned PDFs need more programs. Claude says which.`
+    note: 'Scanned PDFs need more programs. Claude says which.'
   },
   {
     ...anthropic('xlsx', '719bc4d', SKILLS), name: 'Excel files',
@@ -146,7 +147,7 @@ export const CATALOG: CatalogItem[] = [
     ],
     runs: 'Small Python programs that come with it. To calculate formulas they start LibreOffice, if you have it. Claude may also want to install free Python packages, and asks you first.',
     sends: 'Nothing. Packages come from the Python package site.', needs: ['python'],
-    note: `${HAVE} Keep a copy of a file that matters, because it can be changed in place. Calculating formulas needs LibreOffice and does not work on Windows. Excel does it when you open the file.`
+    note: 'Keep a copy of a file that matters, because it can be changed in place. Calculating formulas needs LibreOffice and does not work on Windows. Excel does it when you open the file.'
   }
 ]
 
@@ -165,8 +166,9 @@ export interface Added {
 }
 export const isPluginId = (id: unknown): id is string => typeof id === 'string' && /^\w[\w.-]*@\w[\w.-]*$/.test(id)
 
+interface Row { id: string; name: string; from: string; scope: string; on: boolean; at: string; path: string; servers: Record<string, unknown>; version: string; error?: string }
 /** Reads the answer of "claude plugin list --json". Parts of Claude Code itself are left out. */
-export function parseAdded(json: string): Added[] {
+function rows(json: string): Row[] {
   let all: unknown
   try {
     all = JSON.parse(json)
@@ -175,11 +177,59 @@ export function parseAdded(json: string): Added[] {
   }
   if (!Array.isArray(all)) throw new Error('Claude Code did not say which tools it has.')
   return all.flatMap((p) => {
-    if (!isPluginId(p?.id) || p.scope !== 'user') return []
+    if (!isPluginId(p?.id)) return []
     const [name, from] = p.id.split('@')
     if (from === 'builtin') return []
-    const error = Array.isArray(p.errors) && typeof p.errors[0] === 'string' ? p.errors[0] : undefined
-    return [{ id: p.id, name, from, version: typeof p.version === 'string' && p.version !== 'unknown' ? p.version : '', on: p.enabled === true, error }]
+    const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+    return [{
+      id: p.id, name, from, scope: text(p.scope), at: text(p.projectPath), path: text(p.installPath), servers: record(p.mcpServers),
+      // Asked from outside the project, "enabled" says no for what is on in it.
+      on: (p.projectPath ? (p.projectEnabled ?? p.enabled) : p.enabled) === true,
+      version: p.version === 'unknown' ? '' : text(p.version), error: Array.isArray(p.errors) ? text(p.errors[0]) || undefined : undefined
+    }]
+  })
+}
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
+/** What was added for every project. This window can turn it off and remove it. */
+export const parseAdded = (json: string): Added[] =>
+  rows(json).flatMap(({ id, name, from, scope, version, on, error }) => (scope === 'user' ? [{ id, name, from, version, on, error }] : []))
+
+// ---- What Claude has from elsewhere ----
+
+/**
+ * Something from this list that Claude has without this window. Only that, and where it is: its settings can hold a password.
+ * account: from claude.ai. yours: added by hand. plugin: part of one with another name. project: only in the open project.
+ */
+export interface Found { id: string; where: 'account' | 'yours' | 'plugin' | 'project'; from: string }
+
+const packageOf = (s: Server): string => ('args' in s ? s.args.find((a) => !a.startsWith('-'))!.replace(/(?<=.)@.*$/, '') : '')
+const hostOf = (url: unknown): string => {
+  try {
+    return new URL(String(url)).host
+  } catch {
+    return ''
+  }
+}
+/** The tool that a server is, whoever added it: by its name, by the program it starts, or by its address. */
+export function serverItem(name: string, config: unknown): string | undefined {
+  const { command, args, url } = record(config)
+  const line = [command, ...(Array.isArray(args) ? args : [])].filter((w) => typeof w === 'string').join(' ').replaceAll('\\', '/')
+  const starts = (program: string): boolean => line.split(/\s+/).some((w) => new RegExp(`(?:^|/)${program}(?:[@/]|$)`).test(w))
+  return CATALOG.find((c) => c.server && (
+    c.id === name.toLowerCase() || [packageOf(c.server), c.also ?? ''].some((p) => p && starts(p)) || ('url' in c.server && hostOf(url) === hostOf(c.server.url))
+  ))?.id
+}
+export const serverItems = (servers: unknown, off: string[] = []): string[] =>
+  Object.entries(record(servers)).flatMap(([name, config]) => (off.includes(name) ? [] : (serverItem(name, config) ?? [])))
+
+/** Plugins that are on and can bring something from this list, except for what "parseAdded" says already. path: where their files are. */
+export function parseOthers(json: string, isHere: (path: string) => boolean): { name: string; list: string; where: 'plugin' | 'project'; path: string; items: string[] }[] {
+  return rows(json).flatMap(({ name, from, scope, on, at, path, servers }) => {
+    if (!on || (at && !isHere(at))) return []
+    const own = scope === 'user' ? [] : CATALOG.filter((c) => c.id === name).map((c) => c.id)
+    const items = [...new Set([...own, ...serverItems(servers)])].filter((id) => scope !== 'user' || id !== name)
+    return [{ name, list: from, where: at ? 'project' as const : 'plugin' as const, path, items }]
   })
 }
 
