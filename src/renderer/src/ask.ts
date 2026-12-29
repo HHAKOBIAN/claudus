@@ -56,18 +56,21 @@ watch(() => (asking.value && chatting.value ? state.selected : null), (key, befo
   unclear.value = false
   if (!key) return
   let since = 0
-  let last = ''
   let asked = 0
+  let blank = 0
   timer = setInterval(() => {
     let now = read(pane.value)
+    // While Claude Code draws, its screen is empty for a moment. The question is still the same then.
+    if (!now && ask.value && !answering.value) {
+      blank ||= Date.now()
+      if (Date.now() - blank < 3000) return
+    } else blank = 0
     if (now && isQuestion(now)) {
       // The conversation usually has this one too, a moment later.
       asked ||= Date.now()
       if (Date.now() - asked < 1500) now = undefined
     }
-    const text = JSON.stringify(now) ?? ''
-    if (text !== last) ask.value = now
-    last = text
+    if (JSON.stringify(now) !== JSON.stringify(ask.value)) ask.value = now
     // An agent that was only being read needs a few seconds before it draws anything.
     if (pane.value?.ready) since ||= Date.now()
     unclear.value = !now && (pane.value?.exit !== undefined || (!!since && Date.now() - since > 2500))
@@ -96,6 +99,19 @@ async function gone(p: Pane, there: () => unknown, ms = 8000): Promise<void> {
   await until(p, () => { seen = there() ? 0 : seen + 1; return seen > 3 }, ms)
 }
 
+/** Presses a key and waits until the screen shows what it did. False when nothing changes, as at the end of a list. */
+async function move(p: Pane, keys: string, get: () => Ask | undefined): Promise<boolean> {
+  const before = JSON.stringify(await until(p, get))
+  await press(p, keys)
+  try {
+    await until(p, () => { const now = get(); return now && JSON.stringify(now) !== before }, 4000)
+    return true
+  } catch (e) {
+    if (e instanceof Lost && p.exit === undefined) return false
+    throw e
+  }
+}
+
 export interface Answer { picks: number[]; own: string }
 
 /** Types an own answer into the line for it, which must be empty. */
@@ -122,8 +138,7 @@ async function answerOne(p: Pane, list: Question[], q: Question, a: Answer): Pro
   for (const way of [LEFT, RIGHT]) {
     for (let i = 0; i < list.length && !here(); i++) {
       await until(p, () => { const now = read(p); return now && (isReview(now) || list.some((x) => sameText(now.question, x.question))) }, 1500)
-      await press(p, way)
-      await wait(250)
+      if (!(await move(p, way, () => read(p)))) break
     }
   }
   const start = await until(p, here, 2000)
@@ -142,7 +157,8 @@ async function answerOne(p: Pane, list: Question[], q: Question, a: Answer): Pro
     return gone(p, here)
   }
   const set = async (n: number, on: boolean): Promise<void> => {
-    if (here()?.choices[n].on === on) return
+    // On a half drawn screen nobody knows, and then the key could take the tick away.
+    if ((await until(p, here)).choices[n].on === on) return
     await press(p, String(n + 1))
     await until(p, () => here()?.choices[n].on === on)
   }
@@ -150,14 +166,9 @@ async function answerOne(p: Pane, list: Question[], q: Question, a: Answer): Pro
   if (a.own) {
     await set(last - 1, true)
     await typeOwn(p, ownLine, a.own)
-    await press(p, ENTER)
-    await wait(200)
+    await move(p, ENTER, here)
   } else await set(last - 1, false)
-  for (let i = 0; i < last + 2 && !here()?.onward; i++) {
-    const before = JSON.stringify(here())
-    await press(p, DOWN)
-    await until(p, () => JSON.stringify(here()) !== before)
-  }
+  for (let i = 0; i < last + 2 && !(await until(p, here)).onward; i++) await move(p, DOWN, here)
   await until(p, () => here()?.onward)
   await press(p, ENTER)
   await gone(p, here)
@@ -180,6 +191,9 @@ async function carefully(work: (p: Pane) => Promise<void>): Promise<boolean> {
       await wait(250)
       if (read(p)) break
     }
+    // The next question can be there already. Showing it a second time would start its card again.
+    const now = read(p)
+    if (state.selected === key && now?.question !== ask.value?.question) ask.value = now
     return true
   } catch (e) {
     own.add(key)
@@ -197,8 +211,9 @@ export const answer = (list: Question[], answers: Answer[], single = false): Pro
   if (single) return
   // With several questions, Claude Code shows all answers once more.
   const review = (): Ask | undefined => { const now = read(p); return now && isReview(now) ? now : undefined }
+  const s = state.selected
   let seen = 0
-  const end = await until(p, () => review() ?? (++seen > (list.length > 1 ? 40 : 4) && 'done'))
+  const end = await until(p, () => review() ?? ((list.length === 1 ? ++seen > 4 : state.selected === s && !asking.value) && 'done'), 10000)
   if (end === 'done') return
   await until(p, () => review()?.choices[0].here)
   await press(p, ENTER)

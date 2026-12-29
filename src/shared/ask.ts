@@ -29,7 +29,7 @@ export interface Ask {
 
 const RULE = /^\s*[─━▔═]{12,}/
 const THIN = /^\s*[╌┄]{12,}\s*$/
-const CHOICE = /^\s*([❯>↑↓])?\s*(\d{1,2})\.\s+(?:\[([ ✔✓√xX])\]\s+)?(\S.*)$/
+const CHOICE = /^\s*([❯>↑↓])?\s*(\d{1,2})\.\s+(?:\[\s*([ ✔✓√xX])\s*\]\s+)?(\S.*)$/
 const ONWARD = /^\s*([❯>])?\s*(?:Next|Submit)\s*$/
 /** The last lines say which keys work. */
 const KEYS = /↑\/↓ to |\b(?:tab|enter|esc|space) to |\bctrl\+\w(?: \w)? to /
@@ -41,7 +41,8 @@ export function readAsk(screen: string): Ask | undefined {
   if (end < 0) return undefined
   const foot = lines.slice(end).filter((l) => l.trim() && !isRule(l)).map((l) => l.trim())
   // Under its normal prompt, Claude Code writes the mode and nothing about Esc.
-  if (foot.length > 2 || !/\besc to (?:cancel|close|exit|go back)$/i.test(foot.join(' '))) return undefined
+  // The name of the session comes last, on a line of its own when it does not fit.
+  if (foot.length > 3 || !/\besc to (?:cancel|close|exit|go back)(?![^]*[❯⏸⏵])/i.test(foot.join(' '))) return undefined
 
   const first = lines.findLastIndex((l, i) => i < end && CHOICE.exec(l)?.[2] === '1')
   if (first < 0) return undefined

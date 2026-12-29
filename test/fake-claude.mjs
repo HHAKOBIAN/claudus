@@ -104,6 +104,20 @@ function statusLine(s, used) {
 
 const MODES = [['⏸ manual mode on', 'default'], ['⏵⏵ accept edits on', 'acceptEdits'], ['⏸ plan mode on', 'plan'], ['⏵⏵ auto mode on', 'auto']]
 
+/** A slow computer shows a screen late and in pieces: STANDIN_SLOW=600 */
+const SLOW = Number(process.env.STANDIN_SLOW ?? 0)
+let drawing
+function show(text) {
+  if (!SLOW) return void process.stdout.write(text)
+  clearTimeout(drawing)
+  const parts = text.match(/[\s\S]{1,200}/g)
+  const next = () => {
+    process.stdout.write(parts.shift())
+    if (parts.length) drawing = setTimeout(next, SLOW / 20)
+  }
+  drawing = setTimeout(next, SLOW)
+}
+
 function attach(id) {
   const find = () => read('sessions.json').find((x) => x.id === id)
   const s = find()
@@ -127,7 +141,7 @@ function attach(id) {
     else if (screen === 'rc-on') out.push('Remote Control', '  Take this session with you.', '  ❯ 1. Enable Remote Control', '    2. Never mind', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-off') out.push('Remote Control', '  This session is available in the Claude mobile app.', `  ${choice === 0 ? '❯' : ' '} Disconnect this session`, `  ${choice === 1 ? '❯' : ' '} Continue`, dim('enter to select · esc to close'))
     else out.push(dim('─'.repeat(40)), `❯ ${typed ? typed.replaceAll('\n', '\r\n  ') : dim(find()?.hint ?? '')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}${said ? `   ◐ ${find().effort ?? 'high'}${find().ultracode ? ' · ultracode' : ''} · /effort` : ''}`)
-    process.stdout.write(out.join('\r\n'))
+    show(out.join('\r\n'))
   }
   const enter = () => {
     const text = typed.trim()

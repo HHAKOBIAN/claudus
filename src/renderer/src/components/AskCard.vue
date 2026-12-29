@@ -16,7 +16,11 @@ const own = ref('')
 const list = computed(() => questions.value?.questions)
 const q = computed(() => list.value?.[at.value])
 const mine = computed(() => answers.value[at.value])
-watch(() => questions.value?.id, () => {
+let last = ''
+watch(() => questions.value?.id, (id) => {
+  // It can be away for a moment, and then what was picked so far still counts.
+  if (!id || id === last) return
+  last = id
   at.value = 0
   answers.value = (list.value ?? []).map(() => ({ picks: [], own: '' }))
 }, { immediate: true })
@@ -47,7 +51,13 @@ const only = computed(() => list.value?.length === 1)
 /** One click is enough when there is one thing to choose. Otherwise the answers go out together. */
 const needsSend = computed(() => !!q.value && (!only.value || q.value.multi))
 
-const send = (): void => { if (list.value && all.value) void answer(list.value.map((x) => ({ ...x })), answers.value.map((a) => ({ picks: [...a.picks], own: a.own.trim() })), questions.value?.single) }
+function send(): void {
+  const asked = questions.value
+  if (!asked || !all.value) return
+  void answer(asked.questions.map((x) => ({ ...x })), answers.value.map((a) => ({ picks: [...a.picks], own: a.own.trim() })), asked.single)
+    // The same question can come again later, without these answers.
+    .then((ok) => { if (ok && last === asked.id) last = '' })
+}
 function onward(): void {
   const next = answers.value.findIndex((a) => !done(a))
   if (next >= 0) at.value = next

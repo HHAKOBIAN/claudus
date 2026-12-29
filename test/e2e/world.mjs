@@ -156,7 +156,9 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
         console.log('ok   ', name)
       } catch (e) {
         await shot(`failure-${part}`).catch(() => {})
-        console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
+        // The picture stays on the computer that made it, and often that is one nobody can look at.
+        const seen = await page.evaluate(() => [...document.querySelectorAll('.toast, .card, .terms.dock .xterm-rows')].map((x) => x.innerText.replace(/\n\s*\n+/g, '\n').trim()).join('\n---\n').slice(-3000)).catch(() => '')
+        console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nOn screen: ${seen}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
         // Closing it the normal way could wait forever on a question about unsaved changes.
         kill()
         process.exit(1)

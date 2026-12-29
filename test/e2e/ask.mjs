@@ -5,7 +5,7 @@ import { ASKS } from '../fake-questions.mjs'
 import { open } from './world.mjs'
 
 const w = await open('ask')
-const { page, step, until, agent, log, shot, state, profile, refresh, sent, typedInto, tree } = w
+const { app, page, step, until, agent, log, shot, state, profile, refresh, sent, typedInto, tree } = w
 const messages = page.getByRole('log')
 const box = page.getByRole('textbox', { name: 'Message' })
 const card = page.locator('.card')
@@ -86,7 +86,13 @@ await step('asks one after another when the conversation does not have the quest
   await page.waitForTimeout(600)
   await card.getByRole('radio', { name: /PostgreSQL/ }).click()
   await card.getByText('Which extras do you want?').waitFor()
+  // For a moment the card takes no click that was meant for what was there before.
+  await page.waitForTimeout(600)
   await card.getByRole('checkbox', { name: /Docs/ }).click()
+  // Claude Code draws everything again, and what was picked stays.
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; const [x, y] = w.getSize(); w.setSize(x - 120, y) })
+  await page.waitForTimeout(1200)
+  assert.equal(await card.getByRole('checkbox', { name: /Docs/ }).getAttribute('aria-checked'), 'true')
   await own.fill('A CI job')
   await shot('ask-screen')
   await card.getByRole('button', { name: 'Send answer' }).click()
