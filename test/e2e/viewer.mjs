@@ -168,6 +168,26 @@ await step('opens a page that Claude published in a tab, and its newer version i
   assert.equal(await page.locator('.strip').filter({ visible: true }).getByRole('button', { name: 'Sales in 2026', exact: true }).count(), 1)
   await shot('published')
 })
+await step('never leaves a page empty, however fast someone goes back and forth while it loads', async () => {
+  const url = 'https://claude.ai/artifact/0b1c2d3e-aaaa-4bbb-8ccc-123456789012'
+  const cdp = await page.context().newCDPSession(page)
+  // On a fast computer it is there before anybody can click.
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  for (const [n, clicks] of [0, 1, 2, 3].entries()) {
+    await chatTab.click()
+    did(`b${n}`, 'mcp__claude-artifacts__edit_version', { slug: 'x', edits: [{ old_text: n ? `Try ${n - 1} ` : 'Second ', new_text: `Try ${n} ` }] }, JSON.stringify({ url }))
+    say(`Changed again: [try ${n}](${url}).`)
+    await chat.getByRole('link', { name: `try ${n}`, exact: true }).click()
+    await page.evaluate(async (clicks) => {
+      for (let i = 0; i < clicks; i++) for (const name of ['Chat', 'Sales in 2026']) {
+        [...document.querySelectorAll('.strip button')].find((b) => b.checkVisibility() && b.textContent.trim() === name)?.click()
+        await new Promise((r) => setTimeout(r, 15))
+      }
+    }, clicks)
+    await inPage('Sales in 2026').getByText(`Try ${n} version`).waitFor()
+  }
+  await cdp.detach()
+})
 await step('sends you to claude.ai for a page that is not on this computer', async () => {
   const url = 'https://claude.ai/artifact/ffffffff-aaaa-4bbb-8ccc-123456789012'
   await chatTab.click()

@@ -94,7 +94,36 @@ if (view.value.look === 'markdown') {
   onBeforeUnmount(() => { changes?.dispose(); clearTimeout(timer) })
 }
 
-// ---- Pages ----
+// ---- Pages and PDFs ----
+
+const frame = ref<HTMLIFrameElement>()
+const inView = computed(() => seen.value === props.doc)
+const address = computed(() => (view.value.look === 'pdf' ? `${view.value.url}#navpanes=0&view=FitH` : view.value.look === 'page' ? view.value.url : ''))
+const src = ref<string>()
+const turn = ref(0)
+let loading = false
+let moved = false
+/** Chromium can leave a page empty that loads just when it comes into view. So it comes into view first, and loads then. */
+async function load(): Promise<void> {
+  await nextTick()
+  if (!inView.value || !frame.value || !address.value || src.value === address.value) return
+  // Makes it take its place now, and not together with the loading.
+  frame.value.getBoundingClientRect()
+  loading = true
+  moved = false
+  src.value = address.value
+}
+function arrived(): void {
+  if (!src.value) return
+  loading = false
+  if (!moved) return
+  // It was hidden or shown in the middle of it, so it starts again in a new frame.
+  moved = false
+  src.value = undefined
+  turn.value++
+  void load()
+}
+watch([inView, address], ([now], [before]) => { moved ||= loading && now !== before; void load() }, { immediate: true, flush: 'post' })
 
 const later = ref(false)
 const some = computed(() => {
@@ -124,7 +153,7 @@ const claude = (): void => void (props.doc.page && window.api.openLink(props.doc
       <MarkdownFile v-else :text="text" :root="doc.root" :path="doc.path" />
     </div>
     <!-- The reader of Chromium. It does not start in a sandboxed frame, and this address only ever gives a PDF. -->
-    <iframe v-else-if="view.look === 'pdf'" class="frame" :src="`${view.url}#navpanes=0&view=FitH`" :title="name" />
+    <iframe v-else-if="view.look === 'pdf'" ref="frame" :key="turn" class="frame" :src="src" :title="name" @load="arrived" />
     <template v-else>
       <div v-if="view.hosts.length && !view.online && !later" class="ask" role="status">
         <span>This page wants to load parts from {{ some }}. Without them it can look different.</span>
@@ -136,7 +165,7 @@ const claude = (): void => void (props.doc.page && window.api.openLink(props.doc
         <button class="btn" @click="claude">Open on claude.ai</button>
       </div>
       <!-- It has an origin of its own, so with "allow-same-origin" it can remember things and still not reach this window. -->
-      <iframe class="frame page" :src="view.url" :title="name" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
+      <iframe ref="frame" :key="turn" class="frame page" :src="src" :title="name" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" @load="arrived" />
     </template>
   </div>
 </template>
