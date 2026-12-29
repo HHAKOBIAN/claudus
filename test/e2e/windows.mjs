@@ -180,9 +180,18 @@ await step('opens folders the way that was chosen for always', async () => {
   await until('saved', () => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).openIn === 'new')
 })
 await step('a new window starts empty, and closing one leaves the others alone', async () => {
+  // As on a small screen, where one window takes all the room.
+  const before = await app.evaluate(({ BrowserWindow, screen }) => BrowserWindow.getAllWindows().map((x) => {
+    const was = x.getBounds()
+    x.setBounds(screen.getDisplayMatching(was).workArea)
+    return { id: x.id, was }
+  }))
   const empty = await w.another(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((i) => i.label === 'File').submenu.items.find((i) => i.label === 'New Window').click()))
   await empty.getByText('agents need you').first().waitFor()
   await until('three', async () => (await count()) === 3)
+  const [now, ...others] = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => b.id - a.id).map((x) => x.getBounds()))
+  assert.ok(others.every((b) => now.x > b.x && now.y > b.y), `the full ones stay in sight: ${JSON.stringify([now, ...others])}`)
+  await app.evaluate(({ BrowserWindow }, all) => all.forEach(({ id, was }) => BrowserWindow.fromId(id).setBounds(was)), before)
   await empty.evaluate(() => window.close())
   await until('two', async () => (await count()) === 2)
   await refresh()

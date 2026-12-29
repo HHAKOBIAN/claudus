@@ -1,6 +1,7 @@
 import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'electron'
 import { statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { beside } from '../shared/place'
 import * as browsers from './browsers'
 import { isInside } from './roots'
 import { get as settings } from './settings'
@@ -78,7 +79,8 @@ export function remembered(): Start[] {
   return projects.length ? projects : list.slice(-1)
 }
 
-/** Where it was, unless that screen is gone. Otherwise a little below the last window, which else would be hidden. */
+const LEAST = { width: 900, height: 560 }
+/** Where it was, unless that screen is gone. Otherwise next to the last window, which else would be hidden. */
 function placeFor(bounds?: Rectangle): Partial<Rectangle> {
   if (bounds) {
     const { workArea: a } = screen.getDisplayMatching(bounds)
@@ -87,9 +89,7 @@ function placeFor(bounds?: Rectangle): Partial<Rectangle> {
   }
   const before = last()?.win.getNormalBounds()
   if (!before) return { width: 1480, height: 920 }
-  const { workArea: a } = screen.getDisplayMatching(before)
-  const step = (from: number, size: number, start: number, room: number): number => (from + 28 + size > start + room ? start : from + 28)
-  return { ...before, x: step(before.x, before.width, a.x, a.width), y: step(before.y, before.height, a.y, a.height) }
+  return beside(before, screen.getDisplayMatching(before).workArea, LEAST)
 }
 
 export interface Hooks {
@@ -101,7 +101,7 @@ export interface Hooks {
 }
 export function create({ folder = '', only = settings().only, agent = '', bounds, maximized }: Start, hooks: Hooks): Win {
   const win = new BrowserWindow({
-    ...placeFor(bounds), minWidth: 900, minHeight: 560,
+    ...placeFor(bounds), minWidth: LEAST.width, minHeight: LEAST.height,
     backgroundColor: settings().background,
     title: 'Claudus',
     titleBarStyle: mac ? 'hiddenInset' : 'default',

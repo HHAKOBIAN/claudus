@@ -15,6 +15,7 @@ import { COMMANDS } from '../src/shared/commands'
 import { parseContext } from '../src/shared/context'
 import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions'
 import { rank } from '../src/shared/fuzzy'
+import { beside, type Box } from '../src/shared/place'
 import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
 import { bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
@@ -456,6 +457,30 @@ describe('commands', () => {
   })
 })
 
+describe('the place of a new window', () => {
+  const least = { width: 900, height: 560 }
+  const box = (x: number, y: number, width: number, height: number): Box => ({ x, y, width, height })
+  it('is a little further down, in the same size, while there is room', () => {
+    expect(beside(box(100, 50, 1480, 920), box(0, 25, 2560, 1415), least)).toEqual(box(128, 78, 1480, 920))
+    expect(beside(box(1060, 50, 1480, 920), box(0, 25, 2560, 1415), least)).toEqual(box(0, 78, 1480, 920))
+  })
+  it('gets smaller next to a window that fills the screen', () => {
+    expect(beside(box(0, 0, 1024, 768), box(0, 0, 1024, 728), least)).toEqual(box(28, 28, 996, 700))
+    expect(beside(box(-228, -76, 1480, 920), box(0, 0, 1024, 768), least)).toEqual(box(28, 28, 996, 740))
+  })
+  it.each([[1024, 768], [1280, 720], [1366, 728], [1440, 875], [1920, 1040]])('never covers the last window or leaves a screen of %i×%i', (width, height) => {
+    const area = box(1440, 25, width, height)
+    let last = box(1440, 25, Math.min(1480, width), Math.min(920, height))
+    for (let n = 0; n < 40; n++) {
+      const now = beside(last, area, least)
+      const inside = (a: Box, b: Box): boolean => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height
+      expect(inside(last, now)).toBe(false)
+      expect(inside(now, area)).toBe(true)
+      expect(now.width >= least.width && now.height >= least.height).toBe(true)
+      last = now
+    }
+  })
+})
 describe('updates', () => {
   it('says what went wrong and what to do', () => {
     expect(explainUpdate('net::ERR_INTERNET_DISCONNECTED')).toMatch(/no connection/)
