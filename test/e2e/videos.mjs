@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { open } from './world.mjs'
 
@@ -187,9 +187,25 @@ await step('takes files that are dropped on the chat', async () => {
   await box.press('Enter')
   await until('sent', () => sent('aaaa1111').length === 4)
   const text = sent('aaaa1111')[3]
-  assert.ok(text.startsWith(at('shot.png')), 'the image, as Claude Code takes images')
+  // The first line that was typed is the image, as Claude Code takes images. On Windows the folder of this test is one for
+  // temporary files, and from there it is copied.
+  const image = text.slice(0, text.indexOf('.png') + 4)
+  assert.equal(image === at('shot.png'), !/[\\/](Temp|TemporaryItems)[\\/]/i.test(at('shot.png')), image)
+  assert.deepEqual(readFileSync(image), readFileSync(at('shot.png')))
   assert.ok(text.includes(`@"${at('my notes.txt')}" @src/price.ts All of these\n\n<video name="cart.mp4"`), text)
   assert.equal(await tag('').count(), 0)
+})
+await step('keeps a copy of a picture that is only there for a moment', async () => {
+  // Where the preview of a new screenshot is when it is dragged from the corner of the screen.
+  mkdirSync(at('TemporaryItems/shots'), { recursive: true })
+  const passing = at('TemporaryItems/shots/Screenshot.png')
+  writeFileSync(passing, readFileSync(at('shot.png')))
+  await drag([passing], ['dragover', 'drop'])
+  await tag('Image').waitFor()
+  const kept = await tag('Image').getAttribute('title')
+  assert.notEqual(kept, passing)
+  assert.deepEqual(readFileSync(kept), readFileSync(passing))
+  await page.getByRole('button', { name: 'Remove image' }).click()
 })
 await step('takes a pasted video, also one that is no file yet', async () => {
   await page.evaluate(async (bytes) => {
@@ -197,7 +213,7 @@ await step('takes a pasted video, also one that is no file yet', async () => {
     data.items.add(new File([new Uint8Array(bytes)], 'clip.mp4', { type: 'video/mp4' }))
     data.items.add(new File(['x'], 'loose.txt', { type: 'text/plain' }))
     document.querySelector('.composer textarea').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
-  }, [...(await import('node:fs')).readFileSync(cart)])
+  }, [...readFileSync(cart)])
   await tag('clip.mp4').waitFor()
   await page.locator('.toast', { hasText: 'loose.txt is not a file on this computer yet' }).waitFor()
   await tag('0:13').waitFor()
