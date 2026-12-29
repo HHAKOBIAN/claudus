@@ -45,6 +45,11 @@ await step('copies a path from an answer, or shows it', async () => {
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
 })
+await step('shows a path on Windows with all its backslashes', async () => {
+  say('See C:\\shop\\.claude\\_x\\a.md and ~\\.claude\\b.md. Only 3 \\* 4 \\& 5\\. &lt;b&gt; is \\&lt;. [Link](C:\\shop\\.env)')
+  await chat.getByText('See C:\\shop\\.claude\\_x\\a.md and ~\\.claude\\b.md. Only 3 * 4 & 5. <b> is &lt;. Link').waitFor()
+  await until('the link is whole', async () => (await chat.getByRole('link', { name: 'Link', exact: true }).getAttribute('href')) === 'C:\\shop\\.env')
+})
 await step('opens text of the project here, and the menu for everything else', async () => {
   await path('src/price.ts:2').click()
   await entry('Open here').click()

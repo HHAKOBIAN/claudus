@@ -1,6 +1,6 @@
 import { lexer, type Token, type Tokens } from 'marked'
 import { computed, defineComponent, h, type VNode, type VNodeChild } from 'vue'
-import { atPaths, linked, written } from '../../shared/paths'
+import { atPaths, linked, target, unescaped, written } from '../../shared/paths'
 import { hidden, isCommand, snippetOf } from '../../shared/snippets'
 import { monaco } from './monaco'
 import { openPath, pathMenu, pathOf } from './paths'
@@ -98,12 +98,27 @@ let linking = false
 function link(t: Tokens.Link): VNode {
   linking = true
   try {
-    return anchor(t.href, inline(t.tokens))
+    return anchor(target(t.raw, t.href), inline(t.tokens))
   } finally {
     linking = false
   }
 }
-const inline = (tokens: Token[] | undefined): VNodeChild[] => (tokens ?? []).map(one)
+/** Text and the escaped letters in it as one, so that a path stays whole. */
+function joined(tokens: Token[]): Token[] {
+  const out: Token[] = []
+  for (const t of tokens) {
+    const last = out.at(-1)
+    const before = last?.type === 'text' && !last.tokens ? last : undefined
+    if (t.type !== 'escape' && (t.type !== 'text' || t.tokens)) out.push(t)
+    else {
+      const add = t.type === 'text' ? t.text : unescaped(before?.text ?? '', t.raw).replace('&', '&amp;')
+      if (before) out[out.length - 1] = { ...before, text: before.text + add }
+      else out.push({ type: 'text', raw: t.raw, text: add })
+    }
+  }
+  return out
+}
+const inline = (tokens: Token[] | undefined): VNodeChild[] => joined(tokens ?? []).map(one)
 function one(t: Token): VNodeChild {
   switch (t.type) {
     case 'space': case 'def': return null

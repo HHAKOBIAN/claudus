@@ -52,6 +52,14 @@ export function atPaths(text: string): string[] {
   return out
 }
 
+const WINDOWS = /(?:^|[\s("'])(?:[A-Za-z]:|~|\.{1,2})\\\S*$/
+/** Markdown takes "\." for a dot. In "C:\shop\.env" the "\" belongs to the path. before: the text up to there. */
+export function unescaped(before: string, raw: string): string {
+  return /^\\[^\\/*?:"<>|`]$/.test(raw) && WINDOWS.test(`${before.slice(-500)}\\`) ? raw : raw.slice(1)
+}
+/** Where a link leads, with every "\" of a path on Windows. */
+export const target = (raw: string, href: string): string => /\]\(<?([A-Za-z]:(?:\\[^\\<>"\n]+)+)>?\)$/.exec(raw)?.[1] ?? href
+
 /** All that can be a path in an answer, as code, as a link or in a sentence. */
 export function namesIn(markdown: string): string[] {
   const all = new Set<string>()

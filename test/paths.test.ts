@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeF
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { atPaths, isForPerson, isRemote, linked, namesIn, opensHere, sizeText, written, type Found } from '../src/shared/paths'
+import { atPaths, isForPerson, isRemote, linked, namesIn, opensHere, sizeText, target, unescaped, written, type Found } from '../src/shared/paths'
 
 const calls = vi.hoisted(() => [] as string[][])
 vi.mock('electron', () => ({
@@ -20,6 +20,13 @@ describe('paths in an answer', () => {
     for (const s of ['/tmp/a b/report.pdf', '~/x', './run', 'C:\\Users\\ada\\x.txt', 'C:/Users/ada', 'app/[slug].vue', 'price.ts', '.env', 'Makefile', 'src/']) expect(written(s)).toBe(s)
     expect(written('file:///Users/ada/My%20report.pdf')).toBe('/Users/ada/My report.pdf')
     expect(written('file:///C:/Users/ada/x.pdf')).toBe('C:/Users/ada/x.pdf')
+  })
+  it('keeps the backslashes of a path on Windows, which Markdown takes out', () => {
+    for (const before of ['See C:\\shop', 'C:', '(~', 'in .\\a\\b', `${'x '.repeat(2000)}D:\\a`]) for (const c of '._#(-') expect(unescaped(before, `\\${c}`)).toBe(`\\${c}`)
+    for (const [before, raw] of [['1', '\\.'], ['', '\\_'], ['C:\\shop and 1', '\\.'], ['C:\\shop', '\\*'], ['C:', '\\\\'], ['abc:\\x', '\\.']]) expect(unescaped(before, raw)).toBe(raw.slice(1))
+    expect(target('[a](<C:\\my shop\\.env>)', 'C:\\my shop.env')).toBe('C:\\my shop\\.env')
+    expect(target('[a](C:\\shop\\.claude\\x.md)', '?')).toBe('C:\\shop\\.claude\\x.md')
+    for (const raw of ['[a](src/x.ts)', '[a](https://example.com/C:\\x)', '[a](C:\\\\shop\\\\x.md)', '[C:\\x]: y']) expect(target(raw, '?')).toBe('?')
   })
   it('leaves everything else alone', () => {
     for (const s of ['', '.', '..', '/', '~', './', 'price', 'formatPrice()?', 'https://example.com/a.ts', 'localhost:5173/cart', '10:30', 'mailto:ada@example.com', 'a\nb.ts', '<name>/x', 'src/*.ts', 'file:///%E0%A4%A']) expect(written(s)).toBe('')
