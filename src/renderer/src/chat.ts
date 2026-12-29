@@ -63,10 +63,12 @@ export const composer = { focus: (): void => {} }
 export function insert(text: string): void {
   const d = draft.value
   d.text = d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text
+  state.front = 'chat'
   composer.focus()
 }
 export function addRef(ref: string): void {
   if (!draft.value.refs.includes(ref)) draft.value.refs.push(ref)
+  state.front = 'chat'
   composer.focus()
 }
 

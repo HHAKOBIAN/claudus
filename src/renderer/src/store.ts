@@ -4,7 +4,7 @@ import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
-export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | null
+export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | null
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {
@@ -33,6 +33,8 @@ export interface Pane {
   url?: string
   /** The person asked it to end. */
   stopping?: boolean
+  /** Shown in the setup guide, and not in the window behind it. */
+  guide?: boolean
 }
 
 const NO_GIT: GitInfo = { isRepo: false, branch: '', base: '', changes: [] }
@@ -55,6 +57,8 @@ export const state = reactive({
   diffMode: 'uncommitted' as DiffMode,
   panes: [] as Pane[],
   activeExtra: null as string | null,
+  /** What is on top when a file opens in the chat's window. */
+  front: 'chat' as 'chat' | 'file',
   shells: [] as Pane[],
   activeShell: null as string | null,
   showTerminal: false,
@@ -133,6 +137,7 @@ function addPane(req: PtyRequest, title: string, paneRoot: string, agent?: strin
 export function select(key: string): void {
   const s = state.sessions.find((x) => keyOf(x) === key)
   if (!s) return
+  state.front = 'chat'
   state.selected = key
   state.subagent = ''
   state.activeExtra = null
@@ -197,6 +202,7 @@ export function reviewChanges(): void {
 }
 
 export function openFolder(path: string): void {
+  state.front = 'chat'
   state.selected = null
   state.subagent = ''
   state.activeExtra = null
@@ -206,15 +212,21 @@ export function openFolder(path: string): void {
 /** Opens an earlier conversation. Nothing runs until a message is sent. */
 export function openPast(c: PastChat): void {
   state.past = { kind: 'past', sessionId: c.sessionId, cwd: c.cwd, name: c.title, startedAt: c.at, state: 'stopped' }
+  state.front = 'chat'
   state.selected = c.sessionId
   state.subagent = ''
   state.activeExtra = null
 }
 
+function showExtra(pane: Pane): void {
+  state.front = 'chat'
+  state.activeExtra = pane.id
+}
+
 /** Starts an agent, or continues an earlier conversation as one. */
 export function dispatch(at: string, agent: NewAgent, resume?: { sessionId: string; copy: boolean }): void {
   const pane = addPane({ kind: 'dispatch', root: at, ...agent, resume }, agent.name || 'Starting', at)
-  state.activeExtra = pane.id
+  showExtra(pane)
   void watchStart(pane)
 }
 
@@ -234,21 +246,26 @@ async function watchStart(pane: Pane): Promise<void> {
 export const hooks = { started: (_key: string, _text: string): void => {} }
 
 export function runDoctor(at: string): void {
-  state.activeExtra = addPane({ kind: 'claude', root: at, what: 'doctor' }, 'Installation check', at).id
+  showExtra(addPane({ kind: 'claude', root: at, what: 'doctor' }, 'Installation check', at))
 }
 
 let signedIn: { id: string; done: (ok: boolean, id: string) => void } | undefined
 /** Runs Claude Code's own sign-in. Everything happens there and in the browser. */
-export function login(console: boolean, done: (ok: boolean, id: string) => void): void {
+export function login(console: boolean, done: (ok: boolean, id: string) => void, guide = false): void {
   const old = state.panes.find((p) => p.req.kind === 'login' && p.exit === undefined)
   if (old) closePane(old.id)
   const pane = addPane({ kind: 'login', console }, 'Sign in', '')
   signedIn = { id: pane.id, done }
-  state.activeExtra = pane.id
+  if (guide) pane.guide = true
+  else showExtra(pane)
+}
+/** Runs Anthropic's installer. Only the setup guide does. */
+export function installClaude(): void {
+  addPane({ kind: 'install' }, 'Install Claude Code', '').guide = true
 }
 
 export function openClaude(at: string): void {
-  state.activeExtra = addPane({ kind: 'claude', root: at, what: 'session' }, 'Claude Code', at).id
+  showExtra(addPane({ kind: 'claude', root: at, what: 'session' }, 'Claude Code', at))
 }
 
 export async function paneExited(pane: Pane, code: number, agent?: string): Promise<void> {
@@ -263,10 +280,15 @@ export async function paneExited(pane: Pane, code: number, agent?: string): Prom
     if (!agent) break
   }
   const wasShown = state.activeExtra === pane.id
+  // Whoever opened a file while the agent was starting goes on reading it.
+  const { front } = state
   closePane(pane.id)
   if (!s) return toast('Started. It appears in the list in a moment.')
   hooks.started(keyOf(s), pane.req.prompt)
-  if (wasShown) select(keyOf(s))
+  if (wasShown) {
+    select(keyOf(s))
+    state.front = front
+  }
 }
 
 export async function removeAgent(s: Session): Promise<void> {

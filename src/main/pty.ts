@@ -2,6 +2,7 @@ import { spawn, type IPty } from 'node-pty'
 import { isModel } from '../shared/models'
 import { EFFORTS, PERMISSION_MODES, type NewAgent, type PtyExit, type PtyRequest } from '../shared/types'
 import { dispatchedId } from '../shared/sessions'
+import { installCommand } from '../shared/setup'
 import { homedir } from 'node:os'
 import { agentSettings } from './claude'
 import { claudePath, shellEnv } from './env'
@@ -79,6 +80,13 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       return { file: await claudePath(), args: ['--settings', await agentSettings(req), ...(settings().choices ? [`--append-system-prompt=${ASK}`] : []), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
+    case 'install': {
+      const command = process.env.CLAUDUS_INSTALL ?? installCommand(process.platform)
+      return process.platform === 'win32'
+        ? { file: 'powershell.exe', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], cwd: homedir() }
+        // Without pipefail, a download that fails would look like an installation that worked.
+        : { file: '/bin/bash', args: ['-o', 'pipefail', '-c', command], cwd: homedir() }
+    }
     case 'claude':
       return { file: await claudePath(), args: req.what === 'doctor' ? ['doctor'] : [], cwd: checkRoot(req.root) }
     case 'shell': {

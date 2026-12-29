@@ -6,7 +6,7 @@ const mac = window.api.platform === 'darwin'
 const m = mac ? '⌘' : 'Ctrl+Shift+'
 const keys: [string, string][] = [
   ['Run a command or find anything', `${m}K`], ['New chat', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
-  ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Run the project', `${m}R`], ['Build it', `${m}B`], ['Files', `${m}E`],
+  ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Run the project', `${m}R`], ['Build it', `${m}B`], ['Files', `${m}E`], ['Next tab', 'Ctrl+Tab'],
   ['Settings', `${m},`], ['Extensions', mac ? '⇧⌘X' : 'Ctrl+Shift+X'], ['Stop the answer', 'Esc'], ['New line in a message', mac ? '⇧↩' : 'Shift+Enter']
 ]
 </script>
@@ -20,8 +20,10 @@ const keys: [string, string][] = [
       <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Look at Changes, then send the next message.</dd></div>
       <div><dt><span class="dot" />Ended</dt><dd>Stopped. Sending a message starts it again.</dd></div>
     </dl>
+    <p class="guide"><button class="link" @click="state.overlay = 'setup'">Open the setup guide</button> <span class="dim">for Claude Code, your sign-in, the look, tools, and a check of your setup.</span></p>
     <h3>Good to know</h3>
     <ul class="tips">
+      <li>A file opens as a tab next to the chat. The button at the right of the tabs shows both at once, or gives the file more room.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
@@ -38,6 +40,8 @@ const keys: [string, string][] = [
 <style scoped>
 h3 { margin: 18px 0 6px; font-weight: 600; color: var(--strong); }
 .states { margin-top: 12px; }
+.guide { margin-top: 10px; }
+.link { color: var(--accent); }
 .states div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 5px 0; }
 .states dt { display: flex; align-items: center; gap: 8px; color: var(--strong); }
 .states dd { color: var(--dim); }

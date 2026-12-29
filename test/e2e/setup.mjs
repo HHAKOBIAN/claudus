@@ -1,0 +1,134 @@
+// The setup guide on a new computer: without Claude Code, without a sign-in, and without anything chosen yet.
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { open } from './world.mjs'
+
+const windows = process.platform === 'win32'
+const standIn = resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs')
+const w = await open('setup', {
+  signedIn: false, settings: null, sessions: false,
+  env: (at) => {
+    mkdirSync(at('bin'))
+    const [to, net, odd] = [at(windows ? 'bin/claude.exe' : 'bin/claude'), at('online'), at('elsewhere')]
+    return {
+      CLAUDUS_CLAUDE: to,
+      // In place of Anthropic's installer, which needs the internet. This one needs a file.
+      CLAUDUS_INSTALL: windows
+        ? `if (Test-Path '${odd}') { echo 'Installed elsewhere' } elseif (Test-Path '${net}') { Copy-Item '${standIn}' '${to}'; echo 'Installed' } else { echo 'Could not reach the server'; exit 1 }`
+        : `if [ -e '${odd}' ]; then echo Installed elsewhere; elif [ -e '${net}' ]; then ln -s '${standIn}' '${to}'; echo Installed; else echo 'Could not reach the server'; exit 1; fi`
+    }
+  }
+})
+const { app, page, step, until, menu, shot, profile, repo, dispatched, log } = w
+const guide = page.getByRole('dialog', { name: 'Set up Claudus' })
+const next = guide.getByRole('button', { name: 'Next', exact: true })
+const saved = () => (existsSync(join(profile, 'settings.json')) ? JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')) : {})
+const heading = (name) => guide.getByRole('heading', { name }).waitFor()
+
+await step('welcomes a new install, and says that Claude Code is missing', async () => {
+  await heading('Welcome to Claudus')
+  await guide.getByText('It is not on this computer yet. Anthropic makes it').waitFor()
+  await guide.getByText(windows ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash').waitFor()
+  await guide.getByText('Comes after Claude Code.').waitFor()
+  await shot('setup-missing')
+  await guide.getByRole('button', { name: 'Tools and skills' }).click()
+  await guide.getByText('These need Claude Code.').waitFor()
+  assert.ok(await guide.getByRole('button', { name: 'Add Playwright' }).isDisabled())
+  await guide.getByRole('button', { name: 'Install it first' }).click()
+})
+await step('installs Claude Code, and says so when that fails', async () => {
+  await guide.getByRole('button', { name: 'Install it' }).click()
+  await guide.getByText('The installer stopped. The reason is below.').waitFor()
+  await guide.locator('.xterm-rows').getByText('Could not reach the server').waitFor()
+  await shot('setup-failed')
+  writeFileSync(w.at('elsewhere'), '')
+  await guide.getByRole('button', { name: 'Install it' }).click()
+  await guide.getByText('The installer finished, but Claude Code was not found.').waitFor()
+  rmSync(w.at('elsewhere'))
+  writeFileSync(w.at('online'), '')
+  await guide.getByRole('button', { name: 'Install it' }).click()
+  await guide.getByText('Version 2.1.358 is on this computer.').waitFor()
+  await until('the installer is gone', async () => (await guide.locator('.term').count()) === 0)
+})
+await step('signs in with Claude Code itself', async () => {
+  await guide.getByRole('button', { name: 'Do this later' }).waitFor()
+  await guide.getByRole('button', { name: 'Sign in with Claude' }).click()
+  await guide.locator('.xterm-rows').getByText('Opening your browser to sign in').waitFor()
+  await guide.getByText('Signed in as grace@example.com, Pro.').waitFor()
+  await until('the sign-in is gone', async () => (await guide.locator('.term').count()) === 0)
+  await shot('setup-claude')
+  await next.click()
+})
+await step('sets the look, where files open and how chats work', async () => {
+  await heading('How should it look?')
+  await guide.getByRole('radio', { name: 'Light' }).click()
+  await until('light', () => page.evaluate(() => document.documentElement.style.colorScheme === 'light'))
+  await shot('setup-look')
+  await guide.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await next.click()
+  await heading('Where should files open?')
+  assert.equal(await guide.getByRole('radio', { name: /^Tab/ }).getAttribute('aria-checked'), 'true')
+  await shot('setup-files')
+  await guide.getByRole('radio', { name: /^Large/ }).click()
+  await next.click()
+  await heading('How do you want to work with Claude?')
+  await guide.getByRole('radio', { name: /^Everything/ }).click()
+  await guide.getByRole('radio', { name: /^Accept edits/ }).click()
+  await guide.getByRole('switch', { name: /^Notify me/ }).click()
+  await shot('setup-chats')
+  await until('saved', () => { const s = saved(); return s.files === 'over' && s.detail === 'all' && s.permissionMode === 'acceptEdits' && s.notify === false && s.guided === false })
+  await next.click()
+})
+await step('adds a skill', async () => {
+  await heading('Give Claude more to work with')
+  await guide.getByRole('button', { name: 'Add Frontend design' }).click()
+  await guide.getByText('Added').waitFor()
+  assert.ok(log().some((l) => l.plugin?.join(' ') === 'install frontend-design@claudus --json'))
+  await shot('setup-tools')
+  await next.click()
+})
+await step('opens the project, and asks before it starts the check', async () => {
+  await heading('Open your project')
+  const check = guide.getByRole('button', { name: 'Check my setup' })
+  assert.ok(await check.isDisabled())
+  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, repo)
+  await guide.getByRole('button', { name: 'Open folder' }).click()
+  await guide.getByText('shop-api', { exact: true }).waitFor()
+  await shot('setup-start')
+  assert.deepEqual(dispatched(), [])
+  await check.click()
+  await guide.waitFor({ state: 'detached' })
+  await until('started', () => dispatched().length === 1)
+  const args = dispatched()[0]
+  assert.equal(args.at(-1), '/doctor')
+  assert.ok(args.includes('--name=Setup check'))
+  await page.locator('.agents').getByText('Setup check', { exact: true }).waitFor()
+  assert.equal(saved().guided, true)
+})
+await step('does not come back by itself, and opens again when asked', async () => {
+  await page.reload()
+  await page.locator('.agents').getByText('Setup check', { exact: true }).waitFor()
+  assert.equal(await guide.count(), 0)
+  await menu('setup')
+  await guide.getByText('Signed in as grace@example.com, Pro.').waitFor()
+  // Something else can't take its place while it is open.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu', 'settings'))
+  await page.waitForTimeout(200)
+  assert.ok(await guide.isVisible())
+  await page.keyboard.press('Escape')
+  await guide.waitFor({ state: 'detached' })
+})
+await step('can be skipped, but not by accident', async () => {
+  await page.evaluate(() => window.api.setSettings({ guided: false }))
+  await page.reload()
+  await heading('Welcome to Claudus')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  assert.ok(await guide.isVisible())
+  await guide.getByRole('button', { name: 'Skip setup' }).click()
+  await guide.waitFor({ state: 'detached' })
+  await until('saved', () => saved().guided === true)
+})
+await w.close()

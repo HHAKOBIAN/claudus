@@ -9,7 +9,7 @@ import { _electron } from 'playwright-core'
 
 export const mac = process.platform === 'darwin'
 const mod = mac ? 'Meta' : 'Control'
-export const keys = { save: `${mod}+s`, top: mac ? 'Meta+ArrowUp' : 'Control+Home', all: `${mod}+a` }
+export const keys = { save: `${mod}+s`, top: mac ? 'Meta+ArrowUp' : 'Control+Home', all: `${mod}+a`, undo: `${mod}+z` }
 
 export const PRICE = `import type { Product } from './product'
 
@@ -30,7 +30,8 @@ export const CHANGED = PRICE
   .replace('${product.cents}`', '${product.cents}:${currency}`')
   .replace("  const text = (product.cents / 100).toFixed(2) + ' €'", "  const format = new Intl.NumberFormat('fr-FR', { style: 'currency', currency })\n  const text = format.format(product.cents / 100)")
 
-export async function open(part, { signedIn = true, settings = {} } = {}) {
+/** settings: null for a new install. env: more variables for the app, from the folder of this test. */
+export async function open(part, { signedIn = true, settings = {}, sessions: some = true, env = () => ({}) } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), `claudus-${part}-`)))
   const at = (...p) => join(base, ...p)
   const repo = at('shop-api')
@@ -71,12 +72,12 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     { id: 'eeee5555', sessionId: id(5), name: 'Unmerged work', cwd: repo, kind: 'background', startedAt: t - 3000 * 60000, state: 'stopped' },
     { id: 'ffff6666', sessionId: id(6), name: 'Old task', cwd: repo, kind: 'background', startedAt: t - 4000 * 60000, state: 'stopped' }
   ]
-  writeFileSync(join(state, 'sessions.json'), JSON.stringify(sessions))
+  writeFileSync(join(state, 'sessions.json'), JSON.stringify(some ? sessions : []))
   writeFileSync(join(state, 'log.jsonl'), '')
   writeFileSync(join(state, 'account.json'), JSON.stringify(signedIn
     ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'ada@example.com', orgName: 'Example', subscriptionType: 'max', earliest: new Date(t + 7.5 * 86400000).toISOString().slice(0, 10), loginExpiresAt: new Date(t + 10.5 * 86400000).toISOString() }
     : { loggedIn: false, authMethod: 'none' }))
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...settings }))
+  if (settings) writeFileSync(join(profile, 'settings.json'), JSON.stringify({ updates: false, ...settings }))
   conversation(state, sessions[0], tree)
   conversation(state, sessions[1], repo, true)
   helpers(state, sessions[0], tree)
@@ -92,7 +93,7 @@ export async function open(part, { signedIn = true, settings = {} } = {}) {
     args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
     env: {
       ...process.env, CLAUDUS_CLAUDE: resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
-      GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1'
+      GIT_CONFIG_GLOBAL: at('home/gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...env(at)
     }
   }
   const app = await _electron.launch(how)

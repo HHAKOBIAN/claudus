@@ -4,6 +4,18 @@ import { EFFORTS, PERMISSION_MODES } from './types'
 /** final: only the answer. steps: also what Claude did, in short groups. all: every step by itself. */
 export type Detail = 'final' | 'steps' | 'all'
 
+/**
+ * Where a file opens. tab: in the chat's window, which shows one of them at a time. beside: in a window of its own next
+ * to the chat. split: both in one window, the file on top. over: like tab, and it also covers the list of agents.
+ */
+export type Place = 'tab' | 'beside' | 'split' | 'over'
+export const PLACES: { key: Place; name: string; about: string }[] = [
+  { key: 'tab', name: 'Tab', about: 'In the same window as the chat. Tabs switch between them.' },
+  { key: 'split', name: 'Split', about: 'In the same window, with the file on top and the chat under it.' },
+  { key: 'beside', name: 'Side by side', about: 'Next to the chat, each in a window of its own.' },
+  { key: 'over', name: 'Large', about: 'Over the chat and the list of agents. The Chat tab brings them back.' }
+]
+
 export interface Settings {
   /** 'system', 'dark', 'light' or the key of a theme from an extension. */
   theme: string
@@ -13,6 +25,7 @@ export interface Settings {
   notify: boolean
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
+  files: Place
   detail: Detail
   /** Claude's reasoning, as far as Claude Code gives a summary of it. */
   reasoning: boolean
@@ -36,19 +49,21 @@ export interface Settings {
   choices: boolean
   /** Ask GitHub now and then whether there is a newer version. */
   updates: boolean
+  /** The setup guide was finished or skipped. */
+  guided: boolean
 }
 
 export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
-  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f',
+  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
-  model: '', effort: '', permissionMode: '', remote: true, choices: true, updates: true
+  model: '', effort: '', permissionMode: '', remote: true, choices: true, updates: true, guided: false
 }
 
 /** The file can be edited by hand, so anything unusable falls back to the default. */
 export function cleanSettings(value: unknown): Settings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Settings, unknown>>
-  const yes = (k: 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'updates'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+  const yes = (k: 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'updates' | 'guided'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
   const one = <T extends string>(x: unknown, list: readonly T[], other: T): T => (list.includes(x as T) ? (x as T) : other)
   return {
     theme: typeof v.theme === 'string' && v.theme.length < 200 ? v.theme : DEFAULTS.theme,
@@ -56,9 +71,10 @@ export function cleanSettings(value: unknown): Settings {
       ? Math.round(Math.min(CODE_SIZES.max, Math.max(CODE_SIZES.min, v.codeSize)))
       : DEFAULTS.codeSize,
     background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background,
+    files: one(v.files, PLACES.map((p) => p.key), DEFAULTS.files),
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
-    follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), updates: yes('updates'),
+    follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), updates: yes('updates'), guided: yes('guided'),
     model: isModel(v.model) ? v.model : '', effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
   }
 }

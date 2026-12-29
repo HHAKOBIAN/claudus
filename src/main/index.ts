@@ -229,6 +229,8 @@ function menu(): void {
       submenu: [
         item('Toggle Terminal', 'terminal', 'Ctrl+`'),
         item('Toggle Files', 'files', `${mod}+E`),
+        item('Next Tab', 'next-tab', 'Ctrl+Tab'),
+        item('Previous Tab', 'previous-tab', 'Ctrl+Shift+Tab'),
         { type: 'separator' },
         { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
         { type: 'separator' },
@@ -236,7 +238,7 @@ function menu(): void {
       ]
     },
     ...(mac ? [{ role: 'windowMenu' } as MenuItemConstructorOptions] : []),
-    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/'), ...(mac ? [] : [newer])] }
+    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/'), item('Setup Guide…', 'setup'), ...(mac ? [] : [newer])] }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }

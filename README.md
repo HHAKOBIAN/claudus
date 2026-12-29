@@ -10,7 +10,7 @@ Early version (0.1). Claudus runs the Claude Code you already have. It is an ind
 
 ## Install
 
-You need git and [Claude Code](https://code.claude.com/docs). On Windows, Claude Code must be the native install (`claude.exe`).
+You need git and [Claude Code](https://code.claude.com/docs). If Claude Code is missing, the setup guide installs it with Anthropic's own installer. On Windows, it must be the native install (`claude.exe`).
 
 Download the file for your system from [the latest release](https://github.com/HHAKOBIAN/claudus/releases/latest):
 
@@ -28,6 +28,12 @@ The first time you open it:
 - **Windows:** the installer is not signed yet, so Windows shows a warning. Choose **More info**, then **Run anyway**.
 
 `SHA256SUMS` in the release lets you check that a download is complete and unchanged.
+
+### Setup guide
+
+A new install starts with a short guide: get Claude Code and sign in, pick the look, choose where files open and how chats work, add tools and skills, and open your project. Every step has a choice already, so you can skip any of them.
+
+At the end it offers to let Claude check how you use it. That runs Claude Code's `/doctor` in a new chat, which looks at your setup, says what you could do better, and asks before it changes anything. The guide can be opened again from **Settings** or **Help**, and everything in it can be changed there too.
 
 ### Updates
 
@@ -54,7 +60,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - When a server is up, one click opens it in your browser. When something fails, one click puts the output into your message to Claude.
 
 **Check and commit**
-- The files and changes of the worktree Claude is editing, next to the chat. Select code and ask Claude to explain, fix or test it.
+- The files and changes of the worktree Claude is editing. Select code and ask Claude to explain, fix or test it.
+- You choose where a file opens: as a **tab** in the same window as the chat, **split** with the chat under it, **side by side**, or **large**, over the chat and the list of agents. The button at the right of the tabs changes it at any time.
 - Says in plain words where the repository stands, with the button that helps: commit, push, pull, publish, merge.
 - Commits only the files you choose. Claude can write the message if you ask.
 - Never force-pushes. Changes you throw away go to the trash.
@@ -84,6 +91,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Add selected lines to the message | ⌘L | Ctrl+Shift+L |
 | Commit | ⇧⌘K | in the Git menu |
 | Save | ⌘S | Ctrl+S |
+| Next tab (chat and files) | Ctrl+Tab | Ctrl+Tab |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
 | Build the project | ⌘B | Ctrl+Shift+B |
@@ -128,7 +136,7 @@ Electron, Vue, Monaco, xterm.js and node-pty.
 - `examples/extensions`: the extensions included with the app.
 - `catalog`: unchanged copies of the skills offered for Claude. `src/shared/catalog.ts` lists them and the tools.
 
-`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
+`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. The part `claude` installs the real Claude Code from the setup guide, so it only runs on build machines. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
 
 ## Contributing
 

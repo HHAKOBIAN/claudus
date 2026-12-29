@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { canAttach, isAsking, waitingText } from '../../../shared/sessions'
 import { canReturn, inChat, useScreen } from '../ask'
 import { blank, chat, chatting, closeScreen, composer, pane as agentPane, retry, showTerminal } from '../chat'
+import { inFront, sharing } from '../docs'
 import { settings } from '../settings'
 import { activePane, attach, closePane, focusPane, openClaude, reattach, selected, starting, state, subagent } from '../store'
 import { account } from '../account'
@@ -10,6 +11,7 @@ import AskCard from './AskCard.vue'
 import Chat from './Chat.vue'
 import Composer from './Composer.vue'
 import ConvHeader from './ConvHeader.vue'
+import FileTabs from './FileTabs.vue'
 import Home from './Home.vue'
 import Icon from './Icon.vue'
 import NewChat from './NewChat.vue'
@@ -30,10 +32,15 @@ const place = computed(() => {
 })
 // An agent that starts to wait needs its live screen, even if it was only being read.
 watch(asks, (now) => { if (now && selected.value) attach(selected.value) }, { immediate: true })
-watch(place, (now) => {
-  if (now === 'hidden') composer.focus()
-  else if (pane.value) focusPane(pane.value.id)
-})
+watch(place, focusHere)
+// It was behind a file.
+watch(inFront, (hidden) => { if (!hidden) void nextTick(focusHere) })
+const card = ref<InstanceType<typeof AskCard>>()
+function focusHere(): void {
+  if (place.value !== 'hidden') return void (pane.value && focusPane(pane.value.id))
+  if (card.value) (card.value.$el as HTMLElement).focus({ preventScroll: true })
+  else composer.focus()
+}
 const next = computed(() => chat.todos.find((t) => t.state === 'in_progress') ?? chat.todos.find((t) => t.state === 'pending'))
 const done = computed(() => chat.todos.filter((t) => t.state === 'completed').length)
 /** A screen such as /usage, which only has to be closed. */
@@ -45,6 +52,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
 
 <template>
   <main class="island conv" aria-label="Conversation">
+    <FileTabs v-if="sharing" />
     <ConvHeader v-if="selected && !state.activeExtra" :s="selected" />
     <header v-else-if="name && !starting" class="plain"><strong class="ellipsis">{{ name }}</strong></header>
 
@@ -70,7 +78,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
       <button class="btn quiet" @click="showTerminal(true)">Full height</button>
     </div>
     <div v-show="pane" class="terms" :class="place">
-      <TerminalView v-for="p in state.panes" :key="p.id" :pane="p" :visible="p.id === pane?.id" :quiet="place === 'hidden'" />
+      <TerminalView v-for="p in state.panes.filter((x) => !x.guide)" :key="p.id" :pane="p" :visible="p.id === pane?.id" :quiet="place === 'hidden'" />
       <div v-if="pane && pane.exit !== undefined && place !== 'hidden'" class="bar">
         <span>{{ pane.agent ? 'This agent\'s terminal was closed.' : pane.exit === 0 ? 'Finished.' : 'Claude Code closed with an error. The reason is above.' }}</span>
         <template v-if="pane.agent"><button class="btn" @click="reattach(pane)">Open again</button></template>
@@ -83,7 +91,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
     </div>
 
     <p v-if="chatting && state.subagent" class="dim only">Claude gave this subagent its task and reads its answer. You can write in the chat itself.</p>
-    <AskCard v-else-if="chatting && place === 'hidden' && inChat" :key="state.selected ?? ''" />
+    <AskCard v-else-if="chatting && place === 'hidden' && inChat" ref="card" :key="state.selected ?? ''" />
     <Composer v-else-if="chatting && place === 'hidden'" />
     <NewChat v-if="ready" />
     <Home v-else-if="!pane && !selected" />

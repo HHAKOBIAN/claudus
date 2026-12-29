@@ -1,6 +1,6 @@
 import { addRef, asMention, blank, chatting, insert, submit } from './chat'
 import { active, editorRef } from './docs'
-import { activePane, root, selected, sendToClaude, toast } from './store'
+import { activePane, root, selected, sendToClaude, state, toast } from './store'
 
 /** "src/price.ts#1-3" for the file in the editor, with the selected lines if there are any. */
 export function currentRef(): string | null {
@@ -21,11 +21,15 @@ export async function mention(): Promise<void> {
   const ref = currentRef()
   if (!ref) return toast('Open a file first.')
   if (chatting.value || blank.value) addRef(ref)
-  else await sendToClaude(`${asMention(ref)} `, false)
+  else {
+    state.front = 'chat'
+    await sendToClaude(`${asMention(ref)} `, false)
+  }
 }
 
 /** Runs a command, or types text, in whatever conversation is on screen. */
 export async function toConversation(text: string, enter: boolean): Promise<boolean> {
+  state.front = 'chat'
   if (!chatting.value && !blank.value) return sendToClaude(text, enter)
   if (enter) return submit(text)
   insert(text)
@@ -36,7 +40,10 @@ export async function toConversation(text: string, enter: boolean): Promise<bool
 export function askAbout(what: string): void {
   const ref = currentRef()
   if (!ref) return void toast('Open a file first.')
-  if (!chatting.value && !blank.value) return void sendToClaude(`${what} ${asMention(ref)} `, false)
+  if (!chatting.value && !blank.value) {
+    state.front = 'chat'
+    return void sendToClaude(`${what} ${asMention(ref)} `, false)
+  }
   insert(what)
   addRef(ref)
 }

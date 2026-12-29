@@ -351,6 +351,8 @@ describe('settings', () => {
     expect(cleanSettings({ codeSize: 900 }).codeSize).toBeLessThan(40)
     expect(cleanSettings({ detail: 'none', permissionMode: 'bypassPermissions', model: '--x' })).toEqual(DEFAULTS)
     expect(cleanSettings({ detail: 'final', remote: false })).toEqual({ ...DEFAULTS, detail: 'final', remote: false })
+    expect(cleanSettings({ files: 'split', guided: true })).toEqual({ ...DEFAULTS, files: 'split', guided: true })
+    expect(cleanSettings({ files: 'window', guided: 1 })).toEqual(DEFAULTS)
   })
 })
 describe('commands', () => {

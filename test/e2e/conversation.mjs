@@ -28,6 +28,7 @@ await step('sends a message, and only that', async () => {
   await page.getByRole('tab', { name: /Changes/ }).click()
   await page.locator('.change', { hasText: 'price.ts' }).first().click()
   await page.locator('.editor .view-line').first().waitFor()
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await box.fill('Use the locale of the customer')
   await box.press('Enter')
   await until('sent', () => sent('aaaa1111').length === 1)

@@ -73,14 +73,15 @@ export async function refreshAccount(): Promise<void> {
 let signedAt = 0
 let known = false
 
-export function signIn(console = false): void {
+/** guide: the setup guide shows it, and says itself how it went. */
+export function signIn(console = false, guide = false): void {
   login(console, (ok, id) => {
     void refreshAccount().then(() => {
       if (!ok || !account.value?.signedIn) return
       closePane(id)
-      toast(`Signed in as ${account.value.email || planName.value}.`)
+      if (!guide) toast(`Signed in as ${account.value.email || planName.value}.`)
     })
-  })
+  }, guide)
 }
 
 export async function signOut(): Promise<void> {

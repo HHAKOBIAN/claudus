@@ -2,14 +2,15 @@
 import { CODE_SIZES } from '../../../shared/settings'
 import { computed } from 'vue'
 import { byValue, LEVELS, levelName } from '../../../shared/models'
-import { DARK, LIGHT } from '../../../shared/theme'
 import { models } from '../models'
-import { change, resizeCode, settings, themeChoices } from '../settings'
+import { change, resizeCode, settings } from '../settings'
 import { state } from '../store'
 import { checkUpdates, nextStep, releases, update } from '../updates'
 import { now } from '../account'
 import { REMOTE } from '../words'
 import Modal from './Modal.vue'
+import PlacePicker from './PlacePicker.vue'
+import ThemePicker from './ThemePicker.vue'
 import ViewOptions from './ViewOptions.vue'
 
 const model = computed(() => byValue(models.value, settings.model))
@@ -29,16 +30,12 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
 <template>
   <Modal title="Settings" :width="560" @close="state.overlay === 'settings' && (state.overlay = null)">
     <template #default="{ close }">
-      <h3 id="theme">Theme</h3>
-      <div class="themes" role="radiogroup" aria-labelledby="theme">
-        <button role="radio" :aria-checked="settings.theme === 'system'" @click="change({ theme: 'system' })">
-          <span class="swatch half" :style="{ '--a': DARK.colors.panel, '--b': LIGHT.colors.panel }" /><span>Same as the system</span>
-        </button>
-        <button v-for="t in themeChoices" :key="t.key" role="radio" :aria-checked="settings.theme === t.key" :title="t.from && `From ${t.from}`" @click="change({ theme: t.key })">
-          <span class="swatch" :style="{ background: t.theme.colors.panel }"><i v-for="c in ['strong', 'accent', 'green', 'magenta'] as const" :key="c" :style="{ background: t.theme.colors[c] }" /></span><span class="ellipsis">{{ t.theme.name }}</span>
-        </button>
-      </div>
+      <h3 class="first">Theme</h3>
+      <ThemePicker />
       <p class="dim more">More themes come with <button class="link" @click="close(), state.overlay = 'extensions'">extensions</button>.</p>
+
+      <h3 class="part">Where files open</h3>
+      <PlacePicker class="after" />
 
       <div class="field">
         <div><strong>Text size</strong><p class="dim">For conversations, code and terminals. {{ settings.codeSize }} px.</p></div>
@@ -82,19 +79,18 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
         <span><strong>Look for updates</strong><span class="dim block">Asks GitHub for a newer version at the start and every six hours. Nothing is downloaded or installed until you click.</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.updates" @change="change({ updates: on($event) })" />
       </label>
+      <div class="field">
+        <div><strong>Setup guide</strong><p class="dim">Goes through Claude Code, your sign-in, the look, tools and a check of your setup, step by step.</p></div>
+        <button class="btn" @click="close(), state.overlay = 'setup'">Open the guide</button>
+      </div>
     </template>
   </Modal>
 </template>
 
 <style scoped>
 h3, strong { font-weight: 600; color: var(--strong); }
-.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 8px; }
-.themes button { display: grid; gap: 6px; padding: 6px 6px 8px; border: 1px solid var(--line); border-radius: 9px; font-size: 12px; text-align: center; }
-.themes button:hover { background: var(--hover); }
-.themes [aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--strong); }
-.swatch { display: flex; align-items: center; justify-content: center; gap: 5px; height: 40px; border-radius: 5px; border: 1px solid var(--line); }
-.swatch i { width: 9px; height: 9px; border-radius: 50%; }
-.half { background: linear-gradient(110deg, var(--a) 50%, var(--b) 50%); }
+.first { margin-bottom: 8px; }
+.after { margin-bottom: 14px; }
 .part { margin: 20px 0 10px; font-size: 14px; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .three label { display: grid; gap: 5px; color: var(--dim); }

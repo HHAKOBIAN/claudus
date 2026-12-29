@@ -8,7 +8,7 @@ import { account } from '../account'
 import { canRemote, composer, draft, moveChat, options, pick } from '../chat'
 import { models } from '../models'
 import { running } from '../settings'
-import { REMOTE } from '../words'
+import { MODES, REMOTE } from '../words'
 import { openPast, pickFolder, state } from '../store'
 import Composer from './Composer.vue'
 import Icon from './Icon.vue'
@@ -31,14 +31,6 @@ function fill(t: Template): void {
   pick(Object.fromEntries((['model', 'effort', 'permissionMode'] as const).filter((k) => t[k]).map((k) => [k, t[k]])))
   composer.focus()
 }
-
-const MODES = [
-  { key: '', name: 'Default mode', about: 'What your Claude Code is set to' },
-  { key: 'manual', name: 'Manual', about: 'Asks before edits and most commands' },
-  { key: 'acceptEdits', name: 'Accept edits', about: 'Edits files, asks before most commands' },
-  { key: 'plan', name: 'Plan', about: 'Writes a plan and waits for your OK' },
-  { key: 'auto', name: 'Auto', about: 'A second model reviews actions instead of asking you' }
-]
 
 // ---- Earlier chats ----
 const past = ref<PastChat[]>([])

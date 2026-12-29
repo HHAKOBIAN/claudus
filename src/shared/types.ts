@@ -94,6 +94,8 @@ export type PtyRequest =
   | { kind: 'run'; root: string; id: string }
   | { kind: 'claude'; root: string; what: 'session' | 'doctor' }
   | { kind: 'login'; console: boolean }
+  /** Anthropic's own installer for Claude Code. */
+  | { kind: 'install' }
   /** resume continues an earlier conversation. copy leaves the original alone, because it is open elsewhere. */
   | ({ kind: 'dispatch'; root: string; resume?: { sessionId: string; copy: boolean } } & NewAgent)
 

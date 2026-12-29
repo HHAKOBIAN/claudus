@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type { Detail, Settings } from '../../../shared/settings'
+import type { Settings } from '../../../shared/settings'
 import { change, settings } from '../settings'
+import { DETAIL } from '../words'
 
 /** What the chat shows. The same switches are in the menu of a chat and in Settings. */
 defineProps<{ about?: boolean }>()
-const DETAIL: { key: Detail; name: string; about: string }[] = [
-  { key: 'final', name: 'Final answer', about: 'Only the answer. One line says what Claude did, and opens it.' },
-  { key: 'steps', name: 'Short steps', about: 'The answer and what Claude did on the way, in short groups.' },
-  { key: 'all', name: 'Everything', about: 'Every step on its own line.' }
-]
 type Switch = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 const SWITCHES: { key: Switch; name: string; about: string }[] = [
   { key: 'reasoning', name: 'Reasoning', about: 'A summary of how Claude thought. Works for chats started after you turn this on.' },

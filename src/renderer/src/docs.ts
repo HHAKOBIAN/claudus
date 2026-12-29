@@ -1,5 +1,6 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
 import { monaco } from './monaco'
+import { settings } from './settings'
 import { fail, root, state, toast } from './store'
 
 /** An open file. Models live outside Vue, which would slow them down. */
@@ -28,7 +29,28 @@ export const editorRef = shallowRef<monaco.editor.ICodeEditor | null>(null)
 export const dirtyCount = computed(() => docs.filter((d) => d.dirty).length)
 watch(dirtyCount, (n) => void window.api.setUnsaved(n))
 
-export const activate = (d: Doc): void => void (activeByRoot[d.root] = d.key)
+export function activate(d: Doc): void {
+  activeByRoot[d.root] = d.key
+  if (d.root === root.value) state.front = 'file'
+}
+
+// ---- Where it is ----
+
+/** The chat and the files share one place, so one of them is on top. */
+export const sharing = computed(() => tabs.value.length > 0 && (settings.files === 'tab' || settings.files === 'over'))
+/** The file on top hides the chat. */
+export const inFront = computed(() => sharing.value && state.front === 'file' && !!active.value)
+/** The file that can be seen. */
+export const seen = computed(() => (sharing.value && !inFront.value ? null : active.value))
+/** Goes through the tabs, the chat is one of them when they share a place. */
+export function cycle(by: number): void {
+  const all = [...(sharing.value ? [null] : []), ...tabs.value]
+  if (all.length < 2) return
+  const next = all[(all.indexOf(seen.value) + by + all.length) % all.length]
+  if (next) activate(next)
+  else state.front = 'chat'
+}
+
 const opening = new Set<string>()
 let serial = 0
 
@@ -82,6 +104,7 @@ function drop(doc: Doc): void {
   const i = list.indexOf(doc)
   if (active.value === doc) activeByRoot[doc.root] = (list[i + 1] ?? list[i - 1])?.key
   docs.splice(docs.indexOf(doc), 1)
+  if (!tabs.value.length) state.front = 'chat'
   const m = models.get(doc.key)
   models.delete(doc.key)
   // Let the editor switch models before these go away.

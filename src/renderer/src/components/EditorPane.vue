@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { active, activate, closeDoc, editorRef, keepMine, models, reload, save, tabs, toggleDiff, type Doc } from '../docs'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { active, editorRef, inFront, keepMine, models, reload, save, toggleDiff } from '../docs'
 import { editorOptions, monaco, textSize } from '../monaco'
 import { settings } from '../settings'
 import { askAbout, mention } from '../mention'
+import FileTabs from './FileTabs.vue'
 import Icon from './Icon.vue'
 
 const plainEl = ref<HTMLElement>()
@@ -18,7 +19,6 @@ const ASKS = [
   ['fix', 'Ask Claude to Fix This', 'Find what is wrong here and fix it.'],
   ['test', 'Ask Claude to Test This', 'Write tests for this and run them.']
 ]
-const name = (d: Doc): string => d.path.split('/').pop()!
 
 function show(): void {
   if (shown && !diffShown) views.set(shown, plain.saveViewState())
@@ -72,6 +72,8 @@ onMounted(async () => {
   }
   const stops = [
     watch([() => active.value?.key, () => active.value?.diff], show, { immediate: true, flush: 'post' }),
+    // It came on top of the chat, so the keys go here now.
+    watch(inFront, (on) => { if (on) void nextTick(() => editorRef.value?.focus()) }, { immediate: true, flush: 'post' }),
     watch(() => settings.codeSize, () => { plain.updateOptions(textSize()); diff.updateOptions(textSize()) })
   ]
   stopWatching = () => stops.forEach((stop) => stop())
@@ -81,14 +83,7 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
 
 <template>
   <section class="island editor" aria-label="Editor">
-    <header>
-      <div class="tabs">
-        <div v-for="d in tabs" :key="d.key" class="tab" :class="{ on: d === active }" @mousedown.middle.prevent="closeDoc(d)">
-          <button :title="d.path" @click="activate(d)">{{ name(d) }}</button>
-          <button class="icon-btn x" :class="{ dirty: d.dirty }" :aria-label="`Close ${name(d)}`" @click="closeDoc(d)"><Icon name="close" /></button>
-        </div>
-      </div>
-    </header>
+    <FileTabs />
     <div v-if="active" class="tools">
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
       <button v-if="active.dirty" class="btn primary" @click="save(active)">Save</button>
@@ -109,14 +104,6 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
 
 <style scoped>
 .editor { display: flex; flex-direction: column; }
-header { display: flex; align-items: center; gap: 2px; padding: 6px 6px 4px; }
-.tabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tab { display: flex; align-items: center; height: 28px; border-radius: 7px; padding-left: 10px; color: var(--dim); white-space: nowrap; flex: none; }
-.tab:hover { background: var(--hover); }
-.tab.on { background: var(--raised); color: var(--strong); }
-.x { width: 24px; height: 24px; opacity: 0; }
-.tab:hover .x, .tab.on .x, .x:focus-visible { opacity: 1; }
-.x.dirty { opacity: 1; color: var(--needs); }
 .tools { display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 14px; flex: none; container-type: inline-size; }
 .path { flex: 1; font-size: 12px; direction: rtl; text-align: left; unicode-bidi: plaintext; }
 .tools .btn { height: 26px; font-size: 12px; }
