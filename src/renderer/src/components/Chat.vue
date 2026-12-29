@@ -5,6 +5,7 @@ import { chat, items, waitingHere, working } from '../chat'
 import { settings } from '../settings'
 import { unsaved } from '../ask'
 import Markdown, { Plain } from '../Markdown'
+import type { PageRef } from '../../../shared/pages'
 import { isDocument, isForPerson, namesIn, type Found } from '../../../shared/paths'
 import { offered, pathOf } from '../paths'
 import { showTerminal } from '../chat'
@@ -54,15 +55,24 @@ const rows = computed<Row[]>(() => {
 })
 /** What each answer names that a person may want to have somewhere else, by the last message of the answer. */
 const answers = computed(() => {
-  const out: { id: string; since: number; names: string[] }[] = []
+  const out: { id: string; since: number; names: string[]; given: Set<string>; pages: PageRef[] }[] = []
   let since = 0
   let texts: Extract<ChatItem, { kind: 'claude' }>[] = []
+  /** What Claude handed over or published on the way there. */
+  let given = new Set<string>()
+  let made = new Map<string, PageRef>()
   const end = (): void => {
-    const names = [...new Set(texts.flatMap((t) => namesIn(t.text)))]
-    if (names.length) out.push({ id: texts[texts.length - 1].id, since, names })
+    const names = [...new Set([...given, ...texts.flatMap((t) => namesIn(t.text))])]
+    if (texts.length && (names.length || made.size)) out.push({ id: texts[texts.length - 1].id, since, names, given, pages: [...made.values()] })
     texts = []
+    given = new Set()
+    made = new Map()
   }
   for (const i of items.value) {
+    if (i.kind === 'tool') {
+      i.tool.files?.forEach((f) => given.add(f))
+      if (i.tool.page) made.set(i.tool.page.url, i.tool.page)
+    }
     if (i.kind === 'claude') texts.push(i)
     else if (i.kind === 'tool' || i.kind === 'thought') texts = []
     else if (i.kind === 'user') {
@@ -74,17 +84,17 @@ const answers = computed(() => {
   if (!working.value) end()
   return out
 })
-const forYou = computed(() => new Map(answers.value.flatMap(({ id, since, names }) => {
+const forYou = computed(() => new Map(answers.value.flatMap(({ id, since, names, given, pages }) => {
   const files = new Map<string, Found>()
   for (const n of names) {
     const f = pathOf(n)
-    if (f && isForPerson(f, since)) files.set(f.path, f)
+    if (f && !f.dir && (given.has(n) || isForPerson(f, since))) files.set(f.path, f)
   }
-  return files.size ? [[id, [...files.values()]] as [string, Found[]]] : []
+  return files.size || pages.length ? [[id, { files: [...files.values()], pages }] as [string, { files: Found[]; pages: PageRef[] }]] : []
 })))
-watch(() => answers.value.flatMap(({ since, names }) => names.filter((n) => {
+watch(() => answers.value.flatMap(({ since, names, given }) => names.filter((n) => {
   const f = pathOf(n)
-  return f ? isForPerson(f, since) : isDocument(n)
+  return given.has(n) || (f ? isForPerson(f, since) : isDocument(n))
 })), (names) => { offered.value = names }, { immediate: true })
 onBeforeUnmount(() => { offered.value = [] })
 /** The last look at the context. What an earlier one says is no longer so. */
@@ -154,7 +164,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
           <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text ? '\n' : '' }}</span><Plain :text="r.text" /></div>
           <template v-else-if="r.kind === 'claude'">
             <div class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
-            <FilesForYou v-if="forYou.has(r.id)" :files="forYou.get(r.id)!" />
+            <FilesForYou v-if="forYou.has(r.id)" v-bind="forYou.get(r.id)!" />
           </template>
           <p v-else-if="r.kind === 'thought'" class="thought" title="Claude's reasoning">{{ r.text }}</p>
           <button v-else-if="r.kind === 'work'" class="fold" :aria-expanded="open.has(r.id)" title="How Claude got there" @click="open.has(r.id) ? open.delete(r.id) : open.add(r.id)"><Icon name="chevron" :class="{ down: open.has(r.id) }" />{{ r.text }}</button>

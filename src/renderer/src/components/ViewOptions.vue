@@ -10,7 +10,7 @@ const SWITCHES: { key: Switch; name: string; about: string }[] = [
   { key: 'reasoning', name: 'Reasoning', about: 'A summary of how Claude thought. Works for chats started after you turn this on.' },
   { key: 'edits', name: 'Edits', about: 'Show the changed lines right in the chat.' },
   { key: 'output', name: 'Command output', about: 'Show what commands printed.' },
-  { key: 'tasks', name: 'Task list', about: 'Show how far Claude is with its own list.' },
+  { key: 'tasks', name: 'Task list', about: 'Show how far Claude is with each task of its list. New chats are told to count their steps for it.' },
   { key: 'times', name: 'Times', about: 'Show when each message was sent.' },
   { key: 'follow', name: 'Follow', about: 'Keep the newest message in view while Claude writes.' }
 ]

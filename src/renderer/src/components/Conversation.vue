@@ -15,6 +15,7 @@ import FileTabs from './FileTabs.vue'
 import Home from './Home.vue'
 import Icon from './Icon.vue'
 import NewChat from './NewChat.vue'
+import Tasks from './Tasks.vue'
 import TerminalView from './TerminalView.vue'
 
 const pane = computed(() => activePane.value)
@@ -41,8 +42,8 @@ function focusHere(): void {
   if (card.value) (card.value.$el as HTMLElement).focus({ preventScroll: true })
   else composer.focus()
 }
-const next = computed(() => chat.todos.find((t) => t.state === 'in_progress') ?? chat.todos.find((t) => t.state === 'pending'))
-const done = computed(() => chat.todos.filter((t) => t.state === 'completed').length)
+/** Also those of a subagent, while its work is on screen. */
+const busyWith = computed(() => settings.tasks && chat.todos.some((t) => t.state !== 'completed'))
 /** A screen such as /usage, which only has to be closed. */
 const screenOpen = computed(() => !asks.value || selected.value?.waitingFor === 'dialog open')
 /** What a new chat needs first: Claude Code itself, and someone signed in. */
@@ -62,10 +63,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
     </div>
     <template v-if="chatting">
       <Chat />
-      <details v-if="!state.subagent && next && settings.tasks" class="todos">
-        <summary><Icon name="check" /><span class="dim">{{ done }} of {{ chat.todos.length }} done</span><span class="ellipsis">{{ next.text }}</span></summary>
-        <ul><li v-for="(t, i) in chat.todos" :key="i" :class="t.state">{{ t.text }}</li></ul>
-      </details>
+      <Tasks v-if="busyWith" />
     </template>
 
     <div v-if="starting" class="start" role="log" aria-label="Messages"><div class="said">{{ starting.req.prompt }}</div><p class="dim" role="status"><span class="dot working" />{{ starting.req.resume ? 'Opening the conversation' : 'Starting Claude' }}</p></div>
@@ -120,11 +118,4 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
 .ask strong { font-weight: 600; color: var(--needs); }
 .bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); }
 .bar span { flex: 1; min-width: 140px; }
-.todos { flex: none; width: calc(100% - 16px); max-width: 844px; margin: 0 auto 6px; font-size: 12px; }
-.todos summary { display: flex; align-items: center; gap: 7px; padding: 3px 8px; list-style: none; border-radius: 7px; white-space: nowrap; }
-.todos summary:hover { background: var(--hover); }
-.todos svg { width: 13px; color: var(--green); flex: none; }
-.todos ul { max-height: 160px; overflow-y: auto; padding: 4px 8px 4px 28px; color: var(--dim); }
-.todos .completed { text-decoration: line-through; }
-.todos .in_progress { color: var(--strong); }
 </style>

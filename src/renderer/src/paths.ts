@@ -83,6 +83,8 @@ async function now(name: string): Promise<Found | null> {
   return (await window.api.look(root.value ?? '', [name]).catch((e) => (fail(e), [null])))[0]
 }
 
+export const openHere = (f: Found, diff = false): Promise<void> => openFile(f.inside || f.path, diff, true)
+
 /** Copy it, show it, open it or save it somewhere else. */
 export async function pathMenu(e: Event, name: string, own?: Own): Promise<void> {
   e.preventDefault()
@@ -94,11 +96,11 @@ export async function pathMenu(e: Event, name: string, own?: Own): Promise<void>
   else toast('It is not there any more.')
 }
 
-/** Text in this project opens in the editor. For everything else there is the menu. */
+/** Text in this project, pictures, PDFs and pages open in a tab. For everything else there is the menu. */
 export async function openPath(e: Event, name: string, diff = false): Promise<void> {
   const { at } = placeOf(e)
   const file = await now(name)
-  if (file && opensHere(file)) return openFile(file.inside, diff)
+  if (file && opensHere(file)) return openHere(file, diff)
   if (file) return void (chosen.value = { file, at })
   // A file that Claude deleted can still be compared with what it was.
   const gone = state.git.changes.find((c) => c.status === 'D' && (name === c.path || name.replaceAll('\\', '/').endsWith(`/${c.path}`)))

@@ -1,3 +1,4 @@
+import type { Look } from './paths'
 import type { Snippet } from './snippets'
 
 /** One entry of `claude agents --json`. Fields follow the Claude Code docs. */
@@ -60,6 +61,21 @@ export interface GitInfo {
 export interface FileContent {
   text: string
   hash: string
+}
+
+/** Something to look at in a tab. Its address only works in this app, and leads to nothing else on this computer. */
+export interface View {
+  id: string
+  look: Look
+  url: string
+  size: number
+  /** Last change, in ms. */
+  at: number
+  /** Other computers a page wants to load from. That only happens once the person allows it. */
+  hosts: string[]
+  online: boolean
+  /** It uses what only works on claude.ai. */
+  cloud: boolean
 }
 
 export interface DirEntry {

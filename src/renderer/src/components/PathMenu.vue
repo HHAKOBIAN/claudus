@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { opensHere } from '../../../shared/paths'
-import { openFile } from '../docs'
-import { chosen, savePath, showPath } from '../paths'
+import { chosen, openHere, savePath, showPath } from '../paths'
 import { copy } from '../snippets'
 import { openWindow } from '../windows'
 import { FILE_MANAGER } from '../words'
@@ -44,7 +43,7 @@ function key(e: KeyboardEvent): void {
       <button v-if="chosen.own" class="entry" @click="openWindow(chosen.own.cwd, chosen.own.agent), close()"><Icon name="window" /><strong>Open in a new window</strong></button>
       <button class="entry" @click="copy(chosen.file.path), close()"><Icon name="copy" /><strong>Copy path</strong></button>
       <button class="entry" @click="showPath(chosen.file.path), close()"><Icon name="files" /><strong>{{ chosen.file.dir ? 'Open' : 'Show' }} in {{ FILE_MANAGER }}</strong></button>
-      <button v-if="opensHere(chosen.file)" class="entry" @click="openFile(chosen.file.inside), close()"><Icon name="file" /><strong>Open here</strong></button>
+      <button v-if="opensHere(chosen.file)" class="entry" @click="openHere(chosen.file), close()"><Icon name="file" /><strong>Open here</strong></button>
       <button v-if="!chosen.file.dir" class="entry" @click="savePath(chosen.file.path), close()"><Icon name="save" /><strong>Save a copy…</strong></button>
     </template>
   </div>

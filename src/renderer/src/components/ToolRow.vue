@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ToolUse } from '../../../shared/chat'
 import { Plain } from '../Markdown'
+import { openPage } from '../docs'
 import { openPath, pathMenu } from '../paths'
 import { settings } from '../settings'
 import Icon from './Icon.vue'
@@ -19,9 +20,10 @@ const more = computed(() => !!(props.tool.detail || props.tool.result || props.t
     <div class="line">
       <button class="sum" :disabled="!more" :aria-expanded="more ? open : undefined" @click="chosen = !open">
         <Icon name="chevron" class="chev" :class="{ down: open, off: !more }" /><span class="verb">{{ tool.verb }}</span>
-        <span v-if="!tool.path" class="ellipsis target" :class="{ mono: tool.verb === 'Searched for' }">{{ tool.target }}</span>
+        <span v-if="!tool.path && !tool.page" class="ellipsis target" :class="{ mono: tool.verb === 'Searched for' }">{{ tool.target }}</span>
       </button>
       <button v-if="tool.path" class="ellipsis file" :title="`Open ${tool.path}\nRight-click for more`" @click="openPath($event, tool.path, tool.added !== undefined || tool.removed !== undefined)" @contextmenu="pathMenu($event, tool.path)">{{ tool.target }}</button>
+      <button v-else-if="tool.page" class="ellipsis file" title="Open this page in a tab" @click="openPage(tool.page)">{{ tool.target }}</button>
       <span v-if="tool.added" class="a">+{{ tool.added }}</span><span v-if="tool.removed" class="r">−{{ tool.removed }}</span>
       <span v-if="tool.state === 'failed'" class="r">failed</span>
       <span v-else-if="tool.state === 'running'" class="dot working" aria-label="Running" />

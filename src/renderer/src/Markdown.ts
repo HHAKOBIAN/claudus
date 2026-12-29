@@ -2,6 +2,8 @@ import { lexer, type Token, type Tokens } from 'marked'
 import { computed, defineComponent, h, type VNode, type VNodeChild } from 'vue'
 import { atPaths, linked, target, unescaped, written } from '../../shared/paths'
 import { hidden, isCommand, snippetOf } from '../../shared/snippets'
+import { pageAt } from './chat'
+import { openPage } from './docs'
 import { monaco } from './monaco'
 import { openPath, pathMenu, pathOf } from './paths'
 import { ask, copy, runOrAsk, save } from './snippets'
@@ -11,6 +13,8 @@ import { FILE_MANAGER } from './words'
 const pathIn = (href: string): string => written(linked(href)) || (/^[\w@.-]*\w$/.test(linked(href)) ? linked(href) : '')
 function follow(e: MouseEvent, href: string): void {
   e.preventDefault()
+  const page = pageAt(href)
+  if (page) return void openPage(page)
   if (/^https?:\/\//i.test(href)) return void window.api.openLink(href)
   if (pathIn(href)) void openPath(e, pathIn(href))
 }

@@ -1,3 +1,4 @@
+import { isFull } from '../../shared/paths'
 import { addRef, asMention, blank, chatting, insert, submit } from './chat'
 import { active, editorRef } from './docs'
 import { activePane, root, selected, sendToClaude, state, toast } from './store'
@@ -5,7 +6,9 @@ import { activePane, root, selected, sendToClaude, state, toast } from './store'
 /** "src/price.ts#1-3" for the file in the editor, with the selected lines if there are any. */
 export function currentRef(): string | null {
   const doc = active.value
-  if (!doc) return null
+  // A page on claude.ai is not a file.
+  if (!doc || doc.page) return null
+  if (isFull(doc.path)) return doc.path
   const sel = editorRef.value?.getSelection()
   let lines = ''
   if (sel && !sel.isEmpty()) {

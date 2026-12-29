@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { active, editorRef, inFront, keepMine, models, reload, save, toggleDiff } from '../docs'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { isFull, sizeText } from '../../../shared/paths'
+import { active, editorRef, inFront, keepMine, models, reload, save, tabs, toggleDiff } from '../docs'
 import { editorOptions, monaco, textSize } from '../monaco'
 import { settings } from '../settings'
 import { askAbout, mention } from '../mention'
+import { savePath } from '../paths'
 import FileTabs from './FileTabs.vue'
 import Icon from './Icon.vue'
+import Viewer from './Viewer.vue'
 
 const plainEl = ref<HTMLElement>()
 const diffEl = ref<HTMLElement>()
@@ -13,6 +16,10 @@ let plain: monaco.editor.IStandaloneCodeEditor
 let diff: monaco.editor.IStandaloneDiffEditor
 const views = new Map<string, monaco.editor.ICodeEditorViewState | null>()
 let shown: string | undefined
+/** How the file looks is on screen, and not its text. */
+const looking = computed(() => !!active.value?.view && !active.value.code)
+const fullPath = computed(() => { const d = active.value; return !d || d.page ? '' : isFull(d.path) ? d.path : `${d.root}/${d.path}` })
+const onClaude = (): void => void (active.value?.page && window.api.openLink(active.value.page))
 /** These write a message about the selected lines. The person reads and sends it. */
 const ASKS = [
   ['explain', 'Ask Claude to Explain This', 'Explain what this does and why it is written this way. Change nothing.'],
@@ -23,7 +30,7 @@ const ASKS = [
 function show(): void {
   if (shown && !diffShown) views.set(shown, plain.saveViewState())
   const doc = active.value
-  const m = doc && models.get(doc.key)
+  const m = doc && !looking.value && models.get(doc.key)
   if (!doc || !m) {
     plain.setModel(null)
     diff.setModel(null)
@@ -71,7 +78,7 @@ onMounted(async () => {
     for (const [i, [id, label, text]] of ASKS.entries()) e.addAction({ id: `claudus.${id}`, label, contextMenuGroupId: 'navigation', contextMenuOrder: i + 1, run: () => askAbout(text) })
   }
   const stops = [
-    watch([() => active.value?.key, () => active.value?.diff], show, { immediate: true, flush: 'post' }),
+    watch([() => active.value?.key, () => active.value?.diff, looking], show, { immediate: true, flush: 'post' }),
     // It came on top of the chat, so the keys go here now.
     watch(inFront, (on) => { if (on) void nextTick(() => editorRef.value?.focus()) }, { immediate: true, flush: 'post' }),
     watch(() => settings.codeSize, () => { plain.updateOptions(textSize()); diff.updateOptions(textSize()) })
@@ -86,9 +93,13 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
     <FileTabs />
     <div v-if="active" class="tools">
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
+      <span v-if="looking" class="dim size">{{ sizeText(active.view!.size) }}</span>
       <button v-if="active.dirty" class="btn primary" @click="save(active)">Save</button>
-      <button class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : 'Compare with the last commit'" :aria-pressed="active.diff" @click="toggleDiff(active)"><Icon name="diff" />Show changes</button>
-      <button class="btn quiet" title="Add this file, or the lines you selected, to your message" @click="mention"><Icon name="mention" />Add to message</button>
+      <div v-if="active.view && active.text" class="which" role="radiogroup" aria-label="What to show"><button role="radio" :aria-checked="looking" @click="active.code = false">{{ active.view.look === 'page' ? 'Page' : 'Picture' }}</button><button role="radio" :aria-checked="!looking" @click="active.code = true">Code</button></div>
+      <button v-if="active.text && !looking" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : 'Compare with the last commit'" :aria-pressed="active.diff" @click="toggleDiff(active)"><Icon name="diff" />Show changes</button>
+      <button v-if="looking && fullPath" class="btn quiet" title="Choose where to put a copy of it" @click="savePath(fullPath)"><Icon name="save" />Save a copy…</button>
+      <button v-if="active.page" class="btn quiet" title="Open it in your browser" @click="onClaude"><Icon name="out" />Open on claude.ai</button>
+      <button v-else class="btn quiet" title="Add this file, or the lines you selected, to your message" @click="mention"><Icon name="mention" />Add to message</button>
     </div>
     <div v-if="active?.conflict" class="conflict" role="alert">
       <span>This file changed on disk while you were editing it.</span>
@@ -96,8 +107,9 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
       <button class="btn" @click="keepMine(active)">Keep mine</button>
     </div>
     <div class="host">
-      <div v-show="active && !active.diff" ref="plainEl" class="fill" />
-      <div v-show="active?.diff" ref="diffEl" class="fill" />
+      <div v-show="active && !looking && !active.diff" ref="plainEl" class="fill" />
+      <div v-show="!looking && active?.diff" ref="diffEl" class="fill" />
+      <Viewer v-for="d in tabs.filter((x) => x.view && !x.code)" v-show="d === active" :key="d.key" :doc="d" />
     </div>
   </section>
 </template>
@@ -107,6 +119,11 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
 .tools { display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 14px; flex: none; container-type: inline-size; }
 .path { flex: 1; font-size: 12px; direction: rtl; text-align: left; unicode-bidi: plaintext; }
 .tools .btn { height: 26px; font-size: 12px; }
+.size { padding: 0 8px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.which { display: flex; gap: 2px; flex: none; margin: 0 4px; padding: 2px; border-radius: 8px; background: var(--raised); }
+.which button { height: 22px; padding: 0 9px; border-radius: 6px; font-size: 12px; color: var(--dim); }
+.which button:hover { color: var(--strong); }
+.which [aria-checked='true'] { background: var(--control-hover); color: var(--strong); }
 @container (max-width: 380px) { .path { visibility: hidden; } }
 .conflict { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 8px 6px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--needs-soft); color: var(--strong); }
 .conflict span { flex: 1 1 180px; }

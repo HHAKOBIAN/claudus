@@ -27,6 +27,8 @@ const keys: [string, string][] = [
     <ul class="tips">
       <li>A file opens as a tab next to the chat. The button at the right of the tabs shows both at once, or gives the file more room.</li>
       <li>Each project can have a window of its own: choose it when you open a folder, or use the button next to a folder in the list. At the top of the list, switch between the agents of this project and those of all projects.</li>
+      <li>The line above the message box shows how far Claude is, with a bar for each task that is running. A click shows the whole list. In chats started here, Claude counts its steps for it.</li>
+      <li>Pictures, PDFs and pages that Claude made open in a tab too. A page gets nothing from the internet until you allow it.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>

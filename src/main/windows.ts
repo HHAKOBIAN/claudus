@@ -2,7 +2,6 @@ import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'el
 import { statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beside } from '../shared/place'
-import * as browsers from './browsers'
 import { isInside } from './roots'
 import { get as settings } from './settings'
 import { inUserData, readJson, writeJson } from './store'
@@ -79,6 +78,16 @@ export function remembered(): Start[] {
   return projects.length ? projects : list.slice(-1)
 }
 
+/** The PDF reader that is a part of Chromium. */
+const READER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'
+/** Whether a frame may go there. What it shows now decides that, and an empty one was just made by Claudus. */
+export function staysIn(from: string, to: string): boolean {
+  const host = (url: string): string => /^view:\/\/([^/]+)\//.exec(url)?.[1] ?? ''
+  if (from.startsWith('view://')) return to.startsWith(READER) || (!!host(to) && host(to) === host(from))
+  if (from.startsWith('ext://')) return to.startsWith('ext://')
+  return to.startsWith('ext://') || to.startsWith('view://') || to.startsWith(READER)
+}
+
 const LEAST = { width: 900, height: 560 }
 /** Where it was, unless that screen is gone. Otherwise next to the last window, which else would be hidden. */
 function placeFor(bounds?: Rectangle): Partial<Rectangle> {
@@ -114,13 +123,18 @@ export function create({ folder = '', only = settings().only, agent = '', bounds
   const w: Win = { id: win.webContents.id, win, folder, only, agent, unsaved: 0 }
   open.unshift(w)
   if (maximized) win.maximize()
+  // Claudus itself opens nothing this way. It is a page or a PDF in a tab, so the person decides whether to go there.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void browsers.openLink(url)
+    if (/^https?:/i.test(url)) send(w, 'link', url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  // A panel stays on its own pages. Going to a website could carry data out.
-  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith('ext://')) e.preventDefault() })
+  // A panel or a page in a tab stays where it is. Going to a website could carry data out.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || staysIn(e.frame?.url ?? '', e.url)) return
+    e.preventDefault()
+    if (/^view:/.test(e.frame?.url ?? '') && /^https?:/i.test(e.url)) send(w, 'link', e.url)
+  })
   win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
   win.webContents.on('did-finish-load', () => hooks.loaded(w))
   win.on('focus', () => { open = [w, ...open.filter((x) => x !== w)] })

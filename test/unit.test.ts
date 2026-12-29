@@ -70,16 +70,16 @@ describe('dispatch', () => {
     expect(() => pty.dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
   })
   it('tells new chats how to ask, in one line and only what is wanted', () => {
-    const all = pty.told({ choices: true, subagents: true })
+    const all = pty.told({ choices: true, subagents: true, tasks: true })
     expect(all).toContain('(Recommended)')
     expect(all).toContain('"Subagents" as its header')
     expect(all).toContain('full path as inline code')
     // The command would end there on Windows.
     expect(all).not.toMatch(/[\r\n]/)
-    expect(pty.told({ choices: true, subagents: false })).not.toContain('Subagents')
+    expect(pty.told({ choices: true, subagents: false, tasks: true })).not.toContain('Subagents')
     // It shares out the work without asking.
-    expect(pty.told({ choices: true, subagents: true }, true)).not.toContain('Subagents')
-    expect(pty.told({ choices: false, subagents: false })).not.toContain('AskUserQuestion')
+    expect(pty.told({ choices: true, subagents: true, tasks: true }, true)).not.toContain('Subagents')
+    expect(pty.told({ choices: false, subagents: false, tasks: false })).not.toContain('AskUserQuestion')
   })
   it('keeps a leading dash out of the flags', () => expect(pty.dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
   it('continues a chat in place, or in a copy, and only by a real id', () => {

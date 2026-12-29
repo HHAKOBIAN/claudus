@@ -4,8 +4,9 @@
  */
 import { withoutTag } from './ask'
 import { parseContext, type ContextReport } from './context'
+import { isPageTool, pageIn, type PageRef } from './pages'
+import { stepsIn, worked, type Todo } from './progress'
 
-export interface Todo { text: string; state: 'pending' | 'in_progress' | 'completed' }
 export interface ToolUse {
   name: string
   /** "Read", "Edited"… */
@@ -21,6 +22,10 @@ export interface ToolUse {
   removed?: number
   /** Lines of the edit, each starting with "+", "-" or a space. */
   diff?: string[]
+  /** Files that Claude handed to the person. */
+  files?: string[]
+  /** The page on claude.ai that this made or changed. */
+  page?: PageRef
 }
 export type ChatItem =
   /** answer: what the person chose when Claude asked. */
@@ -36,6 +41,8 @@ export interface Question { question: string; header: string; multi: boolean; op
 export interface Chat {
   items: ChatItem[]
   todos: Todo[]
+  /** The last sign of life, in ms. The times of the tasks go up to there. */
+  at: number
   /** Tokens in the context at the last answer. */
   tokens: number
   model: string
@@ -81,6 +88,8 @@ export function parseLines(text: string): Obj[] {
   return out
 }
 
+const filesIn = (input: Obj): string[] => (Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === 'string') : [])
+
 function describe(name: string, input: Obj): Pick<ToolUse, 'verb' | 'target' | 'path' | 'detail'> {
   const path = str(input.file_path) || str(input.notebook_path)
   switch (name) {
@@ -93,8 +102,10 @@ function describe(name: string, input: Obj): Pick<ToolUse, 'verb' | 'target' | '
     case 'WebFetch': return { verb: 'Opened', target: str(input.url) }
     case 'WebSearch': return { verb: 'Searched the web for', target: str(input.query) }
     case 'Skill': return { verb: 'Used skill', target: str(input.skill) }
+    case 'SendUserFile': return { verb: 'Sent you', target: filesIn(input).map(fileName).join(', '), detail: str(input.caption) }
     case 'AskUserQuestion': return { verb: 'Asked', target: str(obj((input.questions as unknown[] | undefined)?.[0]).question) }
   }
+  if (isPageTool(name)) return { verb: input.slug ? 'Updated page' : 'Made page', target: str(input.title) || 'without a name' }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
   const detail = JSON.stringify(input, null, 2)
   return { verb: 'Used', target: mcp ? `${mcp[2]} (${mcp[1].replaceAll('_', ' ')})` : name, detail: detail === '{}' ? undefined : detail }
@@ -157,6 +168,16 @@ function userItem(id: string, raw: string, images: number): ChatItem | undefined
   return { id, kind: 'user', text, images }
 }
 
+/** The time before this was spent waiting for the person: for a message, or for an answer to a question. */
+function byPerson(e: Obj, isAsk: (use: string) => boolean): boolean {
+  const content = blocks(obj(e.message).content)
+  const results = content.filter((b) => b.type === 'tool_result')
+  if (results.length) return results.some((b) => isAsk(str(b.tool_use_id)))
+  const from = str(obj(e.origin).kind)
+  if (e.isMeta || e.isCompactSummary || (from && from !== 'human')) return false
+  return userItem('', content.filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n'), content.filter((b) => b.type === 'image').length)?.kind === 'user'
+}
+
 /** "/effort ultracode" and "/effort status" answer in these words. */
 function ultracodeIn(id: string, raw: string): Chat['ultracode'] {
   const said = /<local-command-stdout>(?:[^<\n]*· )?Ultracode (on|off)\b/.exec(raw)
@@ -198,16 +219,23 @@ export function summarize(entries: Obj[]): { title: string; cwd: string } {
   return { title: title.replace(/\s+/g, ' ').trim().slice(0, 140), cwd }
 }
 
+/** A task while the conversation is read. from: where the clock stood when Claude took it up. */
+type Work = Todo & { meta?: Obj; from?: number }
+
 /** side: these are the lines of a subagent, which are marked as a side branch. */
 export function buildChat(entries: Obj[], side = false): Chat {
   const keep = current(entries, side)
   const items: ChatItem[] = []
   const tools = new Map<string, ToolUse>()
-  const tasks = new Map<string, Todo>()
-  const creating = new Map<string, Todo>()
+  const tasks = new Map<string, Work>()
+  const creating = new Map<string, Work>()
+  const titles = new Map<string, string>()
   const plans = new Map<string, ChatItem & { kind: 'claude' }>()
   let edits: { answer: string; path: string; from: string; to: string }[] = []
-  let todos: Todo[] = []
+  let todos: Work[] = []
+  /** Time that Claude worked, in ms, without the time it waited for the person. */
+  let clock = 0
+  let at = 0
   let tokens = 0
   let model = ''
   let mode = ''
@@ -215,6 +243,18 @@ export function buildChat(entries: Obj[], side = false): Chat {
   let asks: { id: string; questions: Question[]; tool: ToolUse }[] = []
   const when = (e: Obj): { at?: number } => { const at = Date.parse(str(e.timestamp)); return at ? { at } : {} }
   const todoState = (v: unknown): Todo['state'] => (v === 'completed' || v === 'in_progress' ? v : 'pending')
+  const pass = (e: Obj, waited = false): void => {
+    const now = when(e).at ?? 0
+    if (at && !waited) clock += worked(at, now)
+    at = Math.max(at, now)
+  }
+  const turn = (t: Work, state: Todo['state']): void => {
+    if (t.state === state && (state !== 'in_progress' || t.from !== undefined)) return
+    if (t.from !== undefined) t.ms = (t.ms ?? 0) + clock - t.from
+    t.from = state === 'in_progress' ? clock : undefined
+    t.state = state
+  }
+  const list = (): Work[] => (tasks.size ? [...tasks.values()] : todos)
 
   for (const e of entries) {
     if (e.isSidechain && !side) continue
@@ -222,12 +262,21 @@ export function buildChat(entries: Obj[], side = false): Chat {
     const message = obj(e.message)
 
     if (e.type === 'user') {
+      pass(e, byPerson(e, (use) => plans.has(use) || tools.get(use)?.name === 'AskUserQuestion'))
       // Results of tools that ran side by side are on their own branches, so they are matched by id instead.
       for (const b of blocks(message.content)) {
         if (b.type !== 'tool_result') continue
         const use = str(b.tool_use_id)
         const tool = tools.get(use)
         if (tool) applyResult(tool, b, obj(e.toolUseResult))
+        if (tool && isPageTool(tool.name) && tool.state === 'done') {
+          const page = pageIn(use, resultText(b.content), tool.target)
+          if (page) {
+            tool.page = { ...page, title: page.title || titles.get(page.url) || 'Page' }
+            tool.target = tool.page.title
+            titles.set(page.url, tool.page.title)
+          }
+        }
         const said = tool?.name === 'AskUserQuestion' && keep.has(id) ? answersIn(obj(e.toolUseResult), asks.find((a) => a.id === use)?.questions ?? []) : ''
         if (said) items.push({ id: `${id}-answer`, kind: 'user', text: said, images: 0, answer: true, ...when(e) })
         // The plan as it was approved, which the person may have changed.
@@ -250,6 +299,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
       // Something was said after it, so nobody waits for that answer any more.
       if (item?.kind === 'user') asks = []
     } else if (e.type === 'assistant') {
+      pass(e)
       if (!keep.has(id)) continue
       const usage = obj(message.usage)
       const n = (k: string): number => (typeof usage[k] === 'number' ? usage[k] : 0)
@@ -266,14 +316,24 @@ export function buildChat(entries: Obj[], side = false): Chat {
           const name = str(b.name)
           const input = obj(b.input)
           if (name === 'TodoWrite') {
-            todos = blocks(input.todos).map((t) => ({ text: str(t.content), state: todoState(t.status) }))
+            const before = todos
+            todos = blocks(input.todos).map((t) => {
+              const text = str(t.content)
+              const one: Work = before.find((x) => x.text === text) ?? { text, state: 'pending' }
+              turn(one, todoState(t.status))
+              return one
+            })
             return
           }
-          if (name === 'TaskCreate') return void creating.set(str(b.id), { text: str(input.subject), state: 'pending' })
+          if (name === 'TaskCreate') return void creating.set(str(b.id), { text: str(input.subject), state: 'pending', meta: obj(input.metadata) })
           if (name === 'TaskUpdate') {
             const task = tasks.get(str(input.taskId))
-            if (task && input.status === 'deleted') tasks.delete(str(input.taskId))
-            else if (task && input.status) task.state = todoState(input.status)
+            if (!task) return
+            if (input.status === 'deleted') return void tasks.delete(str(input.taskId))
+            if (input.status) turn(task, todoState(input.status))
+            task.text = str(input.subject) || task.text
+            // Claude Code merges it the same way: null takes a key away.
+            task.meta = Object.fromEntries(Object.entries({ ...task.meta, ...obj(input.metadata) }).filter(([, v]) => v !== null))
             return
           }
           if (name === 'TaskList' || name === 'TaskGet' || name === 'ToolSearch') return
@@ -288,6 +348,9 @@ export function buildChat(entries: Obj[], side = false): Chat {
           const tool: ToolUse = { name, ...describe(name, input), state: 'running' }
           if (tool.detail === tool.target) delete tool.detail
           tools.set(str(b.id), tool)
+          if (name === 'SendUserFile') tool.files = filesIn(input)
+          const busy = list().filter((t) => t.state === 'in_progress')
+          if (busy.length === 1) busy[0].uses = (busy[0].uses ?? 0) + 1
           if (name === 'AskUserQuestion') asks.push({ id: str(b.id), questions: questionsIn(input), tool })
           items.push({ id: key, kind: 'tool', tool })
         }
@@ -310,8 +373,8 @@ export function buildChat(entries: Obj[], side = false): Chat {
     }
   }
   const ask = asks.find((a) => a.tool.state === 'running' && a.questions.length)
-  const all = tasks.size ? [...tasks.values()] : todos
-  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, tokens, model, mode, ultracode, ...(ask ? { ask: { id: ask.id, questions: ask.questions } } : {}) }
+  const all = list().map(({ meta, from, ...t }): Todo => ({ ...t, ...stepsIn(meta), ...(from !== undefined ? { ms: (t.ms ?? 0) + clock - from } : {}) }))
+  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, at, tokens, model, mode, ultracode, ...(ask ? { ask: { id: ask.id, questions: ask.questions } } : {}) }
 }
 
 /** "claude-opus-5-6-20261101" reads "Opus 5.6". */

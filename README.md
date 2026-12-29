@@ -47,6 +47,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 
 **Follow the work**
 - Every step while it happens: what Claude reads, edits and runs, what its commands print, and how far it is with its tasks.
+- **A progress bar for each task that is running**, with the count ("3 of 7 branches"), the time it took so far and the current step. One line above the message box says how many tasks are done, a click shows all of them.
 - The eye button chooses how much you see: only final answers, short steps or everything, with or without reasoning.
 - The agents of the project you have open come first. Those of your other projects are listed under them.
 - Subagents appear under the agent that started them. Open one to read what it did.
@@ -66,6 +67,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Scripts can be copied, downloaded or run.
 - If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
 - Click a path to copy it, show it in Finder, Explorer or your file manager, or open it here. In the lists of files, folders and chats, a right click does the same.
+- **Pictures, PDFs and pages open in a tab next to the chat.** Zoom and move pictures, and page through PDFs. Pages that Claude made, also the ones it published as artifacts, run there. They get nothing from the internet until you allow it, and see only their own folder.
 - Files that Claude made for you, such as a PDF or a table, are under its answer, also when they are in a temporary folder. **Save a copy…** puts one where you want it.
 
 **Check and commit**
@@ -116,7 +118,9 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - A chat open in another terminal can be read here. A message you send goes on in a copy, unless you type `/background` there first.
 - Reasoning is a summary written by Claude Code, and only in chats started while the switch is on.
 - While an agent waits for a decision, the question takes the place of the message box. A click or a number key answers it. If Claudus can't read a question, it shows Claude Code's own screen instead.
-- New chats are told to ask with answers to choose from, to offer subagents for big tasks, and to write down where a file for you is. You can turn off the first two in the settings. Whether a task is big enough for subagents is Claude's own judgment.
+- New chats are told to ask with answers to choose from, to offer subagents for big tasks, to count the steps of their tasks, and to write down where a file for you is. You can turn off the first two in the settings, and the counting with the task list, under the eye button. Whether a task is big enough for subagents is Claude's own judgment.
+- A progress bar shows what Claude counted, not when it will be finished. It can go back when there turns out to be more to do. Chats that were not started in Claudus don't count, so their bar only shows that work is going on, with the time and the number of steps.
+- A published page opens here as long as its file is on this computer. After that, a button opens it on claude.ai.
 - A path in an answer can be clicked when it exists on this computer. Paths on network shares are left alone, because looking at one would contact that server.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.

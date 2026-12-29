@@ -57,9 +57,12 @@ const SUBAGENTS = 'Some big tasks have parts that do not depend on each other, s
 /** The app shows such files under the answer, with a button to save them elsewhere. */
 const FILES = 'When you made or found a file that the person wants to have, such as a report, a picture or an export, write its full path as inline code in your last message.'
 
+/** Claude Code has no field for this, but it keeps what Claude attaches to a task, and stepsIn (progress.ts) reads it. */
+const PROGRESS = 'The person sees your task list with a progress bar for each task. For work with several parts, keep that list, and say how far a task in progress is through the metadata of the TaskUpdate tool: done and total as numbers, unit as a short plural word, and now as a few words about the current step, in the language of the person. For example {"done": 3, "total": 7, "unit": "branches", "now": "Joining the mail branch"}. Set it when you start the task and update it when a step is finished. Count real things, such as files, tests, branches or the steps you planned, and change total when there turns out to be more or less to do. If you cannot know how much there is, leave out done and total, and only give now. Send such an update in the same message as your next tool call, so that it takes no extra time, and do not mention it in your text.'
+
 /** What new chats are told about the app they are in. One line, because a line break would end the command on Windows. */
-export const told = (s: { choices: boolean; subagents: boolean }, ultracode?: boolean): string =>
-  [s.choices && ASK, s.subagents && !ultracode && SUBAGENTS, FILES].filter(Boolean).join(' ')
+export const told = (s: { choices: boolean; subagents: boolean; tasks: boolean }, ultracode?: boolean): string =>
+  [s.choices && ASK, s.subagents && !ultracode && SUBAGENTS, s.tasks && PROGRESS, FILES].filter(Boolean).join(' ')
 
 export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
   const prompt = a.prompt.trim()

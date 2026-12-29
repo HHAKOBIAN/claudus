@@ -1,12 +1,17 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
+import type { PageRef } from '../../shared/pages'
+import { hasText, isFull, lookOf } from '../../shared/paths'
+import type { View } from '../../shared/types'
 import { monaco } from './monaco'
 import { settings } from './settings'
-import { fail, root, state, toast } from './store'
+import { fail, message, root, state, toast } from './store'
+import { FILE_MANAGER } from './words'
 
-/** An open file. Models live outside Vue, which would slow them down. */
+/** An open file, or a page of Claude. Models live outside Vue, which would slow them down. */
 export interface Doc {
   key: string
   root: string
+  /** In the folder on screen, or a full path. For a page of Claude, its name. */
   path: string
   hash: string | null
   dirty: boolean
@@ -15,7 +20,16 @@ export interface Doc {
   /** The file is gone from disk, so only the comparison is shown. */
   gone: boolean
   diff: boolean
+  /** How it looks: a picture, a PDF or a page. */
+  view?: View
+  /** Its text is here, to read and change. */
+  text: boolean
+  /** The text is on screen, and not how it looks. */
+  code: boolean
+  /** The address of a page that Claude published. */
+  page?: string
 }
+export const nameOf = (d: Doc): string => (d.page ? d.path : d.path.split(/[\\/]/).pop()!)
 
 interface Models { model: monaco.editor.ITextModel; original: monaco.editor.ITextModel; savedVersion: number }
 
@@ -54,14 +68,18 @@ export function cycle(by: number): void {
 const opening = new Set<string>()
 let serial = 0
 
-export async function openFile(path: string, diff = false): Promise<void> {
+/** look: a page opens as it looks, and not as its text. Pictures and PDFs always do, unless their changes are asked for. */
+export async function openFile(path: string, diff = false, look = false): Promise<void> {
   const at = root.value
   if (!at) return
   const key = `${at}\0${path}`
   const existing = docs.find((d) => d.key === key)
   if (existing) {
-    existing.diff = diff || existing.gone
-    if (diff) await loadOriginal(existing)
+    if (existing.text) {
+      existing.diff = diff || existing.gone
+      if (diff) await loadOriginal(existing)
+      if (existing.view && (diff || look)) existing.code = diff
+    }
     return activate(existing)
   }
   if (opening.has(key)) return
@@ -69,12 +87,21 @@ export async function openFile(path: string, diff = false): Promise<void> {
   try {
     const listed = state.git.changes.find((c) => c.path === path)
     const gone = listed?.status === 'D'
-    const file = gone ? { text: '', hash: null } : await window.api.read(at, path)
+    const kind = lookOf(path)
+    if (gone && !hasText(path)) return toast(`${path.split('/').pop()} was deleted, so there is nothing to show.`)
+    const view = kind && !gone ? await window.api.view(at, path) : undefined
+    // How it looks can also be shown for one that is too large to edit, or that is not in this folder.
+    const read = !hasText(path) || isFull(path) ? undefined : gone ? { text: '', hash: null } : await window.api.read(at, path).catch((e) => { if (!view) throw e })
+    if (!read) {
+      docs.push({ key, root: at, path, hash: null, dirty: false, conflict: false, gone: false, diff: false, view, text: false, code: false })
+      return activate(docs[docs.length - 1])
+    }
+    const file = read
     const uri = (kind: string): monaco.Uri => monaco.Uri.from({ scheme: kind, authority: String(++serial), path: `/${path}` })
     const model = monaco.editor.createModel(file.text, undefined, uri('work'))
     const original = monaco.editor.createModel('', undefined, uri('base'))
     models.set(key, { model, original, savedVersion: model.getAlternativeVersionId() })
-    docs.push({ key, root: at, path, hash: file.hash, dirty: false, conflict: false, gone, diff: diff || gone })
+    docs.push({ key, root: at, path, hash: file.hash, dirty: false, conflict: false, gone, diff: diff || gone, view, text: true, code: !view || diff || (kind === 'page' && !look) })
     const doc = docs[docs.length - 1]
     model.onDidChangeContent(() => {
       doc.dirty = model.getAlternativeVersionId() !== models.get(key)?.savedVersion
@@ -82,10 +109,34 @@ export async function openFile(path: string, diff = false): Promise<void> {
     if (doc.diff) await loadOriginal(doc)
     activate(doc)
   } catch (e) {
-    fail(e)
+    // Such as a video. Another program can open it.
+    toast(message(e), { label: `Show in ${FILE_MANAGER}`, run: () => void window.api.showPath(isFull(path) ? path : `${at}/${path}`).catch(fail) })
   } finally {
     opening.delete(key)
   }
+}
+
+/** A page that Claude published. A newer version of it goes in the same tab. */
+export async function openPage(p: PageRef): Promise<void> {
+  const at = root.value
+  if (!at) return
+  const key = `${at}\0${p.url}`
+  try {
+    const view = await window.api.viewPage(p.use)
+    const existing = docs.find((d) => d.key === key)
+    if (existing) Object.assign(existing, { view, path: p.title })
+    else docs.push({ key, root: at, path: p.title, hash: null, dirty: false, conflict: false, gone: false, diff: false, view, text: false, code: false, page: p.url })
+    activate(docs.find((d) => d.key === key)!)
+  } catch (e) {
+    toast(message(e), { label: 'Open on claude.ai', run: () => void window.api.openLink(p.url) })
+  }
+}
+
+/** Lets a page load what it wants from other computers, until Claudus is closed. */
+export async function goOnline(doc: Doc): Promise<void> {
+  if (!doc.view) return
+  await window.api.viewOnline(doc.view.id)
+  doc.view = { ...doc.view, online: true, url: `${doc.view.url}&online` }
 }
 
 export async function loadOriginal(doc: Doc): Promise<void> {
@@ -97,6 +148,7 @@ export async function loadOriginal(doc: Doc): Promise<void> {
 export async function toggleDiff(doc: Doc): Promise<void> {
   if (!doc.diff) await loadOriginal(doc)
   doc.diff = !doc.diff
+  if (doc.diff) doc.code = true
 }
 
 function drop(doc: Doc): void {
@@ -113,7 +165,7 @@ function drop(doc: Doc): void {
 
 export function closeDoc(doc: Doc): void {
   if (!doc.dirty) return drop(doc)
-  toast(`${doc.path.split('/').pop()} has unsaved changes.`, { label: 'Close without saving', run: () => drop(doc) })
+  toast(`${nameOf(doc)} has unsaved changes.`, { label: 'Close without saving', run: () => drop(doc) })
 }
 
 export async function save(doc: Doc): Promise<void> {
@@ -162,7 +214,14 @@ async function checkDisk(): Promise<void> {
   checking = true
   try {
     for (const doc of [...tabs.value]) {
-      if (doc.gone || doc.conflict) continue
+      if (doc.gone || doc.page) continue
+      if (doc.view) {
+        const next = await window.api.view(doc.root, doc.path).catch(() => null)
+        if (!next && !doc.text) drop(doc)
+        // The address changes with the file, so the new version loads by itself.
+        else if (next && next.at !== doc.view.at) doc.view = next
+      }
+      if (!doc.text || doc.conflict) continue
       const before = doc.hash
       const now = await window.api.hash(doc.root, doc.path)
       if (now === before || doc.hash !== before || !models.has(doc.key)) continue

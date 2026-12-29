@@ -108,6 +108,9 @@ window.api.onMenu((action) => {
     case 'close-file': return void (seen.value && closeDoc(seen.value))
   }
 })
+// A page or a PDF in a tab wants to go there. It doesn't get to do that by itself.
+window.api.onLink((url) => toast(`Open ${url.length > 90 ? `${url.slice(0, 90)}…` : url} in your browser?`, { label: 'Open', run: () => void window.api.openLink(url) }))
+
 /** On top of an open window too, which would else cover it. */
 const toastEl = ref<HTMLElement>()
 watch(() => state.toast, () => {

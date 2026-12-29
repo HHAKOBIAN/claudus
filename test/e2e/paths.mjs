@@ -21,6 +21,8 @@ const where = (to) => app.evaluate(({ dialog }, to) => {
 mkdirSync(at('out/tables'), { recursive: true })
 const report = at('out/Report.pdf')
 writeFileSync(report, 'x'.repeat(48_200))
+const numbers = at('out/Numbers.xlsx')
+writeFileSync(numbers, 'x')
 
 await step('copies a path from an answer, or shows it', async () => {
   await agent('Price currency').click()
@@ -59,10 +61,6 @@ await step('opens text of the project here, and the menu for everything else', a
   await chat.getByRole('link', { name: 'the product' }).click()
   await until('in the editor', async () => (await w.editorText()).includes('cents: number'))
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
-  await chat.getByRole('link', { name: 'report' }).click()
-  await menu.getByText(report, { exact: true }).waitFor()
-  assert.equal(await entry('Open here').count(), 0)
-  await page.keyboard.press('Escape')
   await chat.getByRole('link', { name: 'the folder' }).click()
   await entry(`Open in ${finder}`).waitFor()
   await page.keyboard.press('Escape')
@@ -103,6 +101,14 @@ await step('offers a file that Claude made, and saves a copy where the person wa
   // The next one starts where the last one went.
   await card('Report.pdf').getByRole('button', { name: 'Save a copy…' }).last().click()
   await until('the same folder', async () => (await app.evaluate(() => globalThis.asked)) === at('out/tables/Report.pdf'))
+})
+await step('has the menu for a file from elsewhere that is not to look at', async () => {
+  // From outside the project, only what can be looked at opens here.
+  say(`The [numbers](<${numbers}>) are there too.`)
+  await chat.getByRole('link', { name: 'numbers' }).click()
+  await menu.getByText(numbers, { exact: true }).waitFor()
+  assert.equal(await entry('Open here').count(), 0)
+  await page.keyboard.press('Escape')
 })
 await step('notices a file that comes later or goes away', async () => {
   say('I will write the numbers to `numbers.csv`.')

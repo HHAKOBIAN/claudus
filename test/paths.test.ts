@@ -60,10 +60,11 @@ describe('paths in an answer', () => {
     expect(isForPerson(file('/p/chart.png', { inside: 'chart.png', at: 900 }), 500)).toBe(true)
     expect(isForPerson(file('/tmp/x/site.zip', { temp: true, dir: true }), 0)).toBe(false)
   })
-  it('opens only text of the project in the editor', () => {
+  it('opens text of the project, and pictures, PDFs and pages from everywhere', () => {
     expect(opensHere(file('/p/a.ts', { inside: 'a.ts' }))).toBe(true)
     expect(opensHere(file('/p/a.csv', { inside: 'a.csv' }))).toBe(true)
-    for (const f of [file('/q/a.ts'), file('/p/a.pdf', { inside: 'a.pdf' }), file('/p/a.png', { inside: 'a.png' }), file('/p/src', { inside: 'src', dir: true }), file('/p/a.log', { inside: 'a.log', size: 9e6 })]) expect(opensHere(f)).toBe(false)
+    for (const f of [file('/q/a.pdf'), file('/p/a.png', { inside: 'a.png' }), file('/q/a.HTML', { size: 9e6 })]) expect(opensHere(f)).toBe(true)
+    for (const f of [file('/q/a.ts'), file('/p/a.docx', { inside: 'a.docx' }), file('/p/a.mp4', { inside: 'a.mp4' }), file('/p/src', { inside: 'src', dir: true }), file('/p/a.png', { inside: 'a.png', dir: true }), file('/p/a.log', { inside: 'a.log', size: 9e6 })]) expect(opensHere(f)).toBe(false)
   })
   it('writes sizes in words', () => expect([0, 999, 1000, 1530, 48_200, 999_900, 12_400_000, 3.2e9].map(sizeText)).toEqual(['0 bytes', '999 bytes', '1 KB', '1.5 KB', '48 KB', '1 MB', '12 MB', '3.2 GB']))
 })

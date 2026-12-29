@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type BaseWindow, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { app, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, session, shell, systemPreferences, type BaseWindow, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -25,6 +25,7 @@ import * as settings from './settings'
 import * as snippets from './snippets'
 import * as transcript from './transcript'
 import * as updates from './updates'
+import * as view from './view'
 import * as windows from './windows'
 import { inUserData, readJson, writeJson } from './store'
 import type { Win } from './windows'
@@ -47,7 +48,8 @@ if (mac) systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true 
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: 'ext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
+  { scheme: 'ext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'view', privileges: { standard: true, secure: true, stream: true } }
 ])
 
 // ---- Folders the user opened, kept between runs ----
@@ -160,6 +162,9 @@ handle('files:read', files.read)
 handle('files:hash', files.hashOf)
 handle('files:write', files.write)
 handle('files:commands', files.projectCommands)
+handle('view:file', view.file)
+handleIn('view:page', (w, use: string) => view.page(transcript.entriesOf(w.id), use))
+handle('view:online', view.allow)
 handle('paths:look', paths.look)
 handle('paths:show', paths.show)
 /** Where the last copy went. The next one often belongs next to it. */
@@ -373,6 +378,9 @@ if (first) void app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString())
   })
   protocol.handle('ext', extensions.serve)
+  protocol.handle('view', view.serve)
+  // Pages and panels stay in their frames (windows.ts). Should one get past that, nothing leaves this computer.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'], types: ['subFrame'] }, (_d, done) => done({ cancel: true }))
   claude.watchStats((all) => windows.sendAll('stats', all))
   extensions.start((all) => windows.sendAll('extensions', all))
   void catalog.refresh().catch(() => {})

@@ -1,5 +1,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { modelName, type Chat, type ChatItem, type Todo } from '../../shared/chat'
+import { modelName, type Chat, type ChatItem } from '../../shared/chat'
+import { pageAddress, type PageRef } from '../../shared/pages'
+import type { Todo } from '../../shared/progress'
 import { byId, byValue, LEVELS } from '../../shared/models'
 import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
@@ -9,7 +11,11 @@ import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
 
 export const items = shallowRef<ChatItem[]>([])
-export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], ask: undefined as Chat['ask'], cut: false, missing: false, loaded: false })
+export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], at: 0, tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], ask: undefined as Chat['ask'], cut: false, missing: false, loaded: false })
+
+/** The newest version of each page that Claude made in this chat, by its address. */
+export const pages = computed(() => new Map(items.value.flatMap((i) => (i.kind === 'tool' && i.tool.page ? [[i.tool.page.url, i.tool.page] as [string, PageRef]] : []))))
+export const pageAt = (link: string): PageRef | undefined => pages.value.get(pageAddress(link))
 
 export interface Draft { text: string; refs: string[]; images: string[] }
 const drafts = reactive({} as Record<string, Draft>)
@@ -38,7 +44,7 @@ export const suggestion = computed(() => (chatting.value && !state.subagent && !
 
 watch(() => [selected.value?.sessionId, selected.value?.cwd, state.subagent] as const, ([id, cwd, sub]) => {
   if (id === chat.sessionId && sub === chat.subagent) return
-  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], tokens: 0, model: '', mode: '', ultracode: undefined, ask: undefined, cut: false, missing: !id, loaded: !id })
+  Object.assign(chat, { sessionId: id ?? '', subagent: sub, todos: [], at: 0, tokens: 0, model: '', mode: '', ultracode: undefined, ask: undefined, cut: false, missing: !id, loaded: !id })
   items.value = []
   void (id && cwd ? window.api.followChat(id, cwd, sub) : window.api.closeChat())
 }, { immediate: true })

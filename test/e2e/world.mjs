@@ -1,6 +1,7 @@
 // A small shop project with a git remote, agents in different states, and the built app running on it.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -153,15 +154,24 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
   const kill = () => electron.kill('SIGKILL')
   let steps = 0
+  const write = (type, content, ago = 0) => {
+    const last = readFileSync(talk, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).findLast((l) => l.uuid)
+    const more = type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 9, output_tokens: 90 } } : {}
+    appendFileSync(talk, JSON.stringify({ type, uuid: randomUUID(), parentUuid: last.uuid, sessionId: sessions[0].sessionId, cwd: tree, timestamp: new Date(Date.now() - ago * 60000).toISOString(), message: { role: type, content, ...more } }) + '\n')
+  }
   const w = {
     /** Errors a test causes on purpose. */
     expected: [],
     how, app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
     /** The conversation of "Price currency", and one more answer in it. */
     transcript: talk,
-    say: (text) => {
-      const last = readFileSync(talk, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).findLast((l) => l.uuid)
-      appendFileSync(talk, JSON.stringify({ type: 'assistant', uuid: `said-${Date.now()}`, parentUuid: last.uuid, sessionId: sessions[0].sessionId, cwd: tree, timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text }], model: 'claude-opus-5-6', usage: { input_tokens: 9, output_tokens: 90 } } }) + '\n')
+    say: (text) => write('assistant', [{ type: 'text', text }]),
+    /** What the person wrote. ago: that many minutes before now. */
+    told: (text, ago = 0) => write('user', text, ago),
+    /** Something Claude did there. Without a result it still runs. */
+    did: (id, name, input, result, ago = 0) => {
+      write('assistant', [{ type: 'tool_use', id, name, input }], ago)
+      if (result !== undefined) write('user', [{ type: 'tool_result', tool_use_id: id, content: result }], ago)
     },
     /** Chooses something from the menu bar, once the window before it has closed. */
     async menu(a) {

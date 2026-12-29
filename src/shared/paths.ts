@@ -98,11 +98,23 @@ export function isForPerson(f: Found, since: number): boolean {
   return isDocument(f.path) || (f.temp && !f.inside) || (MEDIA.has(ending(f.path)) && f.at >= since)
 }
 
+/** What is shown as it looks, and not as text. */
+export type Look = 'image' | 'pdf' | 'page'
+const PICTURES = words('png jpg jpeg gif webp avif svg ico bmp')
+export function lookOf(path: string): Look | undefined {
+  const end = ending(path)
+  return PICTURES.has(end) ? 'image' : end === 'pdf' ? 'pdf' : end === 'html' || end === 'htm' ? 'page' : undefined
+}
+/** Pages and drawings are also text that can be edited. */
+export const hasText = (path: string): boolean => !lookOf(path) || lookOf(path) === 'page' || ending(path) === 'svg'
+export const isFull = (path: string): boolean => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path)
+
 export const isDocument = (name: string): boolean => DOCUMENTS.has(ending(name))
 
-/** The editor shows text from the folder on screen. */
+/** Pictures, PDFs and pages open from everywhere, text only from the folder on screen. */
 export function opensHere(f: Found): boolean {
   const end = ending(f.path)
+  if (!f.dir && lookOf(f.path)) return true
   return !f.dir && !!f.inside && f.size <= 4 * 1024 * 1024 && !BINARY.has(end) && (!DOCUMENTS.has(end) || end === 'csv' || end === 'tsv' || end === 'ics')
 }
 

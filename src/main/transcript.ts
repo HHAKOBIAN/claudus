@@ -19,11 +19,14 @@ async function locate(sessionId: string, cwd: string): Promise<string | undefine
   return undefined
 }
 
-const following = new Map<number, () => void>()
+const following = new Map<number, { stop: () => void; entries: () => ReturnType<typeof parseLines> }>()
 export function close(owner: number): void {
-  following.get(owner)?.()
+  following.get(owner)?.stop()
   following.delete(owner)
 }
+
+/** What was read of the conversation on screen. */
+export const entriesOf = (owner: number): ReturnType<typeof parseLines> => following.get(owner)?.entries() ?? []
 
 /** Follows the conversation on screen, or one of its subagents. Only one is followed at a time in each window. */
 export function follow(owner: number, sessionId: string, cwd: string, subagent: string, send: (u: ChatUpdate) => void): void {
@@ -31,7 +34,7 @@ export function follow(owner: number, sessionId: string, cwd: string, subagent: 
   if (!/^[0-9a-z-]{8,64}$/i.test(sessionId)) return
   let stopped = false
   let timer: NodeJS.Timeout | undefined
-  following.set(owner, () => { stopped = true; clearTimeout(timer) })
+  following.set(owner, { stop: () => { stopped = true; clearTimeout(timer) }, entries: () => entries })
 
   let file: string | undefined
   let at = 0

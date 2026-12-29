@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { PLACES } from '../../../shared/settings'
 import { bucketOf, displayName } from '../../../shared/sessions'
-import { activate, closeDoc, seen, sharing, tabs, type Doc } from '../docs'
+import { isFull } from '../../../shared/paths'
+import { activate, closeDoc, nameOf as name, seen, sharing, tabs, type Doc } from '../docs'
 import { pathMenu } from '../paths'
 import { change, settings } from '../settings'
 import { selected, state } from '../store'
@@ -10,7 +11,7 @@ import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 
 /** The open files, and the chat with them when they share its window. */
-const name = (d: Doc): string => d.path.split('/').pop()!
+const menuOf = (e: Event, d: Doc): void => { if (!d.page) void pathMenu(e, isFull(d.path) ? d.path : `./${d.path}`) }
 const bucket = computed(() => (selected.value ? bucketOf(selected.value) : null))
 /** Behind a file, nobody would see the question. */
 const asks = computed(() => bucket.value === 'needs' && !!seen.value)
@@ -23,7 +24,7 @@ watch(seen, () => void nextTick(() => bar.value?.querySelector('.on')?.scrollInt
     <div ref="bar" class="tabs">
       <button v-if="sharing" class="tab chat" :class="{ on: !seen }" :aria-current="!seen" :title="selected ? displayName(selected) : 'New chat'" @click="state.front = 'chat'"><span v-if="bucket" class="dot" :class="bucket" /><Icon v-else name="mention" /><span :class="{ asks }">{{ asks ? 'Claude asks you' : 'Chat' }}</span></button>
       <div v-for="d in tabs" :key="d.key" class="tab" :class="{ on: d === seen }" @mousedown.middle.prevent="closeDoc(d)">
-        <button :title="d.path" :aria-current="d === seen" @click="activate(d)" @contextmenu="pathMenu($event, `./${d.path}`)">{{ name(d) }}</button>
+        <button :title="d.path" :aria-current="d === seen" @click="activate(d)" @contextmenu="menuOf($event, d)">{{ name(d) }}</button>
         <button class="icon-btn x" :class="{ dirty: d.dirty }" :aria-label="`Close ${name(d)}`" @click="closeDoc(d)"><Icon name="close" /></button>
       </div>
     </div>

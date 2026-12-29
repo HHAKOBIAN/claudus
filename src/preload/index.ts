@@ -10,7 +10,7 @@ import type { Settings } from '../shared/settings'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
-import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, WriteResult } from '../shared/types'
+import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, View, WriteResult } from '../shared/types'
 
 const call = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args)
 const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void): void => {
@@ -59,6 +59,12 @@ const api = {
   hash: (root: string, path: string) => call<string | null>('files:hash', root, path),
   write: (root: string, path: string, text: string, expected: string | null) =>
     call<WriteResult>('files:write', root, path, text, expected),
+  /** A picture, a PDF or a page, from this folder or by its full path. */
+  view: (root: string, path: string) => call<View>('view:file', root, path),
+  /** The page that a step of the conversation on screen made. */
+  viewPage: (use: string) => call<View>('view:page', use),
+  /** From now on this page may load from other computers. */
+  viewOnline: (id: string) => call<void>('view:online', id),
   projectCommands: (root: string) => call<ProjectCommand[]>('files:commands', root),
   /** Which of these are really there. An empty root is for full paths only. */
   look: (root: string, names: string[]) => call<(Path | null)[]>('paths:look', root, names),
@@ -107,6 +113,8 @@ const api = {
   onSettings: (fn: (all: Settings) => void) => on('settings', fn),
   onFolders: (fn: (all: string[]) => void) => on('folders', fn),
   onUpdate: (fn: (u: Update) => void) => on('update', fn),
+  /** A page or a PDF wants to open this address. */
+  onLink: (fn: (url: string) => void) => on('link', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),
   onPtyData: (fn: (id: string, data: string) => void) => on('pty:data', fn),

@@ -30,6 +30,15 @@ for (const d of [monaco.typescript.typescriptDefaults, monaco.typescript.javascr
   d.setCompilerOptions({ allowJs: true, allowNonTsExtensions: true, jsx: monaco.typescript.JsxEmit.Preserve, target: monaco.typescript.ScriptTarget.ESNext })
 }
 
+// Someone clicked it in a file, so it opens like every other link.
+monaco.editor.registerLinkOpener({
+  open(uri) {
+    if (!/^https?$/.test(uri.scheme)) return false
+    void window.api.openLink(uri.toString(true))
+    return true
+  }
+})
+
 /** Line height follows the text size at the same proportion. */
 export const textSize = (): { fontSize: number; lineHeight: number } =>
   ({ fontSize: settings.codeSize, lineHeight: Math.round(settings.codeSize * 1.6) })
