@@ -157,6 +157,11 @@ export const subagent = computed(() => (state.subagent ? (state.subagents[select
 /** The live terminal of an agent. Messages go through it, also when only the chat is on screen. */
 export function attach(s: Session): Pane {
   const key = keyOf(s)
+  // It goes on, so it is not ended any more.
+  if (put.delete(key)) {
+    keepPut()
+    s.put = undefined
+  }
   const open = state.panes.find((p) => p.agent === key)
   if (open && open.exit === undefined) return open
   if (open) closePane(open.id)
@@ -307,15 +312,46 @@ export async function removeAgent(s: Session): Promise<void> {
   }
 }
 
-export async function stopAgent(s: Session): Promise<void> {
+export async function stopAgent(s: Session, ended = false): Promise<void> {
   if (!s.id) return
   try {
     await window.api.stopAgent(s.id)
-    toast(`Stopped ${displayName(s)}. Its conversation is kept.`)
+    if (ended) {
+      put.add(keyOf(s))
+      keepPut()
+    }
+    toast(ended ? `${displayName(s)} is ended. The conversation is kept, and your next message starts it again.` : `Stopped ${displayName(s)}. Its conversation is kept.`)
     await window.api.refresh()
   } catch (e) {
     fail(e)
   }
+}
+
+/** Chats that the person is done with, until one goes on. Claude Code has no word for that: also without a process, they stay "done". */
+const put = new Set<string>(((): string[] => { try { return JSON.parse(localStorage.getItem('put') ?? '[]') } catch { return [] } })())
+const keepPut = (): void => localStorage.setItem('put', JSON.stringify([...put]))
+function markPut(all: Session[]): void {
+  const before = put.size
+  const open = new Map(all.map((s) => [keyOf(s), s]))
+  for (const key of put) {
+    const s = open.get(key)
+    if (s && bucketOf(s) === 'ready') s.put = true
+    else put.delete(key)
+  }
+  if (put.size !== before) keepPut()
+}
+
+/** For a chat that is ready and has nothing left to do. Those of other windows stay open there. sure: also when that stops its subagents. */
+export async function endChat(s: Session, sure = false): Promise<void> {
+  if (!canAttach(s)) {
+    put.add(keyOf(s))
+    keepPut()
+    toast(`${displayName(s)} is under Ended now. Its own window stays open.`, { label: 'Undo', run: () => { put.delete(keyOf(s)); keepPut(); void window.api.refresh() } })
+    return void (await window.api.refresh())
+  }
+  const busy = (state.subagents[s.sessionId ?? ''] ?? []).filter((a) => a.working).length
+  if (busy && !sure) return toast(`${busy === 1 ? 'A subagent still works' : `${busy} subagents still work`} for this chat. Ending it stops them too.`, { label: 'End it', run: () => void endChat(s, true) })
+  await stopAgent(s, true)
 }
 
 // ---- Sending to Claude Code ----
@@ -474,6 +510,7 @@ window.api.onSessions((u) => {
   state.loaded = true
   state.error = u.error ?? ''
   if (u.error) return
+  markPut(u.sessions)
   state.sessions = u.sessions
   const next = u.subagents ?? {}
   if (JSON.stringify(next) !== JSON.stringify(state.subagents)) state.subagents = next

@@ -45,6 +45,10 @@ describe('sessions', () => {
     expect(bucketOf(s({ state: 'working' }))).toBe('working')
     expect(bucketOf(s({ state: 'done' }))).toBe('ready')
     expect(bucketOf(s({ state: 'failed' }))).toBe('ended')
+    expect(bucketOf(s({ kind: 'interactive', status: 'idle', put: true }))).toBe('ended')
+    expect(bucketOf(s({ state: 'done' }))).toBe('ready')
+    expect(bucketOf(s({ state: 'done', put: true }))).toBe('ended')
+    expect(bucketOf(s({ kind: 'interactive', status: 'busy', put: true }))).toBe('working')
     expect(bucketOf(s({ kind: 'interactive', status: 'idle' }))).toBe('ready')
   })
   it('reads the id printed by claude --bg', () => {
@@ -63,6 +67,18 @@ describe('dispatch', () => {
   it('refuses modes the app does not offer', () => {
     expect(() => pty.dispatchArgs({ ...agent, permissionMode: 'bypassPermissions' })).toThrow()
     expect(() => pty.dispatchArgs({ ...agent, prompt: '  ' })).toThrow()
+  })
+  it('tells new chats how to ask, in one line and only what is wanted', () => {
+    const all = pty.told({ choices: true, subagents: true })
+    expect(all).toContain('(Recommended)')
+    expect(all).toContain('"Subagents" as its header')
+    expect(all).toContain('full path as inline code')
+    // The command would end there on Windows.
+    expect(all).not.toMatch(/[\r\n]/)
+    expect(pty.told({ choices: true, subagents: false })).not.toContain('Subagents')
+    // It shares out the work without asking.
+    expect(pty.told({ choices: true, subagents: true }, true)).not.toContain('Subagents')
+    expect(pty.told({ choices: false, subagents: false })).not.toContain('AskUserQuestion')
   })
   it('keeps a leading dash out of the flags', () => expect(pty.dispatchArgs({ ...agent, prompt: '--help' })).toEqual(['--bg', ' --help']))
   it('continues a chat in place, or in a copy, and only by a real id', () => {

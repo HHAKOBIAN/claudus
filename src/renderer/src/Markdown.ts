@@ -1,20 +1,18 @@
 import { lexer, type Token, type Tokens } from 'marked'
 import { computed, defineComponent, h, type VNode, type VNodeChild } from 'vue'
+import { atPaths, linked, written } from '../../shared/paths'
 import { hidden, isCommand, snippetOf } from '../../shared/snippets'
-import { openFile } from './docs'
 import { monaco } from './monaco'
+import { openPath, pathMenu, pathOf } from './paths'
 import { ask, copy, runOrAsk, save } from './snippets'
-import { root } from './store'
+import { FILE_MANAGER } from './words'
 
+/** A link says that it leads somewhere, so one word can be a folder too. */
+const pathIn = (href: string): string => written(linked(href)) || (/^[\w@.-]*\w$/.test(linked(href)) ? linked(href) : '')
 function follow(e: MouseEvent, href: string): void {
   e.preventDefault()
   if (/^https?:\/\//i.test(href)) return void window.api.openLink(href)
-  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return
-  let path = href.replace(/#.*$/, '').replace(/:\d+(-\d+)?$/, '')
-  try {
-    path = decodeURIComponent(path)
-  } catch { /* A name with a plain % in it. */ }
-  if (path) void openFile(root.value && path.startsWith(`${root.value}/`) ? path.slice(root.value.length + 1) : path)
+  if (pathIn(href)) void openPath(e, pathIn(href))
 }
 
 // Written like this in normal text, these stand for one character. In code they stay as they are.
@@ -27,20 +25,39 @@ function address(s: string): string {
   if (/^https?:\/\/\S+$/i.test(at)) return at
   return /^(?:localhost|127\.0\.0\.1):\d{2,5}(?:\/\S*)?$/.test(at) ? `http://${at}` : ''
 }
-const anchor = (href: string, inside: VNodeChild): VNode => h('a', { href, title: href, onClick: (e: MouseEvent) => follow(e, href) }, [inside])
+const anchor = (href: string, inside: VNodeChild): VNode => h('a', {
+  href, title: href, onClick: (e: MouseEvent) => follow(e, href), onContextmenu: (e: MouseEvent) => { if (pathOf(pathIn(href))) void pathMenu(e, pathIn(href)) }
+}, [inside])
 
-/** Code in a sentence. A command can be copied and run, but not while its text is being selected. */
+/** Like a button, but not while its text is being selected. */
+const press = (open: (e: Event) => void): Record<string, unknown> => ({
+  role: 'button', tabindex: 0,
+  onClick: (e: Event) => { if (getSelection()?.isCollapsed !== false) open(e) },
+  onKeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') open(e) }
+})
+/** The name of something that is really there. Everything else stays the text it is. */
+function path(tag: 'code' | 'span', name: string): VNode | undefined {
+  const at = written(name)
+  if (!at || !pathOf(at)) return undefined
+  const open = (e: Event): void => void pathMenu(e, at)
+  return h(tag, { class: 'path', title: `Copy it, or show it in ${FILE_MANAGER}`, ...press(open), onContextmenu: open }, name)
+}
+const withPaths = (s: string): VNodeChild[] => atPaths(s).map((part, i) => (i % 2 && path('span', part)) || part)
+
+/** Code in a sentence. A command can be copied and run, a path can be copied and shown. */
 function span(code: string): VNode {
   const href = address(code)
   if (href) return anchor(href, h('code', code))
-  if (!isCommand(code)) return h('code', code)
-  const open = (e: Event): void => {
-    const s = getSelection()?.isCollapsed === false ? undefined : snippetOf(code, 'sh')
-    if (!s) return
-    e.preventDefault()
-    ask(s, e.currentTarget as Element, true)
-  }
-  return h('code', { class: 'cmd', role: 'button', tabindex: 0, title: 'Copy or run', onClick: open, onKeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') open(e) } }, code)
+  if (!isCommand(code)) return path('code', code) ?? h('code', code)
+  return h('code', {
+    class: 'cmd', title: 'Copy or run',
+    ...press((e) => {
+      const s = snippetOf(code, 'sh')
+      if (!s) return
+      e.preventDefault()
+      ask(s, e.currentTarget as Element, true)
+    })
+  }, code)
 }
 
 const Code = defineComponent({
@@ -65,13 +82,27 @@ const Code = defineComponent({
         button('Run', hidden(s.text) ? 'It has characters that you cannot see' : 'Run it on this computer or on a server', (e) => void runOrAsk(s, e.currentTarget as Element))
       ])
     }
-    return () => address(props.code) ? h('p', [anchor(address(props.code), h('code', props.code.trim()))]) : h('div', { class: 'code' }, [
-      bar(),
-      h('pre', { key: props.code }, h('code', { onVnodeMounted: (v: VNode) => void color(v.el as Element) }, props.code))
-    ])
+    return () => {
+      const only = props.code.trim()
+      const alone = address(only) ? anchor(address(only), h('code', only)) : !only.includes('\n') && !isCommand(only) && path('code', only)
+      return alone ? h('p', [alone]) : h('div', { class: 'code' }, [
+        bar(),
+        h('pre', { key: props.code }, h('code', { onVnodeMounted: (v: VNode) => void color(v.el as Element) }, props.code))
+      ])
+    }
   }
 })
 
+/** In a link, everything belongs to that link. */
+let linking = false
+function link(t: Tokens.Link): VNode {
+  linking = true
+  try {
+    return anchor(t.href, inline(t.tokens))
+  } finally {
+    linking = false
+  }
+}
 const inline = (tokens: Token[] | undefined): VNodeChild[] => (tokens ?? []).map(one)
 function one(t: Token): VNodeChild {
   switch (t.type) {
@@ -95,24 +126,28 @@ function one(t: Token): VNodeChild {
     case 'strong': return h('strong', inline(t.tokens))
     case 'em': return h('em', inline(t.tokens))
     case 'del': return h('del', inline(t.tokens))
-    case 'codespan': return span(t.text)
+    case 'codespan': return linking ? h('code', t.text) : span(t.text)
     case 'br': return h('br')
     case 'checkbox': return h('span', (t as { checked?: boolean }).checked ? '☑ ' : '☐ ')
-    case 'link': return anchor(t.href, inline(t.tokens))
+    case 'link': return link(t as Tokens.Link)
     case 'image': return h('span', t.text || t.href)
-    case 'text': return t.tokens ? h('span', inline(t.tokens)) : text(t.text)
+    case 'text': return t.tokens ? h('span', inline(t.tokens)) : linking ? text(t.text) : withPaths(text(t.text))
     // HTML in an answer is shown as written. It never becomes part of the page.
     default: return 'text' in t && typeof t.text === 'string' ? t.text : t.raw
   }
 }
 
-/** What a person wrote stays as it is. Only the links in it work. */
+/** What a person wrote, or a program printed, stays as it is. Only the links and paths in it work. */
 export const Plain = defineComponent({
   props: { text: { type: String, required: true } },
-  setup: (props) => () => props.text.split(/(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])/i).map((s, i) => (i % 2 ? anchor(s, s) : s))
+  setup: (props) => () => props.text.split(/(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])/i).flatMap((s, i) => (i % 2 ? [anchor(s, s)] : withPaths(s)))
 })
 
 export default defineComponent({
   props: { text: { type: String, required: true } },
-  setup: (props) => () => h('div', { class: 'md' }, inline(lexer(props.text)))
+  setup(props) {
+    // It is drawn again when a path in it turns out to be there.
+    const tokens = computed(() => lexer(props.text))
+    return () => h('div', { class: 'md' }, inline(tokens.value))
+  }
 })

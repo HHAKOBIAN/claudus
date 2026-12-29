@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { DirEntry } from '../../../shared/types'
 import { active, openFile } from '../docs'
+import { pathMenu } from '../paths'
 import { fail, state } from '../store'
 import Icon from './Icon.vue'
 
@@ -33,7 +34,7 @@ function click(e: DirEntry): void {
 <template>
   <ul role="group">
     <li v-for="e in entries" :key="e.path" role="treeitem" :aria-expanded="e.dir ? open.has(e.path) : undefined">
-      <button class="node" :class="[{ on: active?.path === e.path && !e.dir }, mark(e) && 'changed', mark(e) === '?' || mark(e) === 'A' ? 'added' : '']" :style="{ paddingLeft: 8 + depth * 14 + 'px' }" @click="click(e)">
+      <button class="node" :class="[{ on: active?.path === e.path && !e.dir }, mark(e) && 'changed', mark(e) === '?' || mark(e) === 'A' ? 'added' : '']" :style="{ paddingLeft: 8 + depth * 14 + 'px' }" @click="click(e)" @contextmenu="pathMenu($event, `./${e.path}`)">
         <Icon v-if="e.dir" name="chevron" class="chev" :class="{ down: open.has(e.path) }" /><span v-else class="gap" />
         <span class="ellipsis">{{ e.name }}</span>
       </button>

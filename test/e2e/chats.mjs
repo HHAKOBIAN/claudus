@@ -138,6 +138,7 @@ await step('tells Claude to ask with answers to choose from, unless that is off'
   assert.ok(told())
   await menu('settings')
   await page.getByRole('switch', { name: /Questions with answers to choose from/ }).click()
+  await page.getByRole('switch', { name: /Offer subagents for big tasks/ }).click()
   await page.keyboard.press('Escape')
   await menu('new-chat')
   await box.fill('Ask in your own way')

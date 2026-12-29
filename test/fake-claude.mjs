@@ -316,7 +316,8 @@ const command = args.includes('--bg') ? 'bg' : args[0]
 if (command === 'agents') console.log(JSON.stringify(read('sessions.json').map(({ statusLine: _, mode: __, remote: ___, model: ____, effort: _____, ultracode: ______, asks: _______, hint: ________, ...s }) => s)))
 else if (command === 'stop') {
   log({ stopped: args[1] })
-  patch(args[1], { status: undefined, state: 'stopped' })
+  // One that has finished its work stays "done", only its process is gone.
+  patch(args[1], { status: undefined, pid: undefined, state: read('sessions.json').find((s) => s.id === args[1])?.state === 'done' ? 'done' : 'stopped' })
 } else if (command === 'rm') {
   if (read('sessions.json').find((s) => s.id === args[1])?.name === 'Unmerged work') {
     console.error('This worktree has commits that are not merged. Nothing was removed.')

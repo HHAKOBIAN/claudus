@@ -65,6 +65,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Click a command in an answer to copy or run it. You see all of it first, and can change it.
 - Scripts can be copied, downloaded or run.
 - If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
+- Click a path to copy it, show it in Finder, Explorer or your file manager, or open it here. In the lists of files, folders and chats, a right click does the same.
+- Files that Claude made for you, such as a PDF or a table, are under its answer, also when they are in a temporary folder. **Save a copy…** puts one where you want it.
 
 **Check and commit**
 - The files and changes of the worktree Claude is editing. Select code and ask Claude to explain, fix or test it.
@@ -78,6 +80,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
 - When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
 - **New chat** opens an empty chat. Type `/` for commands and `@` for files, or paste an image. Only what you add goes with a message, never the file that happens to be open.
+- When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that another window has open is only moved in the list.
+- Before a big task that splits into independent parts, Claude asks whether subagents should share the work. That is faster and uses more of your plan, so you see how much of it is used already. Small tasks start right away.
 - Earlier chats can be opened and continued. A chat that is open in another window continues in a copy.
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
@@ -110,7 +114,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - A chat open in another terminal can be read here. A message you send goes on in a copy, unless you type `/background` there first.
 - Reasoning is a summary written by Claude Code, and only in chats started while the switch is on.
 - While an agent waits for a decision, the question takes the place of the message box. A click or a number key answers it. If Claudus can't read a question, it shows Claude Code's own screen instead.
-- New chats are told to ask with answers to choose from. You can turn that off in the settings.
+- New chats are told to ask with answers to choose from, to offer subagents for big tasks, and to write down where a file for you is. You can turn off the first two in the settings. Whether a task is big enough for subagents is Claude's own judgment.
+- A path in an answer can be clicked when it exists on this computer. Paths on network shares are left alone, because looking at one would contact that server.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
 - A connector you added on claude.ai itself, such as Context7, is not recognized as something you have already.

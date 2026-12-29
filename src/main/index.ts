@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
 import { writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserId } from '../shared/browsers'
 import { displayName, keyOf, waitingText } from '../shared/sessions'
@@ -16,6 +16,7 @@ import * as files from './files'
 import * as git from './git'
 import * as history from './history'
 import * as models from './models'
+import * as paths from './paths'
 import * as project from './project'
 import * as pty from './pty'
 import { allowRoot, isInside } from './roots'
@@ -138,6 +139,18 @@ handle('files:read', files.read)
 handle('files:hash', files.hashOf)
 handle('files:write', files.write)
 handle('files:commands', files.projectCommands)
+handle('paths:look', paths.look)
+handle('paths:show', paths.show)
+/** Where the last copy went. The next one often belongs next to it. */
+let copies = ''
+handle('paths:save', async (path: string) => {
+  await paths.checkFile(path)
+  const r = await dialog.showSaveDialog(win!, { defaultPath: join(copies || app.getPath('downloads'), basename(path)) })
+  if (r.canceled || !r.filePath) return ''
+  await paths.copyTo(path, r.filePath)
+  copies = dirname(r.filePath)
+  return r.filePath
+})
 handle('git:info', (root: string, mode: DiffMode) => git.info(root, mode))
 handle('git:original', (root: string, path: string, mode: DiffMode) => git.original(root, path, mode))
 handle('git:files', git.files)
@@ -211,7 +224,8 @@ function menu(): void {
         item('Tune Up…', 'tune-up', `${mod}+U`),
         item('Add Selection to Conversation', 'mention', `${mod}+L`),
         { type: 'separator' },
-        item('Next Agent That Needs You', 'next', `${mod}+J`)
+        item('Next Agent That Needs You', 'next', `${mod}+J`),
+        item('Mark Chat as Ended', 'end-chat')
       ]
     },
     {

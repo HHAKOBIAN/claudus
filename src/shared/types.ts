@@ -15,6 +15,8 @@ export interface Session {
   waitingFor?: string
   /** Its address on claude.ai while Remote Control is on, empty while it is off. Missing when Claude Code doesn't say. */
   remote?: string
+  /** The person marked it as ended. Claude Code goes on calling such a chat done, also when its process is gone. */
+  put?: boolean
 }
 
 export type Bucket = 'needs' | 'working' | 'ready' | 'ended'

@@ -67,12 +67,49 @@ await step('shows context, model and limits that the agent reports', async () =>
   await until('5 hours', async () => (await page.getByRole('meter', { name: '5 h' }).getAttribute('aria-valuenow')) === '34')
   assert.match(await page.getByRole('button', { name: 'Model and effort' }).textContent(), /Opus 5\.6\s*High/)
 })
-await step('stops an agent and keeps its conversation', async () => {
-  await agent('Price currency').click()
+const ends = () => log().filter((l) => l.stopped).map((l) => l.stopped)
+const change = (name, to) => {
+  const list = join(state, 'sessions.json')
+  writeFileSync(list, JSON.stringify(JSON.parse(readFileSync(list, 'utf8')).map((s) => (s.name === name ? { ...s, ...to } : s))))
+}
+const group = (name) => page.locator('.agents section', { has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) })
+await step('stops an agent that works, and offers to end only one that is ready', async () => {
+  await agent('Upgrade to Node 24').click()
+  assert.equal(await page.locator('.head').getByRole('button', { name: 'Mark as ended' }).count(), 0)
   await page.getByRole('button', { name: 'Stop agent' }).click()
-  await until('stopped', () => log().some((l) => l.stopped === 'aaaa1111'))
+  await until('stopped', () => ends().includes('dddd4444'))
+  change('Upgrade to Node 24', { status: 'busy', state: 'working' })
+  await group('Working').getByText('Upgrade to Node 24', { exact: true }).waitFor()
+})
+await step('marks a chat as ended and keeps its conversation', async () => {
+  await agent('Price currency').click()
+  await page.locator('.head').getByRole('button', { name: 'Mark as ended' }).waitFor()
+  await shot('ready')
+  await page.locator('.head').getByRole('button', { name: 'Mark as ended' }).click()
+  // It would stop its subagents too.
+  await page.locator('.toast').getByText('2 subagents still work for this chat.').waitFor()
+  assert.ok(!ends().includes('aaaa1111'))
+  await page.locator('.toast').getByRole('button', { name: 'End it' }).click()
+  await until('ended', () => ends().includes('aaaa1111'))
+  await page.locator('.toast').getByText('Price currency is ended.').waitFor()
   await messages.getByText('now takes a currency').waitFor()
-  await page.locator('.head').getByText('Stopped').waitFor()
+  await page.locator('.head').getByText('Ended', { exact: true }).waitFor()
+})
+await step('marks a chat of another window as ended only here, and takes that back', async () => {
+  await agent('Notes').hover()
+  await page.getByRole('button', { name: 'Mark Notes as ended' }).click()
+  await until('moved', async () => (await group('Ready').getByText('Notes', { exact: true }).count()) === 0)
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+  await group('Ready').getByText('Notes', { exact: true }).waitFor()
+  await agent('Notes').hover()
+  await page.getByRole('button', { name: 'Mark Notes as ended' }).click()
+  await until('moved again', async () => (await group('Ready').getByText('Notes', { exact: true }).count()) === 0)
+  // It goes on in its window, so it is not ended any more.
+  change('Notes', { status: 'busy' })
+  await group('Working').getByText('Notes', { exact: true }).waitFor()
+  change('Notes', { status: 'idle' })
+  await group('Ready').getByText('Notes', { exact: true }).waitFor()
+  assert.equal(ends().length, 2)
 })
 await step('starts a stopped agent again with the next message', async () => {
   const before = log().filter((l) => l.to === 'aaaa1111').length

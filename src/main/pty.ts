@@ -50,6 +50,15 @@ function end(p: IPty): void {
 /** Without this, Claude often ends its turn with a question in its text, and there is nothing to choose from. */
 const ASK = 'The person follows this session in an app that shows the AskUserQuestion tool as buttons. When you need a decision or an answer from them before you can go on, ask with that tool instead of ending your turn with a question in plain text. Put the option you recommend first and end its label with "(Recommended)". Do not ask for what you can find out or safely decide yourself.'
 
+/** Only Claude can tell whether a task splits up, and it knows best once it has looked at the project. */
+const SUBAGENTS = 'Some big tasks have parts that do not depend on each other, so that subagents could do them at the same time and the work would be done clearly sooner. Before you start on such a task, ask the person once with the AskUserQuestion tool, with "Subagents" as its header, whether subagents should share the work. Offer "Use subagents", saying which parts they would do at the same time, that it is faster and that it uses more of their usage, and "Work alone", saying that it takes longer and uses less. Recommend what fits the task. Look at the project first if you need that to judge it. Do not ask this for a small task, for steps that build on each other, when the person already said how to work, or a second time in the same conversation.'
+/** The app shows such files under the answer, with a button to save them elsewhere. */
+const FILES = 'When you made or found a file that the person wants to have, such as a report, a picture or an export, write its full path as inline code in your last message.'
+
+/** What new chats are told about the app they are in. One line, because a line break would end the command on Windows. */
+export const told = (s: { choices: boolean; subagents: boolean }, ultracode?: boolean): string =>
+  [s.choices && ASK, s.subagents && !ultracode && SUBAGENTS, FILES].filter(Boolean).join(' ')
+
 export function dispatchArgs(a: NewAgent, resume?: { sessionId: string; copy: boolean }): string[] {
   const prompt = a.prompt.trim()
   if (!prompt) throw new Error('Write what the agent should do')
@@ -79,7 +88,7 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
       return { file: await claudePath(), args: ['attach', req.agent] }
     case 'dispatch':
-      return { file: await claudePath(), args: ['--settings', await agentSettings(req), ...(settings().choices ? [`--append-system-prompt=${ASK}`] : []), ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
+      return { file: await claudePath(), args: ['--settings', await agentSettings(req), `--append-system-prompt=${told(settings(), req.ultracode)}`, ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
     case 'install': {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { ToolUse } from '../../../shared/chat'
-import { openFile } from '../docs'
+import { Plain } from '../Markdown'
+import { openPath, pathMenu } from '../paths'
 import { settings } from '../settings'
-import { root, selected } from '../store'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ tool: ToolUse }>()
@@ -12,12 +12,6 @@ const chosen = ref<boolean>()
 const open = computed(() => chosen.value ?? ((settings.edits && !!props.tool.diff?.length) || (settings.output && !!props.tool.result && !props.tool.path)))
 const more = computed(() => !!(props.tool.detail || props.tool.result || props.tool.diff?.length))
 
-function show(): void {
-  const { path } = props.tool
-  if (!path) return
-  const base = [root.value, selected.value?.cwd].find((r) => r && (path.startsWith(`${r}/`) || path.startsWith(`${r}\\`)))
-  void openFile(base ? path.slice(base.length + 1) : path, props.tool.added !== undefined || props.tool.removed !== undefined)
-}
 </script>
 
 <template>
@@ -27,15 +21,15 @@ function show(): void {
         <Icon name="chevron" class="chev" :class="{ down: open, off: !more }" /><span class="verb">{{ tool.verb }}</span>
         <span v-if="!tool.path" class="ellipsis target" :class="{ mono: tool.verb === 'Searched for' }">{{ tool.target }}</span>
       </button>
-      <button v-if="tool.path" class="ellipsis file" :title="`Open ${tool.path}`" @click="show">{{ tool.target }}</button>
+      <button v-if="tool.path" class="ellipsis file" :title="`Open ${tool.path}\nRight-click for more`" @click="openPath($event, tool.path, tool.added !== undefined || tool.removed !== undefined)" @contextmenu="pathMenu($event, tool.path)">{{ tool.target }}</button>
       <span v-if="tool.added" class="a">+{{ tool.added }}</span><span v-if="tool.removed" class="r">−{{ tool.removed }}</span>
       <span v-if="tool.state === 'failed'" class="r">failed</span>
       <span v-else-if="tool.state === 'running'" class="dot working" aria-label="Running" />
     </div>
     <div v-if="open" class="more">
-      <pre v-if="tool.detail" class="mono in">{{ tool.detail }}</pre>
+      <pre v-if="tool.detail" class="mono in"><Plain :text="tool.detail" /></pre>
       <pre v-if="tool.diff?.length" class="mono"><span v-for="(l, i) in tool.diff" :key="i" :class="{ plus: l[0] === '+', minus: l[0] === '-' }">{{ l + '\n' }}</span></pre>
-      <pre v-if="tool.result" class="mono dim">{{ tool.result }}</pre>
+      <pre v-if="tool.result" class="mono dim"><Plain :text="tool.result" /></pre>
     </div>
   </div>
 </template>

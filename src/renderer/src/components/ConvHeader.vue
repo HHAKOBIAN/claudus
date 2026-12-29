@@ -7,7 +7,7 @@ import { REMOTE } from '../words'
 import { contextLimit } from '../../../shared/usage'
 import { account, stats } from '../account'
 import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
-import { removeAgent, reviewChanges, state, stopAgent } from '../store'
+import { endChat, removeAgent, reviewChanges, state, stopAgent } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 import Meter from './Meter.vue'
@@ -80,7 +80,8 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
     </Menu>
     <button v-if="state.git.changes.length" class="btn changed" title="Review the changes" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
     <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat'" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
-    <button v-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
+    <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. Its own window stays open.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
+    <button v-else-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
     <button v-else-if="mine" class="btn quiet" title="Take it off the list. Its conversation is kept, and its worktree is deleted when nothing would be lost." @click="removeAgent(s)">Remove</button>
   </div></header>
 </template>
@@ -99,7 +100,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 /* Not enough room for one row: the name and actions first, the facts underneath. */
 @container (max-width: 700px) {
   .bar { flex-wrap: wrap; row-gap: 2px; }
-  .who { flex-basis: calc(100% - 200px); }
+  .who { flex-basis: calc(100% - 230px); }
   .facts { order: 3; flex: 1 1 auto; min-width: 0; margin-left: -7px; }
   .changed { order: 4; height: 26px; }
 }

@@ -104,6 +104,12 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   electron.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-3000)))
   electron.on('exit', (code, signal) => (stderr += `\n[the app ended: ${signal ?? code}]`))
   const page = await app.firstWindow()
+  // So does its file manager: what would open there is only noted down.
+  await app.evaluate(({ shell }) => {
+    globalThis.shown = []
+    shell.showItemInFolder = (path) => void globalThis.shown.push(['show', path])
+    shell.openPath = async (path) => (globalThis.shown.push(['open', path]), '')
+  })
   // The real trash of this computer stays out of it.
   mkdirSync(at('trash'), { recursive: true })
   await app.evaluate(({ shell }, trash) => {
@@ -157,6 +163,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     sent: (agent) => log().filter((l) => l.sent === agent).map((l) => l.text),
     /** What new agents were started with. How they should ask is the same for all of them, and has its own test. */
     dispatched: () => log().filter((l) => l.dispatch).map((l) => l.dispatch.filter((a) => !a.startsWith('--append-system-prompt='))),
+    /** What was shown in the file manager, or opened there. */
+    shown: () => app.evaluate(() => globalThis.shown),
     refresh: () => page.evaluate(() => window.api.refresh()),
     agent: (name) => page.locator('.agents').getByText(name, { exact: true }),
     editorText: () => page.evaluate(() => [...document.querySelectorAll('.editor .view-lines')].filter((e) => e.offsetParent).map((e) => e.textContent.replaceAll('\u00a0', ' ')).join('\n')),

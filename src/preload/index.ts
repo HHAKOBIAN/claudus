@@ -5,6 +5,7 @@ import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
+import type { Found as Path } from '../shared/paths'
 import type { Settings } from '../shared/settings'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
@@ -59,6 +60,12 @@ const api = {
   write: (root: string, path: string, text: string, expected: string | null) =>
     call<WriteResult>('files:write', root, path, text, expected),
   projectCommands: (root: string) => call<ProjectCommand[]>('files:commands', root),
+  /** Which of these are really there. An empty root is for full paths only. */
+  look: (root: string, names: string[]) => call<(Path | null)[]>('paths:look', root, names),
+  /** Shows it in Finder, Explorer or the file manager. */
+  showPath: (path: string) => call<void>('paths:show', path),
+  /** Asks where, copies it there, and says where it went. Empty when nothing was saved. */
+  savePath: (path: string) => call<string>('paths:save', path),
   gitInfo: (root: string, mode: DiffMode) => call<GitInfo>('git:info', root, mode),
   gitOriginal: (root: string, path: string, mode: DiffMode) => call<string>('git:original', root, path, mode),
   gitFiles: (root: string) => call<string[]>('git:files', root),

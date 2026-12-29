@@ -69,6 +69,10 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
         <input type="checkbox" class="switch" role="switch" :checked="settings.choices" @change="change({ choices: on($event) })" />
       </label>
       <label class="field">
+        <span><strong>Offer subagents for big tasks</strong><span class="dim block">When parts of a task can be done at the same time, Claude asks whether subagents should do them. That is faster and uses more of your plan. You decide each time.</span></span>
+        <input type="checkbox" class="switch" role="switch" :checked="settings.subagents" @change="change({ subagents: on($event) })" />
+      </label>
+      <label class="field">
         <span><strong>Remote control</strong><span class="dim block">{{ REMOTE }}</span></span>
         <input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" />
       </label>

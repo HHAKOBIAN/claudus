@@ -48,6 +48,16 @@ await step('answers one question with one click, and marks what Claude recommend
   await messages.locator('.user', { hasText: /^Green$/ }).waitFor()
   await messages.getByText('Good choice.').waitFor()
 })
+await step('says what is left of the plan when Claude offers subagents', async () => {
+  const id = await waiting('subagents', 'input needed', 'Translate the shop')
+  await card.getByText('Subagents use more of your plan.').waitFor()
+  await until('the plan', async () => (await card.getByRole('meter').count()) === 2)
+  assert.deepEqual(await card.getByRole('meter').evaluateAll((all) => all.map((m) => m.getAttribute('aria-label'))), ['5 hours', 'Week'])
+  await shot('ask-subagents')
+  await page.waitForTimeout(500)
+  await card.getByRole('radio', { name: /Use subagents/ }).click()
+  assert.deepEqual((await answered(id)).answers, { [ASKS.subagents[0].question]: ASKS.subagents[0].options[0].label })
+})
 await step('takes an own answer, also with several lines', async () => {
   const id = await waiting('single', 'input needed', 'Another colour')
   await own.fill('Dark red\nlike the old one')

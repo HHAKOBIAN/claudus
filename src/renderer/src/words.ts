@@ -17,3 +17,6 @@ export const MODES = [
   { key: 'plan', name: 'Plan', about: 'Writes a plan and waits for your OK' },
   { key: 'auto', name: 'Auto', about: 'A second model reviews actions instead of asking you' }
 ]
+
+/** What the program is called that shows folders. */
+export const FILE_MANAGER = { darwin: 'Finder', win32: 'Explorer' }[window.api.platform as string] ?? 'the file manager'

@@ -2,9 +2,11 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { flat, isOwn, isPlan, isRecommended, isReview, labelOf, withoutTag } from '../../../shared/ask'
 import { answer, answering, ask, choose, questions, refusal, reply, useScreen, type Answer } from '../ask'
+import { account, limits, refreshUsage } from '../account'
 import { items } from '../chat'
 import Markdown from '../Markdown'
 import Icon from './Icon.vue'
+import Meter from './Meter.vue'
 
 /** What Claude asks, in place of the message box: its answers to choose from, and a line for an own one. */
 interface Row { n: number; label: string; about: string; best: boolean }
@@ -29,6 +31,10 @@ watch(() => ask.value?.question, () => { own.value = '' })
 const rows = computed<Row[]>(() =>
   q.value ? q.value.options.map((o, i) => ({ n: i, label: withoutTag(o.label), about: o.about, best: isRecommended(o.label) }))
   : (ask.value?.choices ?? []).filter((c) => !isOwn(c.label)).map((c) => ({ n: c.n - 1, label: withoutTag(labelOf(c)), about: '', best: isRecommended(labelOf(c)) })))
+/** Whether subagents should share the work. What is left of the plan helps to decide. */
+const aboutSubagents = computed(() => /^subagents?$/i.test(q.value?.header.trim() ?? ''))
+const left = computed(() => limits.value.filter((l) => l.key === 'session' || l.key === 'week' || l.key === 'spend'))
+watch(aboutSubagents, (yes) => { if (yes) void refreshUsage(60000) }, { immediate: true })
 /** `Names` from the code stand out. */
 const bits = (s: string): string[] => s.split(/`([^`\n]+)`/)
 const plan = computed(() => !!ask.value && isPlan(ask.value))
@@ -138,6 +144,7 @@ onMounted(() => el.value?.focus({ preventScroll: true }))
     <template v-else>
       <pre v-if="about" class="about mono">{{ about }}</pre>
       <div class="q"><Markdown :text="question" /><span v-if="q?.multi" class="dim">Choose one or more.</span></div>
+      <p v-if="aboutSubagents" class="plan"><Icon name="warn" /><span>{{ account?.method === 'claude.ai' ? 'Subagents use more of your plan.' : 'Subagents use more tokens, so they cost more.' }}</span><template v-if="left.length"><span class="dim">Used so far:</span><Meter v-for="l in left" :key="l.key" :label="l.label" :used="l.used" /></template></p>
       <div class="rows" :role="q ? (q.multi ? 'group' : 'radiogroup') : 'group'" :aria-label="question">
         <button v-for="(r, i) in rows" :key="r.n + r.label" type="button" class="row" :class="{ on: q && mine?.picks.includes(r.n) }" :role="q ? (q.multi ? 'checkbox' : 'radio') : undefined" :aria-checked="q ? !!mine?.picks.includes(r.n) : undefined" :disabled="answering" @click="take(r)">
           <span class="mark" :class="{ box: q?.multi }"><Icon v-if="q?.multi && mine?.picks.includes(r.n)" name="check" /><template v-else-if="!q?.multi">{{ i + 1 }}</template></span>
@@ -169,6 +176,8 @@ header strong { flex: 1; font-weight: 600; color: var(--needs); }
 .wait { padding: 4px 6px 8px; }
 .about { max-height: 180px; margin: 0 4px; padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--panel); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .q { padding: 0 6px; color: var(--strong); user-select: text; }
+.plan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 0 6px; font-size: 12px; }
+.plan svg { width: 14px; margin-right: -6px; color: var(--needs); }
 .rows { display: grid; gap: 4px; }
 .row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; text-align: left; }
 .row:hover:not(:disabled) { background: var(--hover); }

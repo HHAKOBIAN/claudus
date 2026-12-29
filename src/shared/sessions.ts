@@ -6,6 +6,7 @@ export function bucketOf(s: Session): Bucket {
   if (s.status === 'waiting' || s.state === 'blocked') return 'needs'
   if (s.state === 'failed' || s.state === 'stopped') return 'ended'
   if (s.status === 'busy') return 'working'
+  if (s.put) return 'ended'
   if (s.state === 'working' && s.status !== 'idle') return 'working'
   return 'ready'
 }
@@ -54,7 +55,7 @@ export const statusText = (s: Session): string =>
     needs: waitingText(s),
     working: 'Working',
     ready: s.kind === 'interactive' ? 'Open in another window' : 'Ready for your next message',
-    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : 'Stopped'
+    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : s.kind === 'interactive' ? 'Ended here, still open in another window' : 'Ended'
   })[bucketOf(s)]
 
 /** The project itself, also from inside a worktree of one of its agents. */

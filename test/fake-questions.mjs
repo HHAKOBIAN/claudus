@@ -17,6 +17,7 @@ export const ASKS = {
     { question: 'Which database should the app use?\n\nIt has to be one that a small team without a server of its own can look after for some years, and `npm run backup` in `package.json` has to go on working with it as it does today.', header: 'Database', multiSelect: false, options: [option('SQLite (Recommended)', 'One file, nothing to install.'), option('PostgreSQL', 'Better for many users at once.')] },
     { question: 'Which extras do you want?', header: 'Extras', multiSelect: true, options: [option('Tests', 'Automated tests for the app.'), option('Docs', 'Written documentation.'), option('Linting', 'Style and error checks.')] }
   ],
+  subagents: [{ question: 'This splits into four parts that do not depend on each other: the API, the shop pages, the e-mails and the tests. Should subagents share the work?', header: 'Subagents', multiSelect: false, options: [option('Use subagents (Recommended)', 'Four of them work at the same time, one on each part. Clearly faster, and it uses more of your plan.'), option('Work alone', 'One part after the other. Takes longer and uses less.')] }],
   /** Something nobody has seen before. */
   strange: { odd: true }
 }

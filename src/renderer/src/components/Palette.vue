@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { COMMANDS } from '../../../shared/commands'
 import { rank } from '../../../shared/fuzzy'
+import { bucketOf } from '../../../shared/sessions'
 import { newChat } from '../chat'
 import { canSend, runCommand } from '../commands'
 import { openFile } from '../docs'
@@ -9,7 +10,7 @@ import { openBranches, openCommit, perform, push, run as git } from '../git'
 import { toConversation } from '../mention'
 import { labelOf, start, taskList } from '../run'
 import { change, running, settings, themeChoices } from '../settings'
-import { checkRepo, needsYou, nextWaiting, pickFolder, reviewChanges, root, state, toast, toggleTerminal } from '../store'
+import { checkRepo, endChat, needsYou, nextWaiting, pickFolder, reviewChanges, root, selected, state, toast, toggleTerminal } from '../store'
 import { checkUpdates, update } from '../updates'
 
 interface Item { title: string; about: string; group: string; code?: boolean; tag?: string; off?: boolean; run: () => unknown }
@@ -29,6 +30,7 @@ const app = computed<Item[]>(() => {
     ['Go to file', 'Open a file of this folder', go('files'), !!root.value],
     ['Open folder', 'Choose a project', pickFolder],
     ['Next agent that needs you', `${needsYou.value.length} waiting`, nextWaiting, !!needsYou.value.length],
+    ['Mark this chat as ended', 'The conversation is kept', () => endChat(selected.value!), !!selected.value && bucketOf(selected.value) === 'ready'],
     ['Review changes', `${state.git.changes.length} changed files`, reviewChanges, !!state.git.changes.length],
     ['Terminal', 'Show or hide the terminal of this folder', toggleTerminal, !!root.value],
     ['Extensions', 'Tools and skills for Claude, themes, panels', go('extensions')],

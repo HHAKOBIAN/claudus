@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { state } from '../store'
+import { FILE_MANAGER } from '../words'
 import Modal from './Modal.vue'
 
 const mac = window.api.platform === 'darwin'
@@ -17,8 +18,8 @@ const keys: [string, string][] = [
     <dl class="states">
       <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it, and choose an answer or write your own.</dd></div>
       <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>
-      <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Look at Changes, then send the next message.</dd></div>
-      <div><dt><span class="dot" />Ended</dt><dd>Stopped. Sending a message starts it again.</dd></div>
+      <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Look at Changes, then send the next message, or mark it as ended.</dd></div>
+      <div><dt><span class="dot" />Ended</dt><dd>Done or stopped. Sending a message starts it again.</dd></div>
     </dl>
     <p class="guide"><button class="link" @click="state.overlay = 'setup'">Open the setup guide</button> <span class="dim">for Claude Code, your sign-in, the look, tools, and a check of your setup.</span></p>
     <h3>Good to know</h3>
@@ -26,6 +27,8 @@ const keys: [string, string][] = [
       <li>A file opens as a tab next to the chat. The button at the right of the tabs shows both at once, or gives the file more room.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
+      <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>
+      <li>For a big task, Claude can ask whether subagents should share the work. That is faster and uses more of your plan. You can turn this off in the settings.</li>
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
       <li>Run starts the project on screen. The arrow next to it has build, test and the rest, and shows the command of each. If one fails, hand its output to Claude.</li>
       <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>

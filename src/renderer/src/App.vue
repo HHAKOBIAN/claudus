@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
+import { bucketOf } from '../../shared/sessions'
 import { startAccount } from './account'
 import AccountMenu from './components/AccountMenu.vue'
 import AgentList from './components/AgentList.vue'
@@ -10,6 +11,7 @@ import Help from './components/Help.vue'
 import Icon from './components/Icon.vue'
 import Palette from './components/Palette.vue'
 import RunButton from './components/RunButton.vue'
+import PathMenu from './components/PathMenu.vue'
 import RunPanel from './components/RunPanel.vue'
 import Settings from './components/Settings.vue'
 import Setup from './components/Setup.vue'
@@ -22,7 +24,7 @@ import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
 import { act as runTask, stopUsual } from './run'
 import { settings } from './settings'
-import { checkRepo, needsYou, nextWaiting, pickFolder, state, toast, toggleTerminal, type Overlay } from './store'
+import { checkRepo, endChat, needsYou, nextWaiting, pickFolder, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates, startUpdates } from './updates'
 
 if (!settings.guided) state.overlay = 'setup'
@@ -83,6 +85,7 @@ window.api.onMenu((action) => {
     case 'tune-up': return show('tune')
     case 'mention': return void mention()
     case 'next': return nextWaiting()
+    case 'end-chat': return void (selected.value && bucketOf(selected.value) === 'ready' ? endChat(selected.value) : toast('Only a chat that is ready can be marked as ended.'))
     case 'settings': return show('settings')
     case 'extensions': return show('extensions')
     case 'help': return show('help')
@@ -160,6 +163,7 @@ function act(): void {
     <Help v-if="state.overlay === 'help'" />
     <Setup v-if="state.overlay === 'setup'" />
     <RunPanel />
+    <PathMenu />
     <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">
       <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="act">{{ state.toast.action.label }}</button>
     </div>

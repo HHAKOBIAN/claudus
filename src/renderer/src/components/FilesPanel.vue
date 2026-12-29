@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { keyOf } from '../../../shared/sessions'
+import { pathMenu } from '../paths'
 import { running } from '../settings'
 import { root, selected, state } from '../store'
+import { FILE_MANAGER } from '../words'
 import Changes from './Changes.vue'
 import ExtensionPanel from './ExtensionPanel.vue'
+import Icon from './Icon.vue'
 import RepoPanel from './RepoPanel.vue'
 import TreeNode from './TreeNode.vue'
 
@@ -29,6 +32,7 @@ function pick(e: Event): void {
       <button role="tab" :aria-selected="tab === 'files'" :class="{ on: tab === 'files' }" @click="state.sideTab = 'files'">Files</button>
       <button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" @click="state.sideTab = 'changes'">Changes <span v-if="state.git.changes.length">{{ state.git.changes.length }}</span></button>
       <button v-for="p in panels" :key="p.key" role="tab" :aria-selected="tab === p.key" :class="{ on: tab === p.key }" :title="`From ${p.ext.manifest.name}`" @click="state.sideTab = p.key">{{ p.panel.title }}</button>
+      <button v-if="root" class="icon-btn folder" :title="`${root}\nCopy its path, or open it in ${FILE_MANAGER}`" aria-label="This folder" @click="pathMenu($event, root)" @contextmenu="pathMenu($event, root)"><Icon name="more" /></button>
     </header>
 
     <template v-for="p in panels" :key="`${p.key}:${p.ext.rev}`"><div v-if="opened.has(p.key)" v-show="tab === p.key" class="ext"><ExtensionPanel :ext="p.ext" :panel="p.panel" /></div></template>
@@ -58,6 +62,7 @@ header { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 6px 4px; flex: n
 header button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); white-space: nowrap; }
 header button:hover { background: var(--hover); }
 header button.on { color: var(--strong); background: var(--raised); }
+header .folder { width: 28px; padding: 0; margin-left: auto; }
 header span { color: var(--accent); margin-left: 3px; }
 .where { display: grid; gap: 5px; padding: 2px 8px 6px; }
 .where:empty { display: none; }

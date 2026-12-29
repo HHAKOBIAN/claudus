@@ -5,6 +5,7 @@ import type { Change } from '../../../shared/types'
 import { account } from '../account'
 import { active, docs, openFile } from '../docs'
 import { go, nextCommit, push, run } from '../git'
+import { pathMenu } from '../paths'
 import { message as words, root, state } from '../store'
 import Icon from './Icon.vue'
 
@@ -75,7 +76,7 @@ async function discard(c: Change): Promise<void> {
       <label v-if="canCommit && state.git.changes.length > 1" class="all dim"><input type="checkbox" :checked="all" :indeterminate="!all && !!chosen.length" @change="toggleAll" />{{ chosen.length }} of {{ state.git.changes.length }} chosen</label>
       <div v-for="ch in state.git.changes" :key="ch.path" class="change" :class="{ on: active?.path === ch.path, can: canCommit, out: canCommit && next.without.includes(ch.path) }">
         <input v-if="canCommit" type="checkbox" :checked="!next.without.includes(ch.path)" :aria-label="`Commit ${ch.path}`" @change="toggle(ch.path)" />
-        <button class="open" :title="ch.path" @click="openFile(ch.path, true)">
+        <button class="open" :title="ch.path" @click="openFile(ch.path, true)" @contextmenu="pathMenu($event, `./${ch.path}`)">
           <span class="ellipsis"><span class="n">{{ split(ch.path)[0] }}</span> <span class="dim">{{ split(ch.path)[1] }}</span></span>
           <span class="counts"><i v-if="ch.status !== 'M'" :class="ch.status === 'D' ? 'r' : 'a'">{{ WORD[ch.status] }}</i><template v-else><i v-if="ch.added" class="a">+{{ ch.added }}</i><i v-if="ch.removed" class="r">−{{ ch.removed }}</i><i v-if="!ch.added && !ch.removed" class="dim">Edited</i></template></span>
         </button>

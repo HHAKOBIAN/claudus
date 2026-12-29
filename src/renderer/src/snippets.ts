@@ -1,6 +1,7 @@
 import { ref, shallowRef } from 'vue'
 import { gap, hidden, type Snippet } from '../../shared/snippets'
 import type { Task } from '../../shared/stacks'
+import { saved } from './paths'
 import { addShell, fail, root, toast } from './store'
 
 /** Servers that ssh on this computer has a name for. */
@@ -12,7 +13,7 @@ export const asking = shallowRef<{ snippet: Snippet; at: DOMRect; full: boolean 
 export const ask = (snippet: Snippet, el: Element, full: boolean): void => { asking.value = { snippet, at: el.getBoundingClientRect(), full } }
 
 export const copy = (text: string): void => void navigator.clipboard.writeText(text).then(() => toast('Copied.'), fail)
-export const save = (s: Snippet): void => void window.api.saveSnippet(s.file, s.text).then((to) => { if (to) toast(`Saved as ${to}`) }, fail)
+export const save = (s: Snippet): void => void window.api.saveSnippet(s.file, s.text).then(saved, fail)
 
 let n = 0
 /** Runs it in a terminal underneath, which stays open with what it printed. */

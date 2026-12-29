@@ -4,13 +4,14 @@ import { bucketOf, displayName, keyOf, projectOf, waitingText } from '../../../s
 import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
 import { newChat } from '../chat'
+import { pathMenu } from '../paths'
 import { extensions } from '../settings'
-import { closePane, forgetFolder, inProject, openFolder, openSubagent, pickFolder, project, select, state } from '../store'
+import { closePane, endChat, forgetFolder, inProject, openFolder, openSubagent, pickFolder, project, select, state } from '../store'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
 const ABOUT: Record<Bucket, string> = {
-  needs: 'Waiting for your answer', working: 'Busy with your task', ready: 'Finished its turn, send the next message', ended: 'Stopped. Send a message to start it again'
+  needs: 'Waiting for your answer', working: 'Busy with your task', ready: 'Finished its turn. Send the next message, or mark it as ended', ended: 'Done or stopped. Send a message to start it again'
 }
 const find = ref('')
 const matches = (s: Session): boolean => `${displayName(s)} ${s.cwd}`.toLowerCase().includes(find.value.trim().toLowerCase())
@@ -105,7 +106,7 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
             <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
-              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))">
+              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd)">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
                   <span class="ellipsis name">{{ displayName(s) }}</span>
@@ -114,6 +115,7 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
                 </span>
                 <span class="age dim">{{ age(s.startedAt) }}</span>
               </button>
+              <button v-if="g.bucket === 'ready'" class="icon-btn act high" title="Mark as ended. The conversation is kept." :aria-label="`Mark ${displayName(s)} as ended`" @click="endChat(s)"><Icon name="check" /></button>
               <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
               <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
                 <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
@@ -129,7 +131,7 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
       <section class="part">
         <h3>Folders</h3>
         <div v-for="f in state.folders" :key="f" class="row" :class="{ on: !state.activeExtra && !state.selected && state.folder === f }">
-          <button class="main one" :title="f" @click="openFolder(f)"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
+          <button class="main one" :title="f" @click="openFolder(f)" @contextmenu="pathMenu($event, f)"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
           <button class="icon-btn act" title="Take off the list. The folder itself stays." :aria-label="`Take ${base(f)} off the list`" @click="forgetFolder(f)"><Icon name="close" /></button>
         </div>
         <button class="main one dim" @click="pickFolder"><Icon name="plus" /><span>Open folder…</span></button>
@@ -177,6 +179,7 @@ h3.needs { color: var(--needs); }
 .tree .done { color: var(--dim); }
 .tree .dot { width: 6px; height: 6px; }
 .act { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--hover); }
+.act.high { top: 3px; height: 24px; transform: none; }
 .row:hover .act, .act:focus-visible { opacity: 1; }
 footer { display: grid; padding: 6px; border-top: 1px solid var(--line); }
 footer button { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--dim); }
