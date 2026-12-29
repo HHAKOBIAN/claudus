@@ -6,6 +6,7 @@ import { withoutTag } from './ask'
 import { parseContext, type ContextReport } from './context'
 import { isPageTool, pageIn, type PageRef } from './pages'
 import { stepsIn, worked, type Todo } from './progress'
+import { clipsIn, type Clip } from './video'
 
 export interface ToolUse {
   name: string
@@ -29,7 +30,7 @@ export interface ToolUse {
 }
 export type ChatItem =
   /** answer: what the person chose when Claude asked. */
-  | { id: string; kind: 'user'; text: string; images: number; at?: number; answer?: true }
+  | { id: string; kind: 'user'; text: string; images: number; clips?: Clip[]; at?: number; answer?: true }
   | { id: string; kind: 'claude'; text: string; at?: number }
   | { id: string; kind: 'thought'; text: string }
   | { id: string; kind: 'tool'; tool: ToolUse }
@@ -163,9 +164,9 @@ function userItem(id: string, raw: string, images: number): ChatItem | undefined
     return text ? { id, kind: 'note', text: clip(text, 4000) } : undefined
   }
   if (/^\[Request interrupted by user/.test(raw)) return { id, kind: 'note', text: 'You stopped Claude.' }
-  const text = unmarked(raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')).trim()
-  if (/^<(task-notification|local-command-caveat)>/.test(text) || (!text && !images)) return undefined
-  return { id, kind: 'user', text, images }
+  const { text, clips } = clipsIn(unmarked(raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')).trim())
+  if (/^<(task-notification|local-command-caveat)>/.test(text) || (!text && !images && !clips.length)) return undefined
+  return { id, kind: 'user', text, images, ...(clips.length ? { clips } : {}) }
 }
 
 /** The time before this was spent waiting for the person: for a message, or for an answer to a question. */
@@ -212,7 +213,7 @@ export function summarize(entries: Obj[]): { title: string; cwd: string } {
     const from = str(obj(e.origin).kind)
     if (first || e.isMeta || e.isCompactSummary || (from && from !== 'human')) continue
     const item = userItem('', blocks(obj(e.message).content).filter((b) => b.type === 'text').map((b) => str(b.text)).join('\n'), 0)
-    if (item?.kind === 'user') first = item.text
+    if (item?.kind === 'user') first = item.text || (item.clips?.[0]?.name ?? '')
   }
   // Without a message from a person there is nothing to go back to.
   const title = first ? given || made || first : given

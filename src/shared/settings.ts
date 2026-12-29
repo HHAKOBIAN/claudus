@@ -17,6 +17,9 @@ export const PLACES: { key: Place; name: string; about: string }[] = [
   { key: 'over', name: 'Large', about: 'Over the chat and the list of agents. The Chat tab brings them back.' }
 ]
 
+/** formatted: with headings, tables and pictures. text: as it is written. */
+export type Markdown = 'formatted' | 'text'
+
 /** Where a folder opens when this window has a project already. */
 export const OPEN_IN = { ask: 'Ask each time', here: 'In this window', new: 'In a new window' }
 export type OpenIn = keyof typeof OPEN_IN
@@ -31,6 +34,8 @@ export interface Settings {
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
   files: Place
+  /** How a Markdown file opens: the way the last one was looked at. */
+  markdown: Markdown
   openIn: OpenIn
   /** New windows list only the agents of their project. */
   only: boolean
@@ -67,7 +72,7 @@ export interface Settings {
 
 export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
-  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab', openIn: 'ask', only: false, browser: '',
+  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
   model: '', effort: '', permissionMode: '', remote: true, choices: true, subagents: true, updates: true, guided: false
 }
@@ -84,6 +89,7 @@ export function cleanSettings(value: unknown): Settings {
       : DEFAULTS.codeSize,
     background: typeof v.background === 'string' && /^#[0-9a-f]{6}$/i.test(v.background) ? v.background : DEFAULTS.background,
     files: one(v.files, PLACES.map((p) => p.key), DEFAULTS.files),
+    markdown: one(v.markdown, ['formatted', 'text'], DEFAULTS.markdown),
     openIn: one(v.openIn, Object.keys(OPEN_IN) as OpenIn[], DEFAULTS.openIn),
     browser: one(v.browser, ['', ...BROWSERS.map((b) => b.id)], ''),
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),

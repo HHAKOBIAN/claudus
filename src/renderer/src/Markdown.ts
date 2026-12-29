@@ -1,27 +1,44 @@
 import { lexer, type Token, type Tokens } from 'marked'
-import { computed, defineComponent, h, type VNode, type VNodeChild } from 'vue'
+import { cloneVNode, computed, defineComponent, h, isVNode, ref, watch, type VNode, type VNodeChild } from 'vue'
+import { anchorOf, fileAt, partsOf, split } from '../../shared/markdown'
 import { atPaths, linked, target, unescaped, written } from '../../shared/paths'
 import { hidden, isCommand, snippetOf } from '../../shared/snippets'
 import { pageAt } from './chat'
 import { openPage } from './docs'
 import { monaco } from './monaco'
 import { openPath, pathMenu, pathOf } from './paths'
+import { fail } from './store'
 import { ask, copy, runOrAsk, save } from './snippets'
 import { FILE_MANAGER } from './words'
 
 /** A link says that it leads somewhere, so one word can be a folder too. */
 const pathIn = (href: string): string => written(linked(href)) || (/^[\w@.-]*\w$/.test(linked(href)) ? linked(href) : '')
-function follow(e: MouseEvent, href: string): void {
+/** The file that is being drawn, if it is not a message. Its links and pictures start from its own folder. */
+interface Source { root: string; path: string; used: Map<string, number> }
+let file: Source | undefined
+/** As a path that can't be taken for a single word. */
+const near = (f: Source, href: string): string => { const at = fileAt(f.root, f.path, href); return !at || /^(?:\/|[A-Za-z]:)/.test(at) ? at : `./${at}` }
+
+function follow(e: MouseEvent, href: string, from?: Source): void {
   e.preventDefault()
+  if (from && href.startsWith('#')) {
+    const name = linked(href.slice(1))
+    const all = (e.currentTarget as Element).closest('.md')?.querySelectorAll<HTMLElement>('[data-name]') ?? []
+    return [...all].find((x) => x.dataset.name === name || x.dataset.name === name.toLowerCase())?.scrollIntoView({ block: 'start' })
+  }
   const page = pageAt(href)
   if (page) return void openPage(page)
   if (/^https?:\/\//i.test(href)) return void window.api.openLink(href)
-  if (pathIn(href)) void openPath(e, pathIn(href))
+  const to = from ? near(from, href) : pathIn(href)
+  if (to) void openPath(e, to)
 }
 
 // Written like this in normal text, these stand for one character. In code they stay as they are.
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
-const text = (s: string): string => s.replace(/&(lt|gt|quot|#39|amp);/g, (m) => ENTITIES[m])
+const text = (s: string): string => {
+  if (file && /&[a-z#\d]+;/i.test(s)) return new DOMParser().parseFromString(`<textarea>\n${s.replace(/</g, '&lt;')}`, 'text/html').querySelector('textarea')?.value ?? s
+  return s.replace(/&(lt|gt|quot|#39|amp);/g, (m) => ENTITIES[m])
+}
 
 /** An address that is written as code, or without its beginning when it is on this computer. */
 function address(s: string): string {
@@ -29,9 +46,13 @@ function address(s: string): string {
   if (/^https?:\/\/\S+$/i.test(at)) return at
   return /^(?:localhost|127\.0\.0\.1):\d{2,5}(?:\/\S*)?$/.test(at) ? `http://${at}` : ''
 }
-const anchor = (href: string, inside: VNodeChild): VNode => h('a', {
-  href, title: href, onClick: (e: MouseEvent) => follow(e, href), onContextmenu: (e: MouseEvent) => { if (pathOf(pathIn(href))) void pathMenu(e, pathIn(href)) }
-}, [inside])
+function anchor(href: string, inside: VNodeChild): VNode {
+  const from = file
+  const name = from ? near(from, href) : pathIn(href)
+  return h('a', {
+    href, title: href, onClick: (e: MouseEvent) => follow(e, href, from), onContextmenu: (e: MouseEvent) => { if (name && (from || pathOf(name))) void pathMenu(e, name) }
+  }, [inside])
+}
 
 /** Like a button, but not while its text is being selected. */
 const press = (open: (e: Event) => void): Record<string, unknown> => ({
@@ -46,7 +67,7 @@ function path(tag: 'code' | 'span', name: string): VNode | undefined {
   const open = (e: Event): void => void pathMenu(e, at)
   return h(tag, { class: 'path', title: `Copy it, or show it in ${FILE_MANAGER}`, ...press(open), onContextmenu: open }, name)
 }
-const withPaths = (s: string): VNodeChild[] => atPaths(s).map((part, i) => (i % 2 && path('span', part)) || part)
+const withPaths = (s: string): VNodeChild[] => file ? [s] : atPaths(s).map((part, i) => (i % 2 && path('span', part)) || part)
 
 /** Code in a sentence. A command can be copied and run, a path can be copied and shown. */
 function span(code: string): VNode {
@@ -122,11 +143,114 @@ function joined(tokens: Token[]): Token[] {
   }
   return out
 }
-const inline = (tokens: Token[] | undefined): VNodeChild[] => joined(tokens ?? []).map(one)
+const inline = (tokens: Token[] | undefined): VNodeChild[] => file ? nested(joined(tokens ?? [])) : joined(tokens ?? []).map(one)
+
+// ---- Files. They have HTML and pictures, which a message shows as they are written. ----
+
+/** A picture next to the file. One from the internet is only a link: loading it would tell its server who reads this. */
+const Picture = defineComponent({
+  inheritAttrs: false,
+  props: { src: { type: String, required: true }, alt: { type: String, default: '' }, root: { type: String, required: true }, path: { type: String, required: true }, link: Boolean },
+  setup(props, { attrs }) {
+    const url = ref('')
+    watch(() => [props.src, props.root, props.path], async () => {
+      url.value = /^data:image\//i.test(props.src) ? props.src : ''
+      const at = fileAt(props.root, props.path, props.src)
+      if (!url.value && at) url.value = await window.api.view(props.root, at).then((v) => (v.look === 'image' ? v.url : ''), () => '')
+    }, { immediate: true })
+    const web = (): string => (/^(?:https?:)?\/\//i.test(props.src) ? props.src.replace(/^\/\//, 'https://') : '')
+    return () => {
+      if (url.value) return h('img', { ...attrs, src: url.value, alt: props.alt, title: props.alt || undefined, onError: () => (url.value = '') })
+      const name = props.alt || props.src.split(/[\\/]/).pop() || 'Picture'
+      if (web() && !props.link) return h('a', { class: 'far', href: web(), title: `A picture on the internet: ${web()}`, onClick: (e: MouseEvent) => { e.preventDefault(); window.api.openLink(web()).catch(fail) } }, name)
+      return h('span', { class: 'far', title: web() ? 'A picture on the internet' : `Not there: ${props.src}` }, name)
+    }
+  }
+})
+const picture = (src: string, alt: string, more: Record<string, unknown> = {}): VNode => h(Picture, { src, alt, root: file!.root, path: file!.path, link: linking, ...more })
+
+/** What HTML in a file may become. Everything else in it is shown as written, and nothing in it runs. */
+const TAGS = new Set('a abbr b blockquote br center code dd del details div dl dt em figcaption figure font h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p picture pre s samp small source span strike strong sub summary sup table tbody td tfoot th thead tr u ul var wbr'.split(' '))
+/** Their content is no text for a reader. */
+const SILENT = new Set(['script', 'style', 'svg', 'template', 'iframe', 'object', 'video', 'audio'])
+interface Frame { tag: string; attrs: Record<string, string>; raw: string; into: VNodeChild[]; linking: boolean }
+
+function element({ tag, attrs, into }: Pick<Frame, 'tag' | 'attrs' | 'into'>): VNodeChild {
+  const align = tag === 'center' ? 'center' : /^(?:left|right|center)$/i.exec(attrs.align ?? '')?.[0].toLowerCase()
+  const size = Object.fromEntries(['width', 'height'].flatMap((k) => (/^\d{1,4}(?:%|px)?$/.test(attrs[k] ?? '') ? [[k, /%/.test(attrs[k]) ? attrs[k] : `${parseInt(attrs[k])}px`]] : [])))
+  const props: Record<string, unknown> = { ...(align ? { style: { textAlign: align } } : {}), ...(attrs.id || attrs.name ? { 'data-name': attrs.id || attrs.name } : {}) }
+  if (tag === 'img') return attrs.src ? picture(attrs.src, attrs.alt ?? '', { style: size }) : null
+  if (tag === 'source' || tag === 'wbr') return null
+  if (tag === 'a') return attrs.href ? anchor(attrs.href, into) : h('span', props, into)
+  if (tag === 'details') return h('details', { ...props, open: 'open' in attrs || undefined }, into)
+  if (/^h\d$/.test(tag)) return h(tag, { ...props, class: `h ${tag}` }, into)
+  if (tag === 'table') return h('div', { class: 'table', ...props }, h('table', into))
+  const plain: Record<string, string> = { center: 'div', font: 'span', picture: 'span' }
+  return h(plain[tag] ?? tag, props, /^(?:br|hr)$/.test(tag) ? undefined : into)
+}
+/** Tags open and close in separate parts of the text, with Markdown between them. */
+function nested(tokens: Token[], lines?: () => number): VNodeChild[] {
+  const out: VNodeChild[] = []
+  const frames: Frame[] = []
+  const add = (x: VNodeChild): void => void (frames.at(-1)?.into ?? out).push(x)
+  const before = linking
+  const close = (): void => { const f = frames.pop()!; linking = f.linking; add(SILENT.has(f.tag) ? null : element(f)) }
+  for (const t of tokens) {
+    const line = lines?.()
+    if (t.type !== 'html') {
+      const made = one(t)
+      add(line !== undefined && isVNode(made) ? cloneVNode(made, { 'data-line': line }) : made)
+    } else for (const p of partsOf(t.raw)) {
+      if ('text' in p) { if (p.text.trim() || frames.length) add(text(p.text)) }
+      else if ('open' in p) {
+        if (!TAGS.has(p.open) && !SILENT.has(p.open)) add(p.raw)
+        else if (p.alone) add(element({ tag: p.open, attrs: p.attrs, into: [] }))
+        else {
+          frames.push({ tag: p.open, attrs: p.attrs, raw: p.raw, into: [], linking })
+          if (p.open === 'a') linking = true
+        }
+      } else if (frames.some((f) => f.tag === p.close)) {
+        while (frames.at(-1)!.tag !== p.close) close()
+        close()
+      } else if (!TAGS.has(p.close) && !SILENT.has(p.close)) add(p.raw)
+    }
+  }
+  // One that never closes must not hide the rest.
+  while (frames.length) {
+    const f = frames.at(-1)!
+    if (SILENT.has(f.tag)) { frames.pop(); add(f.raw); f.into.forEach(add) } else close()
+  }
+  linking = before
+  return out
+}
+/** The words of a heading, without what makes them bold or a link. */
+const wordsOf = (tokens: Token[] | undefined): string => (tokens ?? []).map((t) => t.type === 'html' ? '' : 'tokens' in t && t.tokens ? wordsOf(t.tokens) : 'text' in t ? text(String(t.text)) : '').join('')
+
+/** A Markdown file as a page. data-line: where a part begins in the text. */
+export const MarkdownFile = defineComponent({
+  props: { text: { type: String, required: true }, root: { type: String, required: true }, path: { type: String, required: true } },
+  setup(props) {
+    const parts = computed(() => { const s = split(props.text); return { ...s, tokens: lexer(s.body) } })
+    return () => {
+      const { head, tokens, from } = parts.value
+      let next = from
+      let i = 0
+      const lines = (): number => { const at = next; next += tokens[i++].raw.split('\n').length - 1; return at }
+      file = { root: props.root, path: props.path, used: new Map() }
+      try {
+        return h('div', { class: 'md doc' }, [head ? h(Code, { code: head, lang: 'yaml', 'data-line': 1 }) : null, ...nested(tokens, lines)])
+      } finally {
+        file = undefined
+      }
+    }
+  }
+})
+const side = (c: Tokens.TableCell): { style?: { textAlign: 'left' | 'right' | 'center' } } | null => (c.align ? { style: { textAlign: c.align } } : null)
 function one(t: Token): VNodeChild {
   switch (t.type) {
     case 'space': case 'def': return null
-    case 'heading': return h('p', { class: `h h${Math.min((t as Tokens.Heading).depth, 3)}` }, inline(t.tokens))
+    case 'heading': if (file) return h(`h${(t as Tokens.Heading).depth}`, { class: `h h${(t as Tokens.Heading).depth}`, 'data-name': anchorOf(wordsOf(t.tokens), file.used) }, inline(t.tokens))
+      return h('p', { class: `h h${Math.min((t as Tokens.Heading).depth, 3)}` }, inline(t.tokens))
     case 'paragraph': return h('p', inline(t.tokens))
     case 'blockquote': return h('blockquote', inline(t.tokens))
     case 'hr': return h('hr')
@@ -138,8 +262,8 @@ function one(t: Token): VNodeChild {
     case 'table': {
       const { header, rows } = t as Tokens.Table
       return h('div', { class: 'table' }, h('table', [
-        h('thead', h('tr', header.map((c) => h('th', inline(c.tokens))))),
-        h('tbody', rows.map((r) => h('tr', r.map((c) => h('td', inline(c.tokens))))))
+        h('thead', h('tr', header.map((c) => h('th', side(c), inline(c.tokens))))),
+        h('tbody', rows.map((r) => h('tr', r.map((c) => h('td', side(c), inline(c.tokens))))))
       ]))
     }
     case 'strong': return h('strong', inline(t.tokens))
@@ -149,7 +273,7 @@ function one(t: Token): VNodeChild {
     case 'br': return h('br')
     case 'checkbox': return h('span', (t as { checked?: boolean }).checked ? '☑ ' : '☐ ')
     case 'link': return link(t as Tokens.Link)
-    case 'image': return h('span', t.text || t.href)
+    case 'image': return file ? picture(t.href, t.text) : h('span', t.text || t.href)
     case 'text': return t.tokens ? h('span', inline(t.tokens)) : linking ? text(t.text) : withPaths(text(t.text))
     // HTML in an answer is shown as written. It never becomes part of the page.
     default: return 'text' in t && typeof t.text === 'string' ? t.text : t.raw

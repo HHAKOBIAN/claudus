@@ -27,7 +27,7 @@ interface Shown {
 const shown = new Map<string, Shown>()
 
 const MB = 1024 * 1024
-const MOST: Record<Look, number> = { image: 100 * MB, pdf: 300 * MB, page: 25 * MB }
+const MOST: Record<Look, number> = { image: 100 * MB, pdf: 300 * MB, page: 25 * MB, markdown: 4 * MB }
 /** What a page can be made of. Data files are not in it: a page opened from a disk can't read them in a browser either. */
 const TYPES: Record<string, string> = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
@@ -54,7 +54,10 @@ export async function file(root: string, path: string): Promise<View> {
   if (info.size > MOST[look]) throw new Error(`This file is over ${MOST[look] / MB} MB, so it is not opened here`)
   const id = idOf(real)
   const project = root && (await realpath(checkRoot(root)))
-  const base = project && isInside(project, real) ? project : dirname(real)
+  const inside = !!project && isInside(project, real)
+  // The app draws Markdown itself. A file of the project is read like every other text there.
+  if (look === 'markdown') return { id, look, url: '', size: info.size, at: info.mtimeMs, hosts: [], online: false, cloud: false, ...(inside ? {} : { text: await textOf(real) }) }
+  const base = inside ? project : dirname(real)
   const name = look === 'page' ? relative(base, real).split(sep).join('/') : basename(real)
   let needs = known.get(id)
   if (look === 'page' && needs?.at !== info.mtimeMs) {
@@ -64,6 +67,12 @@ export async function file(root: string, path: string): Promise<View> {
   const online = shown.get(id)?.online ?? false
   shown.set(id, { look, name, path: real, base, online })
   return { id, look, url: urlOf(id, name, info.mtimeMs), size: info.size, at: info.mtimeMs, hosts: needs?.hosts ?? [], online, cloud: needs?.cloud ?? false }
+}
+
+async function textOf(real: string): Promise<string> {
+  const data = await readFile(real)
+  if (data.subarray(0, 8000).includes(0)) throw new Error('This is a binary file')
+  return data.toString('utf8')
 }
 
 async function content(f: PageFile): Promise<Buffer> {

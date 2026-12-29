@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isFull, sizeText } from '../../../shared/paths'
-import { active, editorRef, inFront, keepMine, models, reload, save, tabs, toggleDiff } from '../docs'
+import { active, editorRef, inFront, keepMine, models, reload, save, showText, tabs, toggleDiff } from '../docs'
 import { editorOptions, monaco, textSize } from '../monaco'
 import { settings } from '../settings'
 import { askAbout, mention } from '../mention'
@@ -12,6 +12,7 @@ import Viewer from './Viewer.vue'
 
 const plainEl = ref<HTMLElement>()
 const diffEl = ref<HTMLElement>()
+const host = ref<HTMLElement>()
 let plain: monaco.editor.IStandaloneCodeEditor
 let diff: monaco.editor.IStandaloneDiffEditor
 const views = new Map<string, monaco.editor.ICodeEditorViewState | null>()
@@ -20,6 +21,23 @@ let shown: string | undefined
 const looking = computed(() => !!active.value?.view && !active.value.code)
 const fullPath = computed(() => { const d = active.value; return !d || d.page ? '' : isFull(d.path) ? d.path : `${d.root}/${d.path}` })
 const onClaude = (): void => void (active.value?.page && window.api.openLink(active.value.page))
+const WAYS = { image: ['Picture', 'Code'], pdf: ['PDF', 'Text'], page: ['Page', 'Code'], markdown: ['Formatted', 'Text'] }
+const ways = computed(() => WAYS[active.value?.view?.look ?? 'page'])
+const isMarkdown = computed(() => active.value?.view?.look === 'markdown')
+/** Goes to the other way of looking at it. In Markdown, to the same place in the text. */
+async function turn(text: boolean): Promise<void> {
+  const doc = active.value
+  if (!doc || doc.code === text) return
+  const parts = (): HTMLElement[] => [...host.value!.querySelectorAll<HTMLElement>('.paper [data-line]')].filter((e) => e.offsetParent)
+  const line = (e?: HTMLElement): number => Number(e?.dataset.line ?? 1)
+  const top = host.value!.getBoundingClientRect().top
+  const at = !isMarkdown.value ? 0 : text ? line(parts().find((e) => e.getBoundingClientRect().bottom > top + 8)) : editorRef.value?.getVisibleRanges()[0]?.startLineNumber ?? 1
+  showText(doc, text)
+  await nextTick()
+  if (!at) return
+  if (text) editorRef.value?.setScrollTop(at === 1 ? 0 : editorRef.value.getTopForLineNumber(at))
+  else if (at > 1) parts().findLast((e) => line(e) <= at)?.scrollIntoView({ block: 'start' })
+}
 /** These write a message about the selected lines. The person reads and sends it. */
 const ASKS = [
   ['explain', 'Ask Claude to Explain This', 'Explain what this does and why it is written this way. Change nothing.'],
@@ -38,7 +56,7 @@ function show(): void {
     shown = undefined
     return
   }
-  const readOnly = doc.gone
+  const readOnly = doc.gone || !!doc.fixed
   if (doc.diff) {
     plain.setModel(null)
     diff.setModel({ original: m.original, modified: m.model })
@@ -95,18 +113,18 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
       <span v-if="looking" class="dim size">{{ sizeText(active.view!.size) }}</span>
       <button v-if="active.dirty" class="btn primary" @click="save(active)">Save</button>
-      <div v-if="active.view && active.text" class="which" role="radiogroup" aria-label="What to show"><button role="radio" :aria-checked="looking" @click="active.code = false">{{ active.view.look === 'page' ? 'Page' : 'Picture' }}</button><button role="radio" :aria-checked="!looking" @click="active.code = true">Code</button></div>
-      <button v-if="active.text && !looking" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : 'Compare with the last commit'" :aria-pressed="active.diff" @click="toggleDiff(active)"><Icon name="diff" />Show changes</button>
-      <button v-if="looking && fullPath" class="btn quiet" title="Choose where to put a copy of it" @click="savePath(fullPath)"><Icon name="save" />Save a copy…</button>
+      <div v-if="active.view && active.text" class="which" role="radiogroup" aria-label="What to show"><button role="radio" :aria-checked="looking" @click="turn(false)">{{ ways[0] }}</button><button role="radio" :aria-checked="!looking" @click="turn(true)">{{ ways[1] }}</button></div>
+      <button v-if="active.text && !looking && !active.fixed" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : 'Compare with the last commit'" :aria-pressed="active.diff" aria-label="Show changes" @click="toggleDiff(active)"><Icon name="diff" /><span class="word">Show changes</span></button>
+      <button v-if="looking && fullPath && (!isMarkdown || active.fixed)" class="btn quiet" title="Choose where to put a copy of it" @click="savePath(fullPath)"><Icon name="save" />Save a copy…</button>
       <button v-if="active.page" class="btn quiet" title="Open it in your browser" @click="onClaude"><Icon name="out" />Open on claude.ai</button>
-      <button v-else class="btn quiet" title="Add this file, or the lines you selected, to your message" @click="mention"><Icon name="mention" />Add to message</button>
+      <button v-else class="btn quiet" title="Add this file, or the lines you selected, to your message" aria-label="Add to message" @click="mention"><Icon name="mention" /><span class="word">Add to message</span></button>
     </div>
     <div v-if="active?.conflict" class="conflict" role="alert">
       <span>This file changed on disk while you were editing it.</span>
       <button class="btn" @click="reload(active)">Use the disk version</button>
       <button class="btn" @click="keepMine(active)">Keep mine</button>
     </div>
-    <div class="host">
+    <div ref="host" class="host">
       <div v-show="active && !looking && !active.diff" ref="plainEl" class="fill" />
       <div v-show="!looking && active?.diff" ref="diffEl" class="fill" />
       <Viewer v-for="d in tabs.filter((x) => x.view && !x.code)" v-show="d === active" :key="d.key" :doc="d" />
@@ -125,6 +143,8 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
 .which button:hover { color: var(--strong); }
 .which [aria-checked='true'] { background: var(--control-hover); color: var(--strong); }
 @container (max-width: 380px) { .path { visibility: hidden; } }
+/* Next to the switch there is no room for these words. */
+@container (max-width: 430px) { .which ~ .btn .word { display: none; } }
 .conflict { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 8px 6px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--needs-soft); color: var(--strong); }
 .conflict span { flex: 1 1 180px; }
 .host { position: relative; flex: 1; min-height: 0; }

@@ -5,10 +5,12 @@ import type { Todo } from '../../shared/progress'
 import { byId, byValue, LEVELS } from '../../shared/models'
 import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
+import { clipsIn, describe, isVideo, type Clip } from '../../shared/video'
 import { account, stats } from './account'
 import { models, refreshModels } from './models'
 import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
+import { readVideo, type Read } from './video'
 
 export const items = shallowRef<ChatItem[]>([])
 export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], at: 0, tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], ask: undefined as Chat['ask'], cut: false, missing: false, loaded: false })
@@ -17,18 +19,21 @@ export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[],
 export const pages = computed(() => new Map(items.value.flatMap((i) => (i.kind === 'tool' && i.tool.page ? [[i.tool.page.url, i.tool.page] as [string, PageRef]] : []))))
 export const pageAt = (link: string): PageRef | undefined => pages.value.get(pageAddress(link))
 
-export interface Draft { text: string; refs: string[]; images: string[] }
+/** share: how much of it was read so far, 0 to 1. It can be sent once there is a result. */
+export interface Video { id: number; name: string; path: string; share: number; read: Read | null; stopped: boolean }
+export interface Draft { text: string; refs: string[]; images: string[]; videos: Video[] }
+const nothing = (): Draft => ({ text: '', refs: [], images: [], videos: [] })
 const drafts = reactive({} as Record<string, Draft>)
 /** What is written for the agent on screen. Nothing gets in here unless the person adds it. */
 const draftFor = (key: string): Draft => {
-  drafts[key] ??= { text: '', refs: [], images: [] }
+  drafts[key] ??= nothing()
   // Read again, because "??=" gives back the plain object, and the window does not follow changes of that one.
   return drafts[key]
 }
 const newKey = (folder: string | null): string => `new:${folder ?? ''}`
 export const draft = computed<Draft>(() => draftFor(state.selected ?? newKey(state.folder)))
 /** Sent, but not in the conversation yet. */
-export const pending = ref<{ key: string; text: string; at: number }[]>([])
+export const pending = ref<{ key: string; text: string; clips: Clip[]; at: number }[]>([])
 export const waitingHere = computed(() => (state.subagent ? [] : pending.value.filter((p) => p.key === state.selected)))
 export const sending = ref(false)
 
@@ -55,8 +60,8 @@ window.api.onChat(({ sessionId, subagent: sub, from, items: changed, ...rest }) 
   // Newer than what the screen said before.
   if (chat.loaded && pane.value && rest.ultracode && rest.ultracode.id !== chat.ultracode?.id) pane.value.ultracode = rest.ultracode.on
   Object.assign(chat, { ultracode: undefined, ask: undefined }, rest, { loaded: true })
-  const said = changed.flatMap((i) => (i.kind === 'user' && !i.answer ? [i.text] : []))
-  if (said.length) pending.value = pending.value.filter((p) => p.key !== state.selected || !said.some((t) => same(t, p.text)))
+  const said = changed.flatMap((i) => (i.kind === 'user' && !i.answer ? [i] : []))
+  if (said.length) pending.value = pending.value.filter((p) => p.key !== state.selected || !said.some((i) => same(whole(i), whole(p))))
   tidy()
 })
 /** Claude Code can store a message in another form. Once Claude has answered and is ready again, it was read all the same. */
@@ -65,6 +70,7 @@ function tidy(): void {
   if (!working.value && pending.value.some((p) => p.key === state.selected && p.at < answered)) pending.value = pending.value.filter((p) => p.key !== state.selected || p.at >= answered)
 }
 watch(working, tidy)
+const whole = (m: { text: string; clips?: Clip[] }): string => [m.text, ...(m.clips ?? []).map((c) => c.name)].join(' ')
 const same = (a: string, b: string): boolean => {
   const flat = (s: string): string => s.replace(/\s+/g, ' ').trim()
   return flat(a) === flat(b) || flat(a).endsWith(flat(b))
@@ -85,6 +91,73 @@ export function addRef(ref: string): void {
   if (!draft.value.refs.includes(ref)) draft.value.refs.push(ref)
   state.front = 'chat'
   composer.focus()
+}
+
+/** The place of a file as Claude would write it: short when it is in the project. */
+const short = (path: string): string => {
+  const at = selected.value?.cwd ?? state.folder ?? ''
+  return at && /[\\/]/.test(path[at.length] ?? '') && path.startsWith(at) ? path.slice(at.length + 1).replaceAll('\\', '/') : path
+}
+/** What Claude Code takes as an image. Another picture goes along as a file. */
+const IMAGE = /^image\/(?:png|jpeg|gif|webp)$/
+/** Here it is gone in a moment, for example when it is dragged from the preview of a new screenshot. */
+const PASSING = /[\\/]TemporaryItems[\\/]|[\\/]AppData[\\/]Local[\\/]Temp[\\/]/i
+/** Files that the person picked, dropped or pasted. */
+export async function addFiles(files: File[]): Promise<void> {
+  const d = draft.value
+  state.front = 'chat'
+  composer.focus()
+  for (const f of files) {
+    try {
+      const path = window.api.pathOf(f)
+      if (isVideo(f.name, f.type)) addVideo(d, f, path)
+      else if (IMAGE.test(f.type)) {
+        const at = path && !PASSING.test(path) ? path : (await window.api.pasteImage(new Uint8Array(await f.arrayBuffer()), f.type))
+        if (!d.images.includes(at)) d.images.push(at)
+      } else if (!path) toast(`${f.name || 'This'} is not a file on this computer yet. Save it first, then add it.`)
+      else if (!d.refs.includes(short(path))) d.refs.push(short(path))
+    } catch (e) {
+      fail(e)
+    }
+  }
+}
+
+let videos = 0
+/** One after the other, because each one takes all the attention of the computer for a moment. */
+let reading: Promise<unknown> = Promise.resolve()
+function addVideo(d: Draft, file: File, path: string): void {
+  if (path && d.videos.some((v) => v.path === path)) return
+  const id = ++videos
+  d.videos.push({ id, name: file.name, path, share: 0, read: null, stopped: false })
+  // Read again, because only the one in the list is followed by the window.
+  const v = d.videos.find((x) => x.id === id)!
+  reading = reading.then(async () => {
+    try {
+      v.read = v.stopped ? null : await readVideo(file, (share) => (v.share = share), () => v.stopped)
+    } catch (e) {
+      dropVideo(v)
+      fail(e)
+    }
+  })
+}
+export function dropVideo(v: Video): void {
+  v.stopped = true
+  for (const d of Object.values(drafts)) d.videos = d.videos.filter((x) => x.id !== v.id)
+}
+/** What went to Claude, to get the videos back from it when a chat could not start. */
+const told = new Map<string, Video>()
+export const asVideo = (v: Video): string => {
+  const text = describe({ ...v.read!, name: v.name, path: v.path }, asMention)
+  told.set(text, v)
+  return text
+}
+/** Puts a message back that was not sent. */
+function putBack(text: string): void {
+  const back = [...told].filter(([t]) => text.includes(t))
+  for (const [t] of back) text = text.replace(t, () => '').trim()
+  const d = draft.value
+  d.text = d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text
+  d.videos.push(...back.map(([, v]) => v).filter((v) => !d.videos.some((x) => x.id === v.id)))
 }
 
 // ---- New chats ----
@@ -112,7 +185,7 @@ export function newChat({ prompt, root: from, ...rest }: Partial<NewAgent> & { r
   openFolder(at)
   forgetPicks()
   pick(Object.fromEntries(Object.entries(rest).filter(([, v]) => v)))
-  if (prompt) draft.value.text = draft.value.text.trim() ? `${draft.value.text.trimEnd()}\n\n${prompt}` : prompt
+  if (prompt) putBack(prompt)
   composer.focus()
 }
 
@@ -122,7 +195,8 @@ export function moveChat(to: string): void {
   const next = draftFor(newKey(to))
   if (!next.text.trim()) next.text = from.text
   next.images.push(...from.images.filter((i) => !next.images.includes(i)))
-  drafts[newKey(state.folder)] = { text: '', refs: [], images: [] }
+  next.videos.push(...from.videos)
+  drafts[newKey(state.folder)] = nothing()
   state.folder = to
   composer.focus()
 }
@@ -150,7 +224,7 @@ function start(text: string, images: string[]): boolean {
 }
 hooks.started = (key, text) => {
   // The chat opens a moment before Claude Code has written the message down.
-  const mine = { key, text, at: Date.now() }
+  const mine = { key, ...clipsIn(text), at: Date.now() }
   pending.value.push(mine)
   setTimeout(() => (pending.value = pending.value.filter((x) => x !== mine)), 60000)
 }
@@ -162,7 +236,8 @@ export function retry(p: Pane): void {
   closePane(p.id)
   if (!resume) return newChat({ root: at, prompt, name, model, effort, permissionMode, ultracode })
   state.activeExtra = null
-  draft.value.text = prompt
+  draft.value.text = ''
+  putBack(prompt)
   composer.focus()
 }
 
@@ -240,7 +315,7 @@ export async function submit(text: string, images: string[] = [], force = false,
     if (command) {
       if (known) void showScreen(p, yes)
     } else {
-      const mine = { key, text: clean, at: Date.now() }
+      const mine = { key, ...clipsIn(clean), at: Date.now() }
       pending.value.push(mine)
       // Never leave a message hanging if Claude Code stored it in another form.
       setTimeout(() => (pending.value = pending.value.filter((x) => x !== mine)), 10 * 60000)

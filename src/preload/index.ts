@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
@@ -27,6 +27,8 @@ const api = {
   pastChats: (root: string) => call<PastChat[]>('chat:past', root),
   pickImages: () => call<string[]>('chat:image'),
   pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
+  /** Where a file is that the person picked, dropped or pasted. Empty when it has no place of its own. */
+  pathOf: (file: File) => webUtils.getPathForFile(file),
   account: () => call<Account>('claude:account'),
   usage: () => call<{ at: number; limits: Limit[] }>('claude:usage'),
   models: (fresh: boolean) => call<Models | null>('claude:models', fresh),

@@ -161,7 +161,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 
         <template v-for="(r, i) in rows" :key="r.id">
           <time v-if="settings.times && (r.kind === 'user' || r.kind === 'claude') && r.at" class="time" :class="{ mine: r.kind === 'user' }">{{ time(r.at) }}</time>
-          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text ? '\n' : '' }}</span><Plain :text="r.text" /></div>
+          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text || r.clips ? '\n' : '' }}</span><span v-for="(c, n) in r.clips" :key="n" class="clip" title="Claude got pictures from this video"><Icon name="video" />{{ c.name }}<span class="dim">{{ c.length }}</span></span><Plain :text="r.text" /></div>
           <template v-else-if="r.kind === 'claude'">
             <div class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
             <FilesForYou v-if="forYou.has(r.id)" v-bind="forYou.get(r.id)!" />
@@ -181,7 +181,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
         </template>
 
         <p v-if="unsaved && !chat.subagent" class="claude unsaved">{{ unsaved }}</p>
-        <div v-for="p in waitingHere" :key="p.text" class="user wait" title="Claude reads this when it is ready">{{ p.text }}</div>
+        <div v-for="p in waitingHere" :key="p.at" class="user wait" title="Claude reads this when it is ready"><span v-for="(c, n) in p.clips" :key="n" class="clip"><Icon name="video" />{{ c.name }}<span class="dim">{{ c.length }}</span></span>{{ p.text }}</div>
         <p v-if="working" class="busy" role="status"><span class="dot working" /><span class="ellipsis">Claude is working{{ doing && `: ${doing}` }}</span></p>
       </div>
     </div>
@@ -196,6 +196,8 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .inner > * { flex: none; }
 .user { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 10px; background: var(--selected); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .user :deep(a) { color: var(--accent); }
+.clip { display: flex; align-items: center; gap: 6px; }
+.clip svg { flex: none; width: 14px; color: var(--dim); }
 .wait { opacity: .6; }
 .claude { position: relative; user-select: text; }
 .unsaved { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -235,6 +237,17 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .path { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
 .path:hover, .path:focus-visible { text-decoration-color: currentColor; }
 .md .cmd { cursor: pointer; }
+/* A whole file has more room than a message, and its headings divide a longer text. */
+.doc { max-width: 780px; margin: 0 auto; font-size: 1.08em; line-height: 1.65; }
+.doc > * + *, .doc blockquote > * + *, .doc details > * + *, .doc div[style] > * + * { margin-top: .85em; }
+.doc .h { line-height: 1.3; margin: 1.6em 0 0; scroll-margin-top: 14px; } .doc > .h:first-child { margin-top: 0; }
+.doc .h1 { font-size: 1.85em; letter-spacing: -.015em; } .doc .h2 { font-size: 1.4em; padding-bottom: .3em; border-bottom: 1px solid var(--line); } .doc .h3 { font-size: 1.15em; } .doc .h4, .doc .h5, .doc .h6 { font-size: 1em; }
+.doc li + li { margin-top: .3em; } .doc li > p + p, .doc li > .code { margin-top: .5em; }
+.doc img { max-width: 100%; object-fit: contain; vertical-align: middle; border-radius: 4px; }
+.doc .far { display: inline-block; padding: 0 7px; border: 1px solid var(--line); border-radius: 5px; font-size: .88em; color: var(--dim); }
+.doc a.far:hover { color: var(--strong); text-decoration: none; }
+.doc summary { cursor: pointer; font-weight: 600; color: var(--strong); }
+.doc mark { background: var(--needs-soft); color: inherit; border-radius: 3px; }
 .md code.path:hover, .md code.path:focus-visible { background: var(--control); }
 .md .cmd:hover, .md .cmd:focus-visible { background: var(--control); text-decoration: underline dotted; text-underline-offset: 3px; }
 .md .acts { display: flex; align-items: center; gap: 2px; padding: 4px 5px 4px 12px; border-radius: 8px 8px 0 0; font-size: 12px; color: var(--dim); background: var(--raised); border-bottom: 1px solid var(--line); }

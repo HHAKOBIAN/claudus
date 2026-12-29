@@ -76,6 +76,8 @@ export interface View {
   online: boolean
   /** It uses what only works on claude.ai. */
   cloud: boolean
+  /** Of a Markdown file that is not in the project, so it can be read here and not changed. */
+  text?: string
 }
 
 export interface DirEntry {

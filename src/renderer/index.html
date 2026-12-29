@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <title>Claudus</title>
     <!-- No website loads in a frame: windows.ts stops it, and asks whether to open it in the browser. If it were not named here, a click on a link would leave an empty page. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: view:; worker-src 'self' blob:; connect-src 'self' ws://localhost:*; frame-src ext: view: https: http:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: view:; media-src blob:; worker-src 'self' blob:; connect-src 'self' ws://localhost:*; frame-src ext: view: https: http:" />
   </head>
   <body>
     <div id="app"></div>

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { active, goOnline, nameOf, seen, type Doc } from '../docs'
+import { active, goOnline, models, nameOf, seen, type Doc } from '../docs'
+import { MarkdownFile } from '../Markdown'
+import { settings } from '../settings'
 import Icon from './Icon.vue'
 
-/** A picture, a PDF or a page in a tab. Each has its own viewer, which keeps its place while another tab is on top. */
+/** A picture, a PDF, a page or a Markdown file in a tab. Each has its own viewer, which keeps its place while another tab is on top. */
 const props = defineProps<{ doc: Doc }>()
 const view = computed(() => props.doc.view!)
 const name = computed(() => nameOf(props.doc))
@@ -80,6 +82,18 @@ watch(() => seen.value === props.doc && active.value === props.doc, (on) => {
 }, { immediate: true, flush: 'post' })
 watch(() => view.value.url, () => { failed.value = false })
 
+// ---- Markdown ----
+
+/** What is in the editor, so what was written there and not saved yet shows too. */
+const text = ref('')
+if (view.value.look === 'markdown') {
+  const model = models.get(props.doc.key)?.model
+  let timer: ReturnType<typeof setTimeout> | undefined
+  text.value = model?.getValue() ?? ''
+  const changes = model?.onDidChangeContent(() => { timer ??= setTimeout(() => { timer = undefined; if (!model.isDisposed()) text.value = model.getValue() }, 120) })
+  onBeforeUnmount(() => { changes?.dispose(); clearTimeout(timer) })
+}
+
 // ---- Pages ----
 
 const later = ref(false)
@@ -105,6 +119,10 @@ const claude = (): void => void (props.doc.page && window.api.openLink(props.doc
         <button class="fit" :class="{ on: !chosen }" title="Show all of it (0)" :aria-pressed="!chosen" @click="zoomTo(0)">Fit</button>
       </div>
     </template>
+    <div v-else-if="view.look === 'markdown'" ref="area" class="paper" :style="{ fontSize: `${settings.codeSize}px` }" tabindex="0" :aria-label="`Formatted ${name}`">
+      <p v-if="!text.trim()" class="empty">This file is empty.</p>
+      <MarkdownFile v-else :text="text" :root="doc.root" :path="doc.path" />
+    </div>
     <!-- The reader of Chromium. It does not start in a sandboxed frame, and this address only ever gives a PDF. -->
     <iframe v-else-if="view.look === 'pdf'" class="frame" :src="`${view.url}#navpanes=0&view=FitH`" :title="name" />
     <template v-else>
@@ -131,6 +149,7 @@ const claude = (): void => void (props.doc.page && window.api.openLink(props.doc
 /* The squares show where a picture is see-through. */
 img { margin: auto; max-width: none; border-radius: 3px; background: repeating-conic-gradient(var(--raised) 0 25%, var(--panel) 0 50%) 50% / 18px 18px; box-shadow: 0 0 0 1px var(--line), 0 10px 40px #0005; }
 .sharp { image-rendering: pixelated; }
+.paper { flex: 1; min-height: 0; overflow: auto; outline: none; user-select: text; padding: 26px clamp(18px, 5%, 56px) 60px; }
 .empty { margin: auto; padding: 24px; color: var(--dim); text-align: center; }
 .zoom { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: var(--raised); box-shadow: 0 8px 28px #0005; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .size { padding: 0 9px 0 8px; margin-right: 3px; color: var(--dim); border-right: 1px solid var(--line); }

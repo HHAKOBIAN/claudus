@@ -68,6 +68,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
 - Click a path to copy it, show it in Finder, Explorer or your file manager, or open it here. In the lists of files, folders and chats, a right click does the same.
 - **Pictures, PDFs and pages open in a tab next to the chat.** Zoom and move pictures, and page through PDFs. Pages that Claude made, also the ones it published as artifacts, run there. They get nothing from the internet until you allow it, and see only their own folder.
+- **Markdown files open formatted, or as text.** Switch between the two at the top. The formatted view follows what Claude writes, its links open the files they point to, and nothing in it runs by itself. Pictures from the internet stay links.
 - Files that Claude made for you, such as a PDF or a table, are under its answer, also when they are in a temporary folder. **Save a copy…** puts one where you want it.
 
 **Check and commit**
@@ -82,7 +83,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
 - When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
 - **A window for each project.** When you open a folder, choose whether it gets its own window, and whether its list shows only the agents and subagents of that project or those of all. Windows share your settings, and open again at the next start.
-- **New chat** opens an empty chat. Type `/` for commands and `@` for files, or paste an image. Only what you add goes with a message, never the file that happens to be open.
+- **New chat** opens an empty chat. Type `/` for commands and `@` for files. Drop files, images and videos anywhere on the chat, or paste them. Only what you add goes with a message, never the file that happens to be open.
+- **Show Claude a video**, for example a recording of a bug. Claude can't watch videos, so Claudus reads it on your computer and sends up to 24 pictures of the moments where something changes, each with its time. Claude doesn't get the sound. The tag in the message says how many tokens the pictures take. MP4, MOV and WebM usually work.
 - When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that is open in a terminal or another editor is only moved in the list.
 - Before a big task that splits into independent parts, Claude asks whether subagents should share the work. That is faster and uses more of your plan, so you see how much of it is used already. Small tasks start right away.
 - Earlier chats can be opened and continued. A chat that is open in a terminal or another editor continues in a copy.

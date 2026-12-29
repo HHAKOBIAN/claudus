@@ -1,4 +1,5 @@
 /** Paths in an answer: which words can be one, and which files a person may want to have somewhere else. */
+import { MARKDOWN } from './markdown'
 
 /** Something that is really there. */
 export interface Found {
@@ -99,19 +100,19 @@ export function isForPerson(f: Found, since: number): boolean {
 }
 
 /** What is shown as it looks, and not as text. */
-export type Look = 'image' | 'pdf' | 'page'
+export type Look = 'image' | 'pdf' | 'page' | 'markdown'
 const PICTURES = words('png jpg jpeg gif webp avif svg ico bmp')
 export function lookOf(path: string): Look | undefined {
   const end = ending(path)
-  return PICTURES.has(end) ? 'image' : end === 'pdf' ? 'pdf' : end === 'html' || end === 'htm' ? 'page' : undefined
+  return PICTURES.has(end) ? 'image' : end === 'pdf' ? 'pdf' : end === 'html' || end === 'htm' ? 'page' : MARKDOWN.test(path) ? 'markdown' : undefined
 }
-/** Pages and drawings are also text that can be edited. */
-export const hasText = (path: string): boolean => !lookOf(path) || lookOf(path) === 'page' || ending(path) === 'svg'
+/** Pages, drawings and Markdown are also text that can be edited. */
+export const hasText = (path: string): boolean => !lookOf(path) || lookOf(path) === 'page' || lookOf(path) === 'markdown' || ending(path) === 'svg'
 export const isFull = (path: string): boolean => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path)
 
 export const isDocument = (name: string): boolean => DOCUMENTS.has(ending(name))
 
-/** Pictures, PDFs and pages open from everywhere, text only from the folder on screen. */
+/** Pictures, PDFs, pages and Markdown open from everywhere, other text only from the folder on screen. */
 export function opensHere(f: Found): boolean {
   const end = ending(f.path)
   if (!f.dir && lookOf(f.path)) return true

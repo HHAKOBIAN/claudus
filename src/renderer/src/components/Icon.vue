@@ -10,6 +10,7 @@ const paths = {
   files: 'M2.5 4.5h4l1.5 1.5h5.5v7h-11z',
   file: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3',
   image: 'M2.5 3.5h11v9h-11zM2.5 11l3-3 2.5 2.5 2-2 3.5 3.5M10.5 6.5h.01',
+  video: 'M2.5 4.5h7.5v7H2.5zM10 7.3l3.5-2v5.4l-3.5-2',
   command: 'M10.5 2.5l-5 11',
   tune: 'M3 5h5M12 5h1M3 11h1M8 11h5M10 3.5v3M6 9.5v3',
   chevron: 'M6 4l4 4-4 4',

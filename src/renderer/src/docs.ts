@@ -3,7 +3,7 @@ import type { PageRef } from '../../shared/pages'
 import { hasText, isFull, lookOf } from '../../shared/paths'
 import type { View } from '../../shared/types'
 import { monaco } from './monaco'
-import { settings } from './settings'
+import { change, settings } from './settings'
 import { fail, message, root, state, toast } from './store'
 import { FILE_MANAGER } from './words'
 
@@ -26,6 +26,8 @@ export interface Doc {
   text: boolean
   /** The text is on screen, and not how it looks. */
   code: boolean
+  /** Its text is here only to read, because it is not in the project. */
+  fixed?: boolean
   /** The address of a page that Claude published. */
   page?: string
 }
@@ -68,6 +70,9 @@ export function cycle(by: number): void {
 const opening = new Set<string>()
 let serial = 0
 
+/** Markdown opens the way the last one was looked at. A very long one would take a while to draw. */
+const asText = (v: View): boolean => settings.markdown === 'text' || v.size > 500_000
+
 /** look: a page opens as it looks, and not as its text. Pictures and PDFs always do, unless their changes are asked for. */
 export async function openFile(path: string, diff = false, look = false): Promise<void> {
   const at = root.value
@@ -78,7 +83,8 @@ export async function openFile(path: string, diff = false, look = false): Promis
     if (existing.text) {
       existing.diff = diff || existing.gone
       if (diff) await loadOriginal(existing)
-      if (existing.view && (diff || look)) existing.code = diff
+      if (existing.view?.look === 'markdown') existing.code = diff || asText(existing.view)
+      else if (existing.view && (diff || look)) existing.code = diff
     }
     return activate(existing)
   }
@@ -89,9 +95,9 @@ export async function openFile(path: string, diff = false, look = false): Promis
     const gone = listed?.status === 'D'
     const kind = lookOf(path)
     if (gone && !hasText(path)) return toast(`${path.split('/').pop()} was deleted, so there is nothing to show.`)
-    const view = kind && !gone ? await window.api.view(at, path) : undefined
+    const view = kind && !gone ? await window.api.view(at, path).catch((e): undefined => { if (kind !== 'markdown' || isFull(path)) throw e }) : undefined
     // How it looks can also be shown for one that is too large to edit, or that is not in this folder.
-    const read = !hasText(path) || isFull(path) ? undefined : gone ? { text: '', hash: null } : await window.api.read(at, path).catch((e) => { if (!view) throw e })
+    const read = view?.text !== undefined ? { text: view.text, hash: null } : !hasText(path) || isFull(path) ? undefined : gone ? { text: '', hash: null } : await window.api.read(at, path).catch((e) => { if (!view || kind === 'markdown') throw e })
     if (!read) {
       docs.push({ key, root: at, path, hash: null, dirty: false, conflict: false, gone: false, diff: false, view, text: false, code: false })
       return activate(docs[docs.length - 1])
@@ -101,10 +107,10 @@ export async function openFile(path: string, diff = false, look = false): Promis
     const model = monaco.editor.createModel(file.text, undefined, uri('work'))
     const original = monaco.editor.createModel('', undefined, uri('base'))
     models.set(key, { model, original, savedVersion: model.getAlternativeVersionId() })
-    docs.push({ key, root: at, path, hash: file.hash, dirty: false, conflict: false, gone, diff: diff || gone, view, text: true, code: !view || diff || (kind === 'page' && !look) })
+    docs.push({ key, root: at, path, hash: file.hash, dirty: false, conflict: false, gone, diff: diff || gone, view, text: true, fixed: view?.text !== undefined, code: !view || diff || (kind === 'page' && !look) || (kind === 'markdown' && asText(view)) })
     const doc = docs[docs.length - 1]
     model.onDidChangeContent(() => {
-      doc.dirty = model.getAlternativeVersionId() !== models.get(key)?.savedVersion
+      doc.dirty = !doc.fixed && model.getAlternativeVersionId() !== models.get(key)?.savedVersion
     })
     if (doc.diff) await loadOriginal(doc)
     activate(doc)
@@ -137,6 +143,12 @@ export async function goOnline(doc: Doc): Promise<void> {
   if (!doc.view) return
   await window.api.viewOnline(doc.view.id)
   doc.view = { ...doc.view, online: true, url: `${doc.view.url}&online` }
+}
+
+/** Between how a file looks and its text. Markdown remembers it for the next file. */
+export function showText(doc: Doc, on: boolean): void {
+  doc.code = on
+  if (doc.view?.look === 'markdown') void change({ markdown: on ? 'text' : 'formatted' })
 }
 
 export async function loadOriginal(doc: Doc): Promise<void> {
@@ -219,9 +231,12 @@ async function checkDisk(): Promise<void> {
         const next = await window.api.view(doc.root, doc.path).catch(() => null)
         if (!next && !doc.text) drop(doc)
         // The address changes with the file, so the new version loads by itself.
-        else if (next && next.at !== doc.view.at) doc.view = next
+        else if (next && next.at !== doc.view.at) {
+          doc.view = next
+          if (next.text !== undefined) models.get(doc.key)?.model.setValue(next.text)
+        }
       }
-      if (!doc.text || doc.conflict) continue
+      if (!doc.text || doc.fixed || doc.conflict) continue
       const before = doc.hash
       const now = await window.api.hash(doc.root, doc.path)
       if (now === before || doc.hash !== before || !models.has(doc.key)) continue
