@@ -435,6 +435,19 @@ describe.each(['darwin', 'win32'])('terminals on %s', (platform) => {
   })
 })
 
+describe('the environment of programs on Windows', () => {
+  const own = process.platform
+  afterEach(() => { Object.defineProperty(process, 'platform', { value: own }); vi.unstubAllEnvs() })
+  it('leaves out where the PowerShell that started the app keeps its commands', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.stubEnv('PSModulePath', 'C:\\Program Files\\PowerShell\\7\\Modules')
+    vi.resetModules()
+    const env = await (await import('../src/main/env')).shellEnv()
+    expect(Object.keys(env).filter((k) => /^psmodulepath$/i.test(k))).toEqual([])
+    expect(env.PATH).toContain('.local')
+  })
+})
+
 describe('tools and skills', () => {
   // Someone read these files before they got in. A new number here means: read them again.
   const READ: Record<string, string> = {

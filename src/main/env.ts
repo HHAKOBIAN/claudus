@@ -22,6 +22,9 @@ async function load(): Promise<NodeJS.ProcessEnv> {
     // Windows spells it "Path". process.env does not mind, a copy does, and with two spellings a program only gets one.
     for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
     env.PATH = process.env.PATH
+    // Started from PowerShell 7, the older PowerShell would look for its commands in the folders of the new one, and lack
+    // some of them. Without this, each finds its own. Anthropic's installer needs that.
+    for (const k of Object.keys(env)) if (k.toUpperCase() === 'PSMODULEPATH') delete env[k]
   }
   // Don't pass on the identity of a Claude Code session this app may have been started from.
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION']) delete env[k]
