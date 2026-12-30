@@ -62,6 +62,8 @@ await step('puts a file back, and keeps the thrown away version in the trash', a
   await page.getByRole('button', { name: 'Undo the changes to src/old.ts' }).click()
   await page.getByRole('button', { name: 'Bring back' }).click()
   await until('back', () => existsSync(join(tree, 'src/old.ts')))
+  // Its row goes a moment later. A click while the others move up would miss them.
+  await page.locator('.change', { hasText: 'old.ts' }).waitFor({ state: 'detached' })
   await page.locator('.change', { hasText: 'price.test.ts' }).hover()
   await page.getByRole('button', { name: 'Undo the changes to src/price.test.ts' }).click()
   await page.getByRole('button', { name: 'Keep' }).click()

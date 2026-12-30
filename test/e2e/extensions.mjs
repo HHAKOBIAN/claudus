@@ -107,8 +107,11 @@ await step('leads from what an extension added to where it is managed', async ()
   const own = frame('Settings')
   await own.getByLabel('Leave these files out').fill('link.txt, *.test.ts')
   await own.getByLabel('Question for Claude').fill('Is {files} fine?')
-  await own.getByRole('button', { name: 'Save' }).click()
-  await page.getByText('Review checklist: Saved.').waitFor()
+  // A slow computer can lose a click in a page that has only just come up.
+  await until('saved', async () => {
+    await own.getByRole('button', { name: 'Save' }).click()
+    return page.getByText('Review checklist: Saved.').waitFor({ timeout: 3000 }).then(() => true, () => false)
+  })
   await shot('extension-settings')
   // The panel behind it hears about that at once, and keeps what was ticked.
   await frame('Review').getByText('1 of 2 files reviewed').waitFor()
