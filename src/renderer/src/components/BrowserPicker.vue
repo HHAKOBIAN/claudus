@@ -26,7 +26,7 @@ onBeforeUnmount(() => removeEventListener('focus', look))
     <div class="list" role="radiogroup" aria-label="Browser for links">
       <button v-for="b in list" :key="b.id" type="button" role="radio" :aria-checked="settings.browser === b.id" @click="change({ browser: b.id })"><i /><strong>{{ b.name }}</strong><span class="dim about">{{ b.about }}</span><span v-if="b.claude" class="tag">Claude extension</span></button>
     </div>
-    <p class="dim">With the Claude extension, Claude can work in that browser with your sign-ins, once you connect it with <span class="mono">/chrome</span> in a chat.<template v-if="target"> {{ target.name }} doesn't have it. <button class="link" @click="get">Get it for {{ target.name }}</button></template></p>
+    <p class="dim">With the Claude extension, Claude can work in that browser with your sign-ins, once you connect it with <span class="mono">/chrome</span> in a chat.<template v-if="target">{{ ` ${target.name}` }} doesn't have it. <button class="link" @click="get">Get it for {{ target.name }}</button></template></p>
   </div>
 </template>
 

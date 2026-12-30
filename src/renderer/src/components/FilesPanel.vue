@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { keyOf } from '../../../shared/sessions'
 import { pathMenu } from '../paths'
 import { running } from '../settings'
-import { root, selected, state } from '../store'
+import { openExtension, root, selected, state } from '../store'
+import { tip } from '../keys'
 import { FILE_MANAGER } from '../words'
 import Changes from './Changes.vue'
 import ExtensionPanel from './ExtensionPanel.vue'
@@ -11,11 +12,13 @@ import Icon from './Icon.vue'
 import RepoPanel from './RepoPanel.vue'
 import TreeNode from './TreeNode.vue'
 
-const panels = computed(() => running.value.flatMap((e) => e.manifest.panels.map((panel, i) => ({ key: `ext:${e.id}:${i}`, ext: e, panel }))))
+const panels = computed(() => running.value.flatMap((e) => e.manifest.panels.map((panel, i) => ({ key: `ext:${e.id}:${i}`, id: `ext:${e.id}:panel:${i}`, ext: e, panel }))))
 // A panel that was opened stays alive behind the others, so it keeps its state.
 const opened = ref(new Set<string>())
 const tab = computed(() => (state.sideTab.startsWith('ext:') && !panels.value.some((p) => p.key === state.sideTab) ? 'files' : state.sideTab))
 watch(tab, (t) => { if (t.startsWith('ext:')) opened.value.add(t) }, { immediate: true })
+
+const shown = computed(() => panels.value.find((p) => p.key === tab.value))
 
 const label = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const roots = computed(() => [...new Set([root.value, ...state.worktrees].filter((r): r is string => !!r))])
@@ -30,9 +33,10 @@ function pick(e: Event): void {
   <aside class="island files" aria-label="Files">
     <header role="tablist">
       <button role="tab" :aria-selected="tab === 'files'" :class="{ on: tab === 'files' }" @click="state.sideTab = 'files'">Files</button>
-      <button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" @click="state.sideTab = 'changes'">Changes <span v-if="state.git.changes.length">{{ state.git.changes.length }}</span></button>
-      <button v-for="p in panels" :key="p.key" role="tab" :aria-selected="tab === p.key" :class="{ on: tab === p.key }" :title="`From ${p.ext.manifest.name}`" @click="state.sideTab = p.key">{{ p.panel.title }}</button>
-      <button v-if="root" class="icon-btn folder" :title="`${root}\nCopy its path, or open it in ${FILE_MANAGER}`" aria-label="This folder" @click="pathMenu($event, root)" @contextmenu="pathMenu($event, root)"><Icon name="more" /></button>
+      <button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" :title="tip('What Claude changed', 'changes')" @click="state.sideTab = 'changes'">Changes <span v-if="state.git.changes.length">{{ state.git.changes.length }}</span></button>
+      <button v-for="p in panels" :key="p.key" role="tab" :aria-selected="tab === p.key" :class="{ on: tab === p.key }" :title="tip(`From ${p.ext.manifest.name}`, p.id)" @click="state.sideTab = p.key">{{ p.panel.title }}</button>
+      <button v-if="shown" class="icon-btn folder" :title="`Manage ${shown.ext.manifest.name}: its settings, shortcuts, and off`" :aria-label="`Manage ${shown.ext.manifest.name}`" @click="openExtension(shown.ext.id)"><Icon name="settings" /></button>
+      <button v-else-if="root" class="icon-btn folder" :title="`${root}\nCopy its path, or open it in ${FILE_MANAGER}`" aria-label="This folder" @click="pathMenu($event, root)" @contextmenu="pathMenu($event, root)"><Icon name="more" /></button>
     </header>
 
     <template v-for="p in panels" :key="`${p.key}:${p.ext.rev}`"><div v-if="opened.has(p.key)" v-show="tab === p.key" class="ext"><ExtensionPanel :ext="p.ext" :panel="p.panel" /></div></template>

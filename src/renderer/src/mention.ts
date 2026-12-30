@@ -39,6 +39,12 @@ export async function toConversation(text: string, enter: boolean): Promise<bool
   return true
 }
 
+/** These write a message about the selected lines. The person reads and sends it. */
+export const ASKS = [
+  ['explain', 'Ask Claude to Explain This', 'Explain what this does and why it is written this way. Change nothing.'],
+  ['fix', 'Ask Claude to Fix This', 'Find what is wrong here and fix it.'],
+  ['test', 'Ask Claude to Test This', 'Write tests for this and run them.']
+] as const
 /** Writes a request about the open file, or its selected lines. The person sends it. */
 export function askAbout(what: string): void {
   const ref = currentRef()

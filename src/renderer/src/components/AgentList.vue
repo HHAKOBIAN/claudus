@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { bucketOf, displayName, keyOf, projectOf, waitingText } from '../../../shared/sessions'
 import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
-import { newChat } from '../chat'
+import { act } from '../actions'
+import { chordOf, holding, keyText, tip } from '../keys'
+import { roam } from '../menus'
 import { pathMenu } from '../paths'
 import { extensions } from '../settings'
-import { closePane, elsewhere, endChat, forgetFolder, inProject, joined, listed, openFolder, openSubagent, project, select, state } from '../store'
-import { openProject, openWindow } from '../windows'
+import { closePane, elsewhere, endChat, forgetFolder, inProject, joined, listed, listOrder, openFolder, openSubagent, project, select, state } from '../store'
+import { openWindow } from '../windows'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
 const ABOUT: Record<Bucket, string> = {
   needs: 'Waiting for your answer', working: 'Busy with your task', ready: 'Finished its turn. Send the next message, or mark it as ended', ended: 'Done or stopped. Send a message to start it again'
 }
+const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const find = ref('')
 const matches = (s: Session): boolean => `${displayName(s)} ${s.cwd}`.toLowerCase().includes(find.value.trim().toLowerCase())
 type Part = 'here' | 'others'
@@ -36,6 +39,12 @@ const parts = computed(() => {
 const isOpen = (id: Part, b: Bucket, list: Session[]): boolean => b !== 'ended' || showEnded.value[id] || !!find.value || list.some((s) => keyOf(s) === state.selected)
 /** A chat that is still starting is on screen through the terminal that starts it. */
 const isShown = (s: Session): boolean => (state.activeExtra ? joined.value.get(state.activeExtra) : state.selected) === keyOf(s)
+/** What the shortcuts for the next chat, the one before and the first nine go by. */
+watch(() => parts.value.flatMap((p) => p.groups.filter((g) => isOpen(p.id, g.bucket, g.list)).flatMap((g) => g.list.map(keyOf))), (all) => (listOrder.value = all), { immediate: true })
+/** The number of a chat, if it is one of the first nine. */
+const digit = (s: Session): number => { const at = listOrder.value.indexOf(keyOf(s)); return at < 9 ? at + 1 : 0 }
+const shortcut = (s: Session): string => (digit(s) && chordOf('chat') ? `\n${keyText('chat').replace('1–9', String(digit(s)))}` : '')
+const listEl = ref<HTMLElement>()
 const asks = computed(() => extensions.value.filter((e) => e.error || e.asks.length).length)
 
 const minutes = (t: number): number => Math.max(0, Math.floor((now.value - t) / 60000))
@@ -83,20 +92,19 @@ function tree(s: Session): { rows: { sub: Subagent; depth: number }[]; more: num
 }
 /** An agent that is not in the list needs you. */
 const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf(s) === 'needs'))
-const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 </script>
 
 <template>
   <nav class="agents island" aria-label="Agents">
     <div class="top">
-      <button class="btn new" @click="newChat()"><Icon name="plus" />New chat</button>
+      <button class="btn new" :title="tip('New chat', 'new-chat')" @click="act('new-chat')"><Icon name="plus" />New chat</button>
       <div v-if="project && (elsewhere.length || state.only)" class="scope" role="group" aria-label="Agents in this list">
         <button :aria-pressed="state.only" :title="`Only agents and subagents of ${base(project)}`" @click="state.only = true">This project</button>
         <button :aria-pressed="!state.only" :title="hidden ? 'An agent of another project needs you' : 'This project first, the others under it'" @click="state.only = false">All projects<span v-if="hidden" class="dot needs" /></button>
       </div>
       <input v-if="listed.length > 8" v-model="find" type="text" placeholder="Find an agent" aria-label="Find an agent" />
     </div>
-    <div class="scroll">
+    <div ref="listEl" class="scroll" @keydown="roam($event, listEl, '.main, .subs, .tree button, h3 button')">
       <p v-if="state.error" class="note">{{ state.error }}</p>
       <p v-else-if="state.loaded && !state.sessions.length && !state.panes.some((p) => !p.agent) && !project" class="note">No chats running. Start one, or open a folder to see its earlier chats.</p>
 
@@ -116,14 +124,14 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
             <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: isShown(s) }">
-              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
+              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}${shortcut(s)}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
                   <span class="ellipsis name">{{ displayName(s) }}</span>
                   <span v-if="g.bucket === 'needs'" class="ellipsis why">{{ waitingText(s) }}</span>
                   <span v-if="where(s, part.id) && (g.bucket !== 'needs' || part.id === 'others')" class="ellipsis dim">{{ where(s, part.id) }}</span>
                 </span>
-                <span class="age dim">{{ age(s.startedAt) }}</span>
+                <kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else class="age dim">{{ age(s.startedAt) }}</span>
               </button>
               <button v-if="g.bucket === 'ready'" class="icon-btn act high" title="Mark as ended. The conversation is kept." :aria-label="`Mark ${displayName(s)} as ended`" @click="endChat(s)"><Icon name="check" /></button>
               <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
@@ -145,13 +153,13 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
           <button class="icon-btn act next" title="Open in a new window" :aria-label="`Open ${base(f)} in a new window`" @click="openWindow(f)"><Icon name="window" /></button>
           <button class="icon-btn act" title="Take off the list. The folder itself stays." :aria-label="`Take ${base(f)} off the list`" @click="forgetFolder(f)"><Icon name="close" /></button>
         </div>
-        <button class="main one dim" @click="openProject"><Icon name="plus" /><span>Open folder…</span></button>
+        <button class="main one dim" :title="tip('Open a folder', 'open-folder')" @click="act('open-folder')"><Icon name="plus" /><span>Open folder…</span></button>
       </section>
     </div>
     <footer>
-      <button @click="state.overlay = 'extensions'"><Icon name="puzzle" />Extensions<span v-if="asks" class="count">{{ asks }}</span></button>
-      <button @click="state.overlay = 'settings'"><Icon name="settings" />Settings</button>
-      <button @click="state.overlay = 'help'"><Icon name="help" />Help</button>
+      <button :title="tip('Extensions', 'extensions')" @click="act('extensions')"><Icon name="puzzle" />Extensions<span v-if="asks" class="count">{{ asks }}</span></button>
+      <button :title="tip('Settings', 'settings')" @click="act('settings')"><Icon name="settings" />Settings</button>
+      <button :title="tip('Help', 'help')" @click="act('help')"><Icon name="help" />Help</button>
     </footer>
   </nav>
 </template>
@@ -184,6 +192,7 @@ h3.needs { color: var(--needs); }
 .body { display: grid; flex: 1; min-width: 0; font-size: 12px; }
 .name { font-size: 13px; color: var(--strong); }
 .why { color: var(--needs); }
+.main kbd { flex: none; height: 19px; line-height: 15px; color: var(--strong); background: var(--control-hover); }
 .age { font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
 .subs { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 3px 24px; font-size: 12px; color: var(--dim); }
 .subs:hover { color: var(--text); }

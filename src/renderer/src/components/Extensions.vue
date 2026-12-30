@@ -2,10 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/catalog'
 import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
-import { extensions } from '../settings'
+import { extensions, running } from '../settings'
 import { dispatch, fail, openFolder, state, toast } from '../store'
 import { added, addedAs, got, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
 import ExtDetail from './ExtDetail.vue'
+import ExtensionPanel from './ExtensionPanel.vue'
 import Icon from './Icon.vue'
 import MakeExtension from './MakeExtension.vue'
 import Modal from './Modal.vue'
@@ -13,9 +14,11 @@ import ToolDetail from './ToolDetail.vue'
 
 type Tab = 'find' | 'yours' | 'make'
 /** The page of one thing, on top of the list it was opened from. */
-type Page = { kind: 'tool'; id: string } | { kind: 'ext'; id: string } | { kind: 'preview'; preview: Preview }
-const tab = ref<Tab>(extensions.value.some((e) => e.asks.length) ? 'yours' : 'find')
-const page = ref<Page | null>(null)
+type Page = { kind: 'tool'; id: string } | { kind: 'ext'; id: string } | { kind: 'settings'; id: string } | { kind: 'preview'; preview: Preview }
+const tab = ref<Tab>(state.extension || extensions.value.some((e) => e.asks.length) ? 'yours' : 'find')
+/** One can be asked for from elsewhere, such as from a theme or a panel it added. */
+const page = ref<Page | null>(extensions.value.some((e) => e.id === state.extension) ? { kind: 'ext', id: state.extension } : null)
+state.extension = ''
 const pageEl = ref<HTMLElement>()
 const examples = ref<Manifest[]>([])
 void window.api.extExamples().then((m) => (examples.value = m), fail)
@@ -46,6 +49,10 @@ function show(to: Page | null): void {
   if (to) void nextTick(() => pageEl.value?.focus())
 }
 onBeforeUnmount(() => show(null))
+/** Its own settings lead back to its page. */
+const goBack = (): void => show(page.value?.kind === 'settings' ? { kind: 'ext', id: page.value.id } : null)
+/** The page with its settings, as long as it is on. */
+const setUp = computed(() => { const p = page.value; return p?.kind === 'settings' ? running.value.find((e) => e.id === p.id && e.manifest.settings) : undefined })
 function go(to: Tab): void {
   show(null)
   tab.value = to
@@ -84,7 +91,7 @@ const prepare = (what: string, from: InstallFrom): Promise<boolean> => act(what,
 })
 async function install(): Promise<void> {
   const p = page.value
-  if (!p || p.kind === 'tool') return
+  if (!p || p.kind === 'tool' || p.kind === 'settings') return
   let id = p.kind === 'ext' ? p.id : p.preview.manifest.id
   if (!(await act('install', async () => {
     const token = p.kind === 'ext' ? (await window.api.extPrepare({ kind: 'example', id: p.id }))!.token : p.preview.token
@@ -134,9 +141,13 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
     <template #default="{ close }">
       <div class="ext">
         <div v-if="page" ref="pageEl" tabindex="-1" class="page">
-          <button class="btn quiet back" @click="show(null)"><Icon name="chevron" />Back</button>
+          <button class="btn quiet back" @click="goBack"><Icon name="chevron" />{{ page.kind === 'settings' ? infoOf(page.id)?.manifest?.name : 'Back' }}</button>
           <ToolDetail v-if="page.kind === 'tool'" :id="page.id" :busy="busy" @add="addTool" @enable="turnTool" @remove="removeTool" @close="close" />
-          <ExtDetail v-else :manifest="shown.manifest" :info="shown.info" :preview="shown.preview" :busy="busy" @install="install" @enable="(on) => enable(shown.info!, on)" @remove="remove(shown.info!)" @edit="edit(shown.info!, close)" @update="prepare(shown.info!.id, { kind: 'link', url: shown.info!.source! })" @close="close" />
+          <template v-else-if="page.kind === 'settings'">
+            <div v-if="setUp" class="setup"><ExtensionPanel :key="setUp.rev" :ext="setUp" :panel="{ title: 'Settings', page: setUp.manifest.settings }" /></div>
+            <p v-else class="dim">These settings are here while the extension is on.</p>
+          </template>
+          <ExtDetail v-else :manifest="shown.manifest" :info="shown.info" :preview="shown.preview" :busy="busy" @install="install" @enable="(on) => enable(shown.info!, on)" @remove="remove(shown.info!)" @edit="edit(shown.info!, close)" @settings="show({ kind: 'settings', id: shown.info!.id })" @update="prepare(shown.info!.id, { kind: 'link', url: shown.info!.source! })" @close="close" />
         </div>
 
         <template v-else>
@@ -205,7 +216,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
 .tries button .dim { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tries.off button { padding: 3px 0; border: 0; }
 .tries i { width: 14px; height: 14px; margin-right: -14px; border-radius: 50%; border: 1px solid var(--line); }
-.tries i + .grow { padding-left: 10px; }
+.tries i + .grow { padding-left: 14px; }
 .tries .do { color: var(--accent); }
 .tries svg { flex: none; color: var(--dim); }
 .detail dl:not(.texts) { display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; }
@@ -221,6 +232,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
 .page { outline: none; }
 .back { margin: 0 0 10px -9px; }
 .back svg { rotate: 180deg; }
+.setup { height: min(490px, 56vh); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .tabs { display: flex; gap: 2px; margin: 0 -8px 12px; }
 .tabs button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); }
 .tabs button:hover { background: var(--hover); }

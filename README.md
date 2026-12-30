@@ -97,24 +97,33 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - It also shows which programs are missing on your computer, such as Node.js, and lets Claude install them if you want.
 
 **Yours to change**
-- Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one.
+- **Everything has a shortcut**, also each model, the effort and when Claude asks you. Change any of them under **Settings**, **Shortcuts**: click it and press the keys you want. Claudus says when keys are taken or belong to your system. Claude Code's commands and what extensions add can have one too.
+- Shortcuts go by the letters on your keyboard, so they also work on a French or a Russian one.
+- Settings are in tabs: general, look, chat, new chats, shortcuts, videos and updates. The search at the top finds them too.
+- Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
 | :- | :- | :- |
-| Commands, files and settings | ⌘K | Ctrl+Shift+K |
+| Commands, files, chats and settings | ⌘K | Ctrl+Shift+K |
 | New chat | ⌘N | Ctrl+Shift+N |
-| New window | ⇧⌘N | Commands, then “New window” |
 | Next agent that needs you | ⌘J | Ctrl+Shift+J |
-| Go to file | ⌘P | Ctrl+Shift+P |
+| Chat 1 to 9 of the list | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
+| Go to the message | ⌘Esc | Alt+M |
 | Add selected lines to the message | ⌘L | Ctrl+Shift+L |
-| Commit | ⇧⌘K | in the Git menu |
-| Save | ⌘S | Ctrl+S |
+| Choose the model | ⇧⌘I | Ctrl+Shift+I |
+| Use one model right away | ⌥⌘1, ⌥⌘2… | Alt+1, Alt+2… |
+| More or less effort | ⌥⌘↑, ⌥⌘↓ | Alt+↑, Alt+↓ |
+| Choose when Claude asks you | ⇧⌘M | Ctrl+Shift+M |
+| Stop the answer | ⌘. or Esc | Ctrl+Shift+. or Esc |
+| Review the changes | ⇧⌘D | Ctrl+Shift+D |
+| Commit | ⇧⌘K | Alt+K |
 | Next tab (chat and files) | Ctrl+Tab | Ctrl+Tab |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
-| Build the project | ⌘B | Ctrl+Shift+B |
+| Next part of the window | F6 | F6 |
+| All shortcuts | ⌥⌘, | Alt+, |
 
-**Help** in the app lists the rest.
+Hold ⌘ (Ctrl on Linux and Windows) to see the numbers of the chats. In a menu, press the number of what you want.
 
 ## Limits
 
@@ -154,8 +163,8 @@ Electron, Vue, Monaco, xterm.js and node-pty.
 
 - `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
-- `src/renderer`: the interface. `chat.ts` sends messages, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
-- `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.
+- `src/renderer`: the interface. `chat.ts` sends messages, `actions.ts` does what a shortcut or a menu item asks for, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
+- `src/shared`: everything that needs no window, such as reading conversations, git status and extension files. `shortcuts.ts` has every shortcut with its usual keys.
 - `examples/extensions`: the extensions included with the app.
 - `catalog`: unchanged copies of the skills offered for Claude. `src/shared/catalog.ts` lists them and the tools.
 

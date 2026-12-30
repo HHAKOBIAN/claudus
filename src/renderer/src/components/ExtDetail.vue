@@ -4,17 +4,19 @@ import { PERMISSIONS, type ExtensionInfo, type Manifest, type Preview, type Temp
 import { newChat } from '../chat'
 import { runCommand } from '../commands'
 import { change, settings } from '../settings'
-import { state } from '../store'
+import { openSettings, state } from '../store'
 import Icon from './Icon.vue'
 
 /** An extension of Claudus: before it is installed, or with everything it added. */
 const props = defineProps<{ manifest?: Manifest; info?: ExtensionInfo; preview?: Preview; busy: string }>()
-const emit = defineEmits<{ install: []; enable: [on: boolean]; remove: []; edit: []; update: []; close: [] }>()
+const emit = defineEmits<{ install: []; enable: [on: boolean]; remove: []; edit: []; update: []; settings: []; close: [] }>()
 const m = computed(() => props.preview?.manifest ?? props.info?.manifest ?? props.manifest)
 const on = computed(() => !props.preview && !!props.info?.on)
 /** What it asks for has to be on screen before the person says yes. */
 const asking = computed(() => !!props.preview || !props.info || !!props.info.asks.length)
 const could = computed(() => m.value?.permissions ?? [])
+/** It added something that has a place in the settings, or settings of its own. */
+const hasMore = computed(() => !!m.value && !!(m.value.settings || m.value.themes.length || m.value.panels.length || m.value.commands.length || m.value.templates.length))
 const sure = ref(false)
 const RUN = { here: 'Sent to the chat on screen', type: 'Typed, and you send it', 'new-agent': 'Opens a new chat' }
 
@@ -58,6 +60,12 @@ function start({ prompt, model, effort, permissionMode }: Template): void {
       <p v-if="could.includes('network') && (could.includes('files') || could.includes('agents'))" class="careful">It can read your work and use the internet, so it could send your work somewhere. Only add it if you trust its author.</p>
     </div>
 
+    <div v-if="m && on && hasMore" class="manage">
+      <button v-if="m.settings" class="btn" @click="$emit('settings')"><Icon name="settings" />Settings of this extension</button>
+      <button v-if="m.themes.length" class="btn" @click="openSettings('look')"><Icon name="layout" />All themes</button>
+      <button class="btn" @click="openSettings('shortcuts', m.name)"><Icon name="keyboard" />Set shortcuts</button>
+    </div>
+
     <div v-if="m" class="tries" :class="{ off: !on }">
       <h4>{{ on ? 'Use it' : 'What it adds' }}</h4>
       <button v-for="(p, i) in m.panels" :key="p.page" :disabled="!on" @click="panel(i)"><span class="grow"><strong>{{ p.title }}</strong><span class="dim">A panel next to Files and Changes</span></span><span v-if="on" class="do">Show</span></button>
@@ -73,3 +81,7 @@ function start({ prompt, model, effort, permissionMode }: Template): void {
     </div>
   </section>
 </template>
+
+<style scoped>
+.manage { display: flex; flex-wrap: wrap; gap: 8px; }
+</style>

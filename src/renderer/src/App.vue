@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
-import { bucketOf } from '../../shared/sessions'
 import { startAccount } from './account'
+import { act } from './actions'
 import AccountMenu from './components/AccountMenu.vue'
 import AgentList from './components/AgentList.vue'
 import Conversation from './components/Conversation.vue'
@@ -21,16 +21,12 @@ import Shells from './components/Shells.vue'
 import SpeechPicker from './components/SpeechPicker.vue'
 import TuneUp from './components/TuneUp.vue'
 import UpdateButton from './components/UpdateButton.vue'
-import { closeDoc, cycle, inFront, save, seen, sharing, tabs } from './docs'
-import { newChat } from './chat'
-import { openBranches, openCommit, perform, push } from './git'
-import { mention } from './mention'
-import { act as runTask, stopUsual } from './run'
+import { inFront, sharing, tabs } from './docs'
+import { keyText, MAC, startKeys, tip } from './keys'
 import { settings } from './settings'
 import { startSpeech } from './speech'
-import { checkRepo, endChat, needsYou, nextWaiting, selected, state, toast, toggleTerminal, type Overlay } from './store'
-import { checkUpdates, startUpdates } from './updates'
-import { openProject } from './windows'
+import { needsYou, state, toast } from './store'
+import { startUpdates } from './updates'
 
 if (!settings.guided && state.alone) state.overlay = 'setup'
 startAccount()
@@ -38,8 +34,6 @@ startUpdates()
 startSpeech()
 
 const EditorPane = defineAsyncComponent(() => import('./components/EditorPane.vue'))
-const mac = window.api.platform === 'darwin'
-const mod = mac ? '⌘' : 'Ctrl+Shift+'
 
 const size = reactive({ agents: 250, editor: 0.42, split: 0.5, files: 260, shell: 240 })
 try {
@@ -77,41 +71,8 @@ function drag(e: PointerEvent, what: keyof typeof size): void {
   }, { once: true })
 }
 
-/** These can hold something typed or half done, so another one doesn't replace them. */
-const busy = (): boolean => state.overlay === 'extensions' || state.overlay === 'setup'
-const show = (o: Overlay): void => { if (!busy()) state.overlay = o }
-const inRepo = (fn: () => unknown): void => void (state.repo.isRepo ? fn() : toast('Open a folder with a git repository first.'))
-
-window.api.onMenu((action) => {
-  switch (action) {
-    case 'new-chat': return void (busy() || ((state.overlay = null), newChat()))
-    case 'open-folder': return void openProject()
-    case 'go-to-file': return show('files')
-    case 'commands': return show('commands')
-    case 'tune-up': return show('tune')
-    case 'mention': return void mention()
-    case 'next': return nextWaiting()
-    case 'end-chat': return void (selected.value && bucketOf(selected.value) === 'ready' ? endChat(selected.value) : toast('Only a chat that is ready can be marked as ended.'))
-    case 'settings': return show('settings')
-    case 'extensions': return show('extensions')
-    case 'help': return show('help')
-    case 'setup': return show('setup')
-    case 'next-tab': return cycle(1)
-    case 'previous-tab': return cycle(-1)
-    case 'updates': return void checkUpdates()
-    case 'terminal': return toggleTerminal()
-    case 'run': case 'build': case 'test': return void runTask(action)
-    case 'stop-run': return stopUsual()
-    case 'git-commit': return inRepo(openCommit)
-    case 'git-pull': return inRepo(() => perform('pull'))
-    case 'git-push': return inRepo(push)
-    case 'git-branch': return inRepo(openBranches)
-    case 'git-check': return inRepo(checkRepo)
-    case 'files': return void (state.showFiles = !state.showFiles)
-    case 'save': return void (seen.value && save(seen.value))
-    case 'close-file': return void (seen.value && closeDoc(seen.value))
-  }
-})
+window.api.onMenu((action) => act(action))
+startKeys(act)
 // A page or a PDF in a tab wants to go there. It doesn't get to do that by itself.
 window.api.onLink((url) => toast(`Open ${url.length > 90 ? `${url.slice(0, 90)}…` : url} in your browser?`, { label: 'Open', run: () => void window.api.openLink(url) }))
 
@@ -121,7 +82,7 @@ watch(() => state.toast, () => {
   toastEl.value?.hidePopover()
   if (state.toast) toastEl.value?.showPopover()
 }, { flush: 'post' })
-function act(): void {
+function doToast(): void {
   const run = state.toast?.action?.run
   state.toast = null
   run?.()
@@ -129,17 +90,17 @@ function act(): void {
 </script>
 
 <template>
-  <div class="app" :class="{ mac }">
+  <div class="app" :class="{ mac: MAC }">
     <header class="bar">
-      <button v-if="needsYou.length" class="wait" :title="`Go to the next one (${mod}J)`" @click="nextWaiting"><span class="dot needs" />{{ needsYou.length === 1 ? '1 agent needs you' : `${needsYou.length} agents need you` }}</button>
-      <button class="find" @click="show('commands')"><Icon name="search" /><span>Commands and files</span><kbd>{{ mod }}K</kbd></button>
+      <button v-if="needsYou.length" class="wait" :title="tip('Go to the next one', 'next')" @click="act('next')"><span class="dot needs" />{{ needsYou.length === 1 ? '1 agent needs you' : `${needsYou.length} agents need you` }}</button>
+      <button class="find" @click="act('commands')"><Icon name="search" /><span>Commands and files</span><kbd v-if="keyText('commands')">{{ keyText('commands') }}</kbd></button>
       <span class="gap" />
       <UpdateButton />
       <RunButton />
       <AccountMenu />
-      <button class="btn quiet" title="Checks that make Claude Code cheaper and better" @click="show('tune')"><Icon name="tune" /><span class="label">Tune up</span></button>
-      <button class="btn quiet" :class="{ on: state.showTerminal }" title="Terminal (Ctrl+`)" :aria-pressed="state.showTerminal" @click="toggleTerminal"><Icon name="terminal" /><span class="label">Terminal</span></button>
-      <button class="btn quiet" :class="{ on: state.showFiles }" :title="`Files (${mod}E)`" :aria-pressed="state.showFiles" @click="state.showFiles = !state.showFiles"><Icon name="files" /><span class="label">Files</span></button>
+      <button class="btn quiet" :title="tip('Checks that make Claude Code cheaper and better', 'tune-up')" @click="act('tune-up')"><Icon name="tune" /><span class="label">Tune up</span></button>
+      <button class="btn quiet" :class="{ on: state.showTerminal }" :title="tip('Terminal', 'terminal')" :aria-pressed="state.showTerminal" @click="act('terminal')"><Icon name="terminal" /><span class="label">Terminal</span></button>
+      <button class="btn quiet" :class="{ on: state.showFiles }" :title="tip('Files', 'files')" :aria-pressed="state.showFiles" @click="act('files')"><Icon name="files" /><span class="label">Files</span></button>
     </header>
 
     <div class="work">
@@ -176,7 +137,7 @@ function act(): void {
     <RunPanel />
     <PathMenu />
     <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">
-      <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="act">{{ state.toast.action.label }}</button>
+      <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="doToast">{{ state.toast.action.label }}</button>
     </div>
   </div>
 </template>

@@ -4,6 +4,7 @@ import { PLACES } from '../../../shared/settings'
 import { bucketOf, displayName } from '../../../shared/sessions'
 import { isFull } from '../../../shared/paths'
 import { activate, closeDoc, nameOf as name, seen, sharing, tabs, type Doc } from '../docs'
+import { tip } from '../keys'
 import { pathMenu } from '../paths'
 import { change, settings } from '../settings'
 import { selected, state } from '../store'
@@ -25,10 +26,10 @@ watch(seen, () => void nextTick(() => bar.value?.querySelector('.on')?.scrollInt
       <button v-if="sharing" class="tab chat" :class="{ on: !seen }" :aria-current="!seen" :title="selected ? displayName(selected) : 'New chat'" @click="state.front = 'chat'"><span v-if="bucket" class="dot" :class="bucket" /><Icon v-else name="mention" /><span :class="{ asks }">{{ asks ? 'Claude asks you' : 'Chat' }}</span></button>
       <div v-for="d in tabs" :key="d.key" class="tab" :class="{ on: d === seen }" @mousedown.middle.prevent="closeDoc(d)">
         <button :title="d.path" :aria-current="d === seen" @click="activate(d)" @contextmenu="menuOf($event, d)">{{ name(d) }}</button>
-        <button class="icon-btn x" :class="{ dirty: d.dirty }" :aria-label="`Close ${name(d)}`" @click="closeDoc(d)"><Icon name="close" /></button>
+        <button class="icon-btn x" :class="{ dirty: d.dirty }" :title="tip('Close', 'close-file')" :aria-label="`Close ${name(d)}`" @click="closeDoc(d)"><Icon name="close" /></button>
       </div>
     </div>
-    <Menu label="Where files open">
+    <Menu label="Where files open" :hint="tip('Where files open', 'place')" opens="place">
       <template #button><span class="icon-btn"><Icon name="layout" /></span></template>
       <template #default="{ close }"><button v-for="p in PLACES" :key="p.key" class="entry" @click="close(), change({ files: p.key })"><Icon v-if="settings.files === p.key" name="check" /><span v-else class="none" /><strong>{{ p.name }}</strong><small>{{ p.about }}</small></button></template>
     </Menu>

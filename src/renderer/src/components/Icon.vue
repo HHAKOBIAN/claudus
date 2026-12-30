@@ -34,6 +34,7 @@ const paths = {
   undo: 'M5.5 3.5L3 6l2.5 2.5M3 6h6.5a3.5 3.5 0 010 7H6',
   layout: 'M2.5 3.5h11v9h-11zM6 3.5v9M6 8h7.5',
   window: 'M6 6h7.5v7.5H6zM3.5 10.5h-1v-8h8v1M6 8.5h7.5',
+  keyboard: 'M1.8 4.5h12.4v7H1.8zM4 7h.01M6.7 7h.01M9.3 7h.01M12 7h.01M5 9.3h6',
   save: 'M8 2.5v7.5M5 7.2l3 3 3-3M3 11v2.5h10V11',
   copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
   warn: 'M8 3l5.5 10h-11zM8 7v3M8 11.8h.01'

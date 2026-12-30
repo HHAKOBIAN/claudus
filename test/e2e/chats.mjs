@@ -155,7 +155,7 @@ await step('shows reasoning, edits, output and times when asked', async () => {
 await step('tells Claude to ask with answers to choose from, unless that is off', async () => {
   const told = () => last().dispatch.some((a) => a.startsWith('--append-system-prompt=') && a.includes('AskUserQuestion'))
   assert.ok(told())
-  await menu('settings')
+  await w.settings('New chats')
   await page.getByRole('switch', { name: /Questions with answers to choose from/ }).click()
   await page.getByRole('switch', { name: /Offer subagents for big tasks/ }).click()
   await page.keyboard.press('Escape')
@@ -167,8 +167,9 @@ await step('tells Claude to ask with answers to choose from, unless that is off'
   await messages.getByText('On it.').waitFor()
 })
 await step('asks for reasoning summaries in new chats, and uses the defaults of the settings', async () => {
-  await menu('settings')
+  await w.settings('New chats')
   await page.locator('dialog').getByLabel('Model').selectOption('sonnet')
+  await page.locator('dialog').getByRole('tab', { name: 'Chat', exact: true }).click()
   await page.locator('dialog').getByRole('switch', { name: 'Enter sends' }).click()
   await page.keyboard.press('Escape')
   await menu('new-chat')

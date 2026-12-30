@@ -351,6 +351,10 @@ describe('extensions', () => {
     expect(() => read({ permissions: ['everything'] })).toThrow('"permissions"')
     expect(() => read({ themes: [{ name: 'T', colors: { panel: 'red; }' } }] })).toThrow('"themes[0].colors.panel"')
     expect(() => read({ panels: [{ title: 'P', page: '../../x.html' }] })).toThrow('"panels[0].page"')
+    expect(() => read({ settings: 'https://example.com/x.html' })).toThrow('"settings"')
+    expect(() => read({ settings: '../x.html' })).toThrow('"settings"')
+    expect(read({ settings: 'pages/settings.html' }).settings).toBe('pages/settings.html')
+    expect(read({}).settings).toBe('')
     expect(() => read({ templates: [{ title: 'T', prompt: 'x', permissionMode: 'bypassPermissions' }] })).toThrow('permissionMode')
   })
   it('refuses text that could press keys in a terminal', () => {

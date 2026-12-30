@@ -9,6 +9,11 @@ import { theme } from './settings'
 import { toConversation } from './mention'
 import { root, state, toast } from './store'
 
+/** The open pages of extensions, which hear what another page of theirs keeps. */
+const pages = new Set<{ id: string; saved: (value: unknown) => void }>()
+const saved = (id: string, value: unknown, from?: object): void => pages.forEach((p) => { if (p.id === id && p !== from) p.saved(value ?? null) })
+window.api.onExtSaved((id, value) => saved(id, value))
+
 type Method = { needs?: Permission; run: (...args: unknown[]) => unknown }
 
 const str = (v: unknown, what: string, max = 8000): string => {
@@ -28,7 +33,7 @@ const agents = (): object[] =>
 const changes = (): object => ({ folder: root.value, branch: state.git.branch, files: state.git.changes.map((c) => ({ ...c })) })
 
 /** Everything a panel can ask for. Nothing here starts Claude: the person always presses Enter or Start. */
-function methodsFor(ext: ExtensionInfo, name: string): Map<string, Method> {
+function methodsFor(ext: ExtensionInfo, name: string, me: object): Map<string, Method> {
   return new Map<string, Method>(Object.entries({
     agents: { needs: 'agents', run: agents },
     changes: { needs: 'files', run: changes },
@@ -58,7 +63,9 @@ function methodsFor(ext: ExtensionInfo, name: string): Map<string, Method> {
       }
     },
     load: { run: () => window.api.extLoad(ext.id) },
-    save: { run: (value) => window.api.extSave(ext.id, value) },
+    /** The same, for a page that wants to know when it changes. */
+    saved: { run: () => window.api.extLoad(ext.id) },
+    save: { run: async (value) => { await window.api.extSave(ext.id, value); saved(ext.id, value, me) } },
     toast: { run: (text) => toast(`${name}: ${oneLine(str(text, 'The text', 200))}`) }
   } satisfies Record<string, Method>))
 }
@@ -69,15 +76,16 @@ export const panelUrl = (ext: ExtensionInfo, page: string): string =>
 /** Answers one panel. The panel runs in a sandboxed frame and can only send messages. */
 export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: ExtensionInfo): void {
   const manifest = ext.manifest!
-  const methods = methodsFor(ext, manifest.name)
   const watched = new Set<string>()
+  const me = { id: ext.id, saved: (data: unknown): void => { if (watched.has('saved')) post({ event: 'saved', data }) } }
+  const methods = methodsFor(ext, manifest.name, me)
   // The frame has no origin of its own, so there is no origin to name here.
   const post = (m: object): void => frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({ claudus: 1, ...m })), '*')
 
   async function answer(method: string, args: unknown[]): Promise<unknown> {
     const event = method === 'watch' ? String(args[0]) : ''
     const m = methods.get(event || method)
-    if (!m || (event && event !== 'agents' && event !== 'changes')) throw new Error(`Claudus has no "${event || method}"`)
+    if (!m || (event && !['agents', 'changes', 'saved'].includes(event))) throw new Error(`Claudus has no "${event || method}"`)
     if (m.needs && !manifest.permissions.includes(m.needs)) throw new Error(`Add "${m.needs}" to "permissions" in claudus.json to use this`)
     if (!event) return m.run(...args)
     watched.add(event)
@@ -93,8 +101,8 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
       (err: unknown) => post({ id, error: (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '') })
     )
   }
-  onMounted(() => addEventListener('message', listen))
-  onBeforeUnmount(() => removeEventListener('message', listen))
+  onMounted(() => { addEventListener('message', listen); pages.add(me) })
+  onBeforeUnmount(() => { removeEventListener('message', listen); pages.delete(me) })
 
   watch(() => JSON.stringify(agents()), () => { if (watched.has('agents')) post({ event: 'agents', data: agents() }) })
   watch([root, () => state.git], () => { if (watched.has('changes')) post({ event: 'changes', data: changes() }) })

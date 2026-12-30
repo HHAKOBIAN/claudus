@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { again, askClaude, stop } from '../run'
+import { tip } from '../keys'
 import { closeShell, newShell, state, type Pane } from '../store'
 import Icon from './Icon.vue'
 import TerminalView from './TerminalView.vue'
@@ -23,7 +24,7 @@ const link = (url: string): void => void window.api.openLink(url)
           <button class="ellipsis" :title="p.task ? `${p.task.command}\n${p.root}` : p.root" @click="state.activeShell = p.id">{{ p.title }}</button>
           <button class="icon-btn x" aria-label="Close terminal" @click="closeShell(p.id)"><Icon name="close" /></button>
         </div>
-        <button class="icon-btn" title="New terminal" aria-label="New terminal" @click="newShell"><Icon name="plus" /></button>
+        <button class="icon-btn" :title="tip('New terminal', 'new-terminal')" aria-label="New terminal" @click="newShell"><Icon name="plus" /></button>
       </div>
       <div v-if="shown" class="does">
         <span role="status" :class="failed(shown) ? 'bad' : 'dim'">{{ how(shown) }}</span>

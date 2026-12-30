@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { endsText, resetText } from '../../../shared/usage'
 import { account, external, limits, now, planName, refreshUsage, signIn, signOut, usage, usageAt, version } from '../account'
+import { tip } from '../keys'
 import { state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -23,7 +24,7 @@ async function leave(close: () => void): Promise<void> {
 
 <template>
   <button v-if="account && !account.signedIn" class="btn primary" @click="signIn()"><Icon name="user" />Sign in</button>
-  <Menu v-else-if="account" label="Account and usage">
+  <Menu v-else-if="account" label="Account and usage" :hint="tip('Account and usage', 'usage')" opens="account">
     <template #button="{ open }">
       <span class="chip" :class="{ on: open }">
         <Meter v-for="l in main" :key="l.key" :label="short(l.key)" :used="l.used" />
@@ -52,7 +53,7 @@ async function leave(close: () => void): Promise<void> {
       </template>
       <div v-else class="leave">
         <p><strong>Sign out of Claude Code?</strong></p>
-        <p class="dim">This signs you out everywhere on this computer, also in your terminal and your editor. Saved logins of MCP servers are removed too.<template v-if="busy"> {{ busy === 1 ? 'One agent is' : `${busy} agents are` }} working and will stop getting answers.</template></p>
+        <p class="dim">This signs you out everywhere on this computer, also in your terminal and your editor. Saved logins of MCP servers are removed too.<template v-if="busy">{{ busy === 1 ? ' One agent is' : ` ${busy} agents are` }} working and will stop getting answers.</template></p>
         <div class="row"><button class="btn" @click="leaving = false">Cancel</button><button class="btn danger" @click="leave(close)">Sign out</button></div>
       </div>
     </template>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script src="/claudus.js"></script>
+    <link rel="stylesheet" href="/claudus.css" />
+    <style>
+      label { display: block; margin-bottom: 14px; }
+      label strong { display: block; color: var(--strong); font-weight: 600; }
+      label input, label textarea { margin-top: 6px; }
+      textarea { min-height: 64px; resize: vertical; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <label><strong>Question for Claude</strong><span class="dim">What "Ask about the files left" writes. {files} becomes the names of the files.</span><textarea id="question"></textarea></label>
+      <label><strong>Leave these files out</strong><span class="dim">Separated by commas. * stands for anything.</span><input id="skip" type="text" spellcheck="false" placeholder="package-lock.json, *.snap" /></label>
+      <button id="save" class="primary">Save</button>
+    </div>
+    <script src="shared.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

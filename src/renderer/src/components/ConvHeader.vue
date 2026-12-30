@@ -7,6 +7,7 @@ import { REMOTE } from '../words'
 import { contextLimit } from '../../../shared/usage'
 import { account, stats } from '../account'
 import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
+import { tip } from '../keys'
 import { endChat, removeAgent, reviewChanges, state, stopAgent } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -50,14 +51,14 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
       <ModelMenu v-if="mine && running.name" ref="modelMenu" :key="s.id" :name="running.name" :model="running.model" :effort="running.effort" :levels="running.levels" :ultracode="running.ultracode" :can-ultracode="running.ultracode || !!running.model?.ultracode" note="A new model reads the whole chat again, so the next answer is slower and uses more tokens. Model and effort are kept for your next chats, Max and Ultracode are not." @tune="tune" />
       <span v-else-if="running.name" class="fact still">{{ running.name }}</span>
 
-      <Menu v-if="mine && modeName" label="When Claude asks you">
+      <Menu v-if="mine && modeName" label="When Claude asks you" :hint="tip('When Claude asks you', 'mode')" opens="mode">
         <template #button><span class="fact">{{ modeName }}<Icon name="down" /></span></template>
         <template #default="{ close }">
           <button v-for="m in MODE_LIST" :key="m.key" class="entry" @click="close(), setMode(m.key)"><Icon v-if="mode === m.key" name="check" /><span v-else class="none" /><strong>{{ m.name }}</strong><small>{{ m.about }}</small></button>
         </template>
       </Menu>
 
-      <Menu v-if="context || tokens" label="Context">
+      <Menu v-if="context || tokens" label="Context" :hint="tip('Context', 'context')" opens="context">
         <template #button><span class="fact"><Meter v-if="context" label="Context" :used="context.used" /><template v-else><span class="dim">Context</span>{{ tokenText(tokens) }}</template></span></template>
         <template #default="{ close }">
           <p>Context is what Claude remembers of this conversation.</p>
@@ -69,7 +70,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
           </template>
         </template>
       </Menu>
-      <button v-if="mine && canRemote && s.remote !== undefined" class="fact" :class="{ on: s.remote }" role="switch" :aria-checked="!!s.remote" aria-label="Remote control" :disabled="switching" :title="REMOTE" @click="setRemote(!s.remote)"><Icon name="remote" />Remote<span class="dim">{{ switching ? '…' : s.remote ? 'on' : 'off' }}</span></button>
+      <button v-if="mine && canRemote && s.remote !== undefined" class="fact" :class="{ on: s.remote }" role="switch" :aria-checked="!!s.remote" aria-label="Remote control" :disabled="switching" :title="tip(REMOTE, 'remote')" @click="setRemote(!s.remote)"><Icon name="remote" />Remote<span class="dim">{{ switching ? '…' : s.remote ? 'on' : 'off' }}</span></button>
       <button v-if="s.remote" class="icon-btn small" title="Open this chat on claude.ai" aria-label="Open this chat on claude.ai" @click="openPr(s.remote)"><Icon name="out" /></button>
       <span v-if="cost" class="fact still" title="Estimated cost of this conversation">{{ cost }}</span>
     </div>
@@ -78,8 +79,8 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
       <template #button><span class="icon-btn"><Icon name="eye" /></span></template>
       <template #default><ViewOptions /></template>
     </Menu>
-    <button v-if="state.git.changes.length" class="btn changed" title="Review the changes" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
-    <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat'" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
+    <button v-if="state.git.changes.length" class="btn changed" :title="tip('Review the changes', 'changes')" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
+    <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="tip(chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat', 'screen')" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
     <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. It stays open where it runs.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
     <button v-else-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
     <button v-else-if="mine" class="btn quiet" title="Take it off the list. Its conversation is kept, and its worktree is deleted when nothing would be lost." @click="removeAgent(s)">Remove</button>

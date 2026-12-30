@@ -7,6 +7,7 @@ import type { PastChat } from '../../../shared/types'
 import { account } from '../account'
 import { canRemote, composer, draft, moveChat, options, pick } from '../chat'
 import { models } from '../models'
+import { tip } from '../keys'
 import { running } from '../settings'
 import { MODES, REMOTE } from '../words'
 import { openPast, pickFolder, state } from '../store'
@@ -81,11 +82,11 @@ function day(at: number): string {
         </template>
       </Menu>
       <ModelMenu up :name="model?.name || options.model || 'Default model'" :model="model" :usual="!options.model" :effort="options.effort" :levels="model ? model.efforts : LEVELS" :ultracode="!!options.ultracode" :can-ultracode="!!model?.ultracode" note="Only for this chat." @tune="pick" />
-      <Menu label="When Claude asks you" up>
+      <Menu label="When Claude asks you" :hint="tip('When Claude asks you', 'mode')" opens="mode" up>
         <template #button><span class="fact">{{ MODES.find((m) => m.key === options.permissionMode)?.name }}<Icon name="down" /></span></template>
         <template #default="{ close }"><button v-for="m in MODES" :key="m.key" class="entry" @click="close(), pick({ permissionMode: m.key })"><Icon v-if="options.permissionMode === m.key" name="check" /><span v-else class="none" /><strong>{{ m.name }}</strong><small>{{ m.about }}</small></button></template>
       </Menu>
-      <button v-if="canRemote" class="fact" :class="{ on: options.remote }" role="switch" :aria-checked="!!options.remote" aria-label="Remote control" :title="REMOTE" @click="pick({ remote: !options.remote })"><Icon name="remote" />Remote {{ options.remote ? 'on' : 'off' }}</button>
+      <button v-if="canRemote" class="fact" :class="{ on: options.remote }" role="switch" :aria-checked="!!options.remote" aria-label="Remote control" :title="tip(REMOTE, 'remote')" @click="pick({ remote: !options.remote })"><Icon name="remote" />Remote {{ options.remote ? 'on' : 'off' }}</button>
     </div>
   </div>
 </template>

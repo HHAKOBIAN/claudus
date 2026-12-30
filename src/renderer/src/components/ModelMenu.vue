@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { byId, families, levelAbout, levelName, type Model } from '../../../shared/models'
 import type { Tune } from '../chat'
+import { chordOf, keyText, modelKeys, tip } from '../keys'
 import { models } from '../models'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -31,6 +32,8 @@ const all = computed(() => families(models.value))
 const chosen = (m: Model): boolean => !props.usual && props.model === m
 /** The version of this family that the chat has, or else the newest. */
 const current = (versions: { model: Model }[]): Model => versions.find((v) => chosen(v.model))?.model ?? versions[0].model
+/** The shortcut of a family. */
+const keyFor = (family: string): string => { const m = modelKeys.value.find((k) => k.name === family); return m && chordOf(m.id) ? keyText(m.id) : '' }
 const usualName = computed(() => byId(models.value, models.value.usual.id)?.name ?? '')
 
 /** The level on the slider, also when it is only the usual one of this model. */
@@ -50,13 +53,13 @@ function pickLevel(e: Event): void {
 </script>
 
 <template>
-  <Menu ref="menu" label="Model and effort" :up="up">
+  <Menu ref="menu" label="Model and effort" :hint="tip('Model and effort', 'model')" opens="model" :up="up">
     <template #button><span class="fact">{{ name }}<span v-if="level" class="dim">{{ levelName(level) }}</span><span v-if="ultracode" class="ultra">Ultracode</span><Icon name="down" /></span></template>
     <template #default><div class="model">
       <div role="radiogroup" aria-label="Model">
         <button v-if="usual !== undefined" type="button" role="radio" :aria-checked="usual" class="entry" @click="emit('tune', { model: '' })"><Icon v-if="usual" name="check" /><span v-else class="none" /><strong>Default</strong><small>{{ usualName ? `${usualName}, as set in Claude Code` : 'What your Claude Code is set to' }}</small></button>
         <template v-for="f in all" :key="f.name">
-          <button type="button" role="radio" :aria-checked="chosen(current(f.versions))" class="entry" @click="chosen(current(f.versions)) || emit('tune', { model: f.versions[0].model.value })"><Icon v-if="chosen(current(f.versions))" name="check" /><span v-else class="none" /><strong>{{ current(f.versions).name }}</strong><small v-if="f.about">{{ f.about }}</small></button>
+          <button type="button" role="radio" :aria-checked="chosen(current(f.versions))" class="entry" @click="chosen(current(f.versions)) || emit('tune', { model: f.versions[0].model.value })"><Icon v-if="chosen(current(f.versions))" name="check" /><span v-else class="none" /><strong>{{ current(f.versions).name }}</strong><kbd v-if="keyFor(f.name)">{{ keyFor(f.name) }}</kbd><small v-if="f.about">{{ f.about }}</small></button>
           <div v-if="f.versions.length > 1 && chosen(current(f.versions))" class="versions" role="radiogroup" :aria-label="`Version of ${f.name}`"><button v-for="(v, i) in f.versions" :key="v.model.value" type="button" role="radio" :aria-checked="chosen(v.model)" :aria-label="`Version ${v.version}`" :title="i ? v.model.name : `${v.model.name}, the newest`" @click="emit('tune', { model: v.model.value })">{{ v.version }}</button></div>
         </template>
       </div>

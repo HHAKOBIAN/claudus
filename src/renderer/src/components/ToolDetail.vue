@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { byName } from '../../../shared/catalog'
 import { newChat } from '../chat'
-import { added, addedAs, elsewhere, lacks, letClaudeInstall, onlyHere, partOf, parts } from '../tools'
+import { added, addedAs, elsewhere, found, lacks, letClaudeInstall, onlyHere, partOf, parts } from '../tools'
 import Icon from './Icon.vue'
 
 /** A tool or skill for Claude, by its name, or by the name Claude Code gives it when it comes from elsewhere. */
@@ -11,6 +11,9 @@ defineEmits<{ add: [id: string]; enable: [id: string, on: boolean]; remove: [id:
 const item = computed(() => byName(props.id))
 const have = computed(() => (item.value ? addedAs(item.value.id) : added.value.find((a) => a.id === props.id)))
 const other = computed(() => (item.value ? elsewhere(item.value.id) : ''))
+/** Skills from the claude.ai account are managed there. */
+const account = computed(() => found.value.some((f) => f.id === item.value?.id && f.where === 'account'))
+const SKILLS = 'https://claude.ai/customize/skills/yours'
 const here = computed(() => (item.value ? onlyHere(item.value.id) : ''))
 /** Claude can use it in the open project. */
 const ready = computed(() => !!have.value?.on || !!other.value || !!here.value)
@@ -36,7 +39,7 @@ const line = computed(() => (item.value?.server && 'command' in item.value.serve
     </header>
     <p v-if="item">{{ item.about }}</p>
     <p v-if="have?.error" class="error">{{ have.error }}</p>
-    <p v-if="other" class="note">{{ other }}.{{ have ? ' One is enough, so you can remove this one.' : ' It works in every project, so there is nothing to add.' }}</p>
+    <p v-if="other" class="note">{{ other }}.{{ have ? ' One is enough, so you can remove this one.' : ' It works in every project, so there is nothing to add.' }}<template v-if="account">{{ ' ' }}<button class="link" @click="link(SKILLS)">Manage it on claude.ai</button></template></p>
     <p v-else-if="here" class="note">This project has it already. Add it if you want it in all your projects.</p>
 
     <div v-for="n in needs" :key="n" class="lack">

@@ -138,7 +138,7 @@ await step('opens and forgets a folder', async () => {
   await page.getByText('One agent needs you').waitFor()
 })
 await step('changes theme and text size, and keeps them', async () => {
-  await menu('settings')
+  await w.settings('Look')
   await page.getByRole('radio', { name: 'Light' }).click()
   await until('light', () => page.evaluate(() => getComputedStyle(document.body).backgroundColor === 'rgb(230, 232, 236)'))
   await page.getByRole('button', { name: 'Larger text' }).click()

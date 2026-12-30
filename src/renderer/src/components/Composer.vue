@@ -10,6 +10,7 @@ import { account, signIn } from '../account'
 import { addFiles, addRef, asMention, asVideo, composer, draft, dropVideo, interrupt, isRead, items, leaveSpeech, sending, submit, suggestion, working, type Draft, type Video } from '../chat'
 import { active } from '../docs'
 import { currentRef } from '../mention'
+import { tip } from '../keys'
 import { change, settings } from '../settings'
 import { ready, speech } from '../speech'
 import { fail, selected, state } from '../store'
@@ -29,7 +30,8 @@ const reading = computed(() => draft.value.videos.some((v) => !isRead(v)))
 /** Sent before its videos were read, so it goes by itself once they are. */
 const soon = shallowRef<{ draft: Draft; videos: number } | null>(null)
 
-composer.focus = () => void nextTick(() => box.value?.focus())
+const focus = (): void => void nextTick(() => box.value?.focus())
+composer.focus = focus
 function grow(): void {
   const b = box.value
   if (!b) return
@@ -41,7 +43,8 @@ let wide = 0
 const resized = new ResizeObserver(([e]) => { if (e.contentRect.width !== wide) { wide = e.contentRect.width; grow() } })
 watch(box, (now) => { resized.disconnect(); if (now) resized.observe(now) })
 onMounted(() => { grow(); composer.focus() })
-onBeforeUnmount(() => { composer.focus = () => {}; resized.disconnect() })
+// The next one can be there before this one goes.
+onBeforeUnmount(() => { if (composer.focus === focus) composer.focus = () => {}; resized.disconnect() })
 watch(() => draft.value.text, () => nextTick(grow))
 watch(() => state.selected, () => { hide(); composer.focus() })
 
@@ -143,6 +146,7 @@ function key(e: KeyboardEvent): void {
 
 // ---- Adding things. Only what the person picks is ever attached. ----
 const lines = computed(() => (active.value ? currentRef() : null))
+const called = (ref: string): string => base(ref).replace(/#(\d+)-\1$/, ' line $1').replace('#', ' lines ')
 function addImages(paths: string[]): void {
   draft.value.images.push(...paths.filter((p) => !draft.value.images.includes(p)))
   composer.focus()
@@ -226,7 +230,7 @@ function type(ch: string): void {
     </div>
     <button v-if="idea" type="button" class="idea" title="Put this in the message (Tab)" @click="useIdea"><Icon name="spark" /><span class="ellipsis">{{ idea }}</span><kbd>Tab</kbd></button>
     <div v-if="draft.refs.length || draft.images.length || draft.videos.length" class="tags">
-      <span v-for="r in draft.refs" :key="r" class="tag" :title="r"><Icon name="file" />{{ base(r).replace('#', ' lines ') }}<button type="button" :aria-label="`Remove ${base(r)}`" @click="draft.refs = draft.refs.filter((x) => x !== r)"><Icon name="close" /></button></span>
+      <span v-for="r in draft.refs" :key="r" class="tag" :title="r"><Icon name="file" />{{ called(r) }}<button type="button" :aria-label="`Remove ${base(r)}`" @click="draft.refs = draft.refs.filter((x) => x !== r)"><Icon name="close" /></button></span>
       <span v-for="p in draft.images" :key="p" class="tag" :title="p"><Icon name="image" />Image<button type="button" aria-label="Remove image" @click="draft.images = draft.images.filter((x) => x !== p)"><Icon name="close" /></button></span>
       <span v-for="v in draft.videos" :key="v.id" class="tag" :class="{ reading: !isRead(v) }" :style="{ '--share': v.share }" :title="about(v)"><Icon name="video" /><span class="ellipsis">{{ v.name }}</span><span class="dim">{{ isRead(v) ? `${v.seen!.length}, ${v.seen!.pictures} pictures${v.said === 'quiet' ? ', nobody speaks' : ''}` : step(v) }}</span><button v-if="spoken(v)" type="button" class="said" :aria-expanded="shown === v.id" title="Read it before you send it" @click="shown = shown === v.id ? 0 : v.id">What is said</button><button v-else-if="v.seen && !v.said" type="button" class="said" @click="leaveSpeech(v)">Skip the sound</button><button type="button" :aria-label="`Remove ${v.name}`" @click="dropVideo(v)"><Icon name="close" /></button></span>
     </div>
@@ -237,11 +241,11 @@ function type(ch: string): void {
     </section>
     <p v-if="unheard" class="offer"><Icon name="sound" /><span v-if="speech.loading" class="grow">The language model is on its way, {{ Math.floor(speech.loading.share * 100) }}%. Then Claude also gets what is said. You can send the pictures now.</span><template v-else><span class="grow">{{ settings.speech === 'on' ? 'Claude only gets the pictures, because the language model for the sound is missing.' : 'This video has sound. Claude only gets the pictures so far. Claudus can also write down what is said.' }}</span><button type="button" class="btn primary" @click="setUp">Set it up</button><button v-if="settings.speech === 'ask'" type="button" class="btn quiet" title="You can change this in the settings" @click="change({ speech: 'off' })">Only pictures</button></template></p>
     <div class="line">
-      <Menu label="Add to the message" up>
+      <Menu label="Add to the message" :hint="tip('Add to the message', 'add')" opens="add" up>
         <template #button><span class="icon-btn"><Icon name="plus" /></span></template>
         <template #default="{ close }">
           <button type="button" class="entry" @click="close(), type('@')"><Icon name="file" /><strong>A file</strong><small>Or type @ and its name</small></button>
-          <button v-if="lines" type="button" class="entry" @click="close(), addRef(lines)"><Icon name="mention" /><strong>{{ lines.includes('#') ? 'The selected lines' : 'The open file' }}</strong><small>{{ base(lines).replace('#', ' lines ') }}</small></button>
+          <button v-if="lines" type="button" class="entry" @click="close(), addRef(lines)"><Icon name="mention" /><strong>{{ lines.includes('#') ? 'The selected lines' : 'The open file' }}</strong><small>{{ called(lines) }}</small></button>
           <button type="button" class="entry" @click="close(), pickImages()"><Icon name="image" /><strong>An image</strong><small>Or drop it here</small></button>
           <button type="button" class="entry" :title="`Claude can't watch videos. It gets pictures of what happens, with the time on each, and ${ready ? 'what is said as text' : 'no sound'}.`" @click="close(), videoFile!.click()"><Icon name="video" /><strong>A video</strong><small>{{ ready ? 'As pictures, with what is said' : 'As pictures, no sound' }}</small></button>
           <button type="button" class="entry" @click="close(), type('/')"><Icon name="command" /><strong>A command</strong><small>Or type /</small></button>

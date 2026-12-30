@@ -7,6 +7,7 @@ import { displayName, keyOf, projectOf, waitingText } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
+import { accelerator, assigned, SHORTCUTS } from '../shared/shortcuts'
 import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
 import * as browsers from './browsers'
@@ -128,6 +129,7 @@ handleIn('settings:set', (w, change: Partial<Settings>) => {
   const all = settings.set(change)
   windows.sendOthers(w, 'settings', all)
   if (change.updates) void updates.check()
+  if (change.keys) menu()
   return all
 })
 handle('updates:get', () => updates.get())
@@ -160,7 +162,10 @@ handle('ext:edit', async (id: string) => {
   return path
 })
 handle('ext:load', (id: string) => extensions.loadData(id))
-handle('ext:save', (id: string, value: unknown) => extensions.saveData(id, value))
+handleIn('ext:save', (w, id: string, value: unknown) => {
+  extensions.saveData(id, value)
+  windows.sendOthers(w, 'ext:saved', id, value)
+})
 handle('tools:list', (root: string) => catalog.list(root))
 handle('tools:computer', () => catalog.computer())
 handle('tools:add', (id: string) => catalog.add(id))
@@ -205,6 +210,7 @@ handleIn('pty:input', (w, id: string, data: string) => pty.input(w.id, id, data)
 handleIn('pty:resize', (w, id: string, cols: number, rows: number) => pty.resize(w.id, id, cols, rows))
 handleIn('pty:close', (w, id: string) => pty.close(w.id, id))
 handleIn('app:unsaved', (w, n: number) => void (w.unsaved = n))
+handleIn('window:keys', (w, chords: string[]) => void (w.keys = new Set(chords)))
 handleIn('window:begin', (w) => {
   const { folder, only, agent } = w
   w.agent = ''
@@ -249,72 +255,72 @@ function leave(on: boolean): void {
   windows.freeze(on)
 }
 
+/** The shortcuts are here to be seen. The window hears them itself, except for what it leaves to the menu. */
 function menu(): void {
-  // Plain Ctrl+letter belongs to the terminal on Linux and Windows.
-  const mod = mac ? 'Cmd' : 'Ctrl+Shift'
-  const item = (label: string, action: string, accelerator?: string): MenuItemConstructorOptions => ({
-    label, accelerator, click: (_item, focused) => {
+  const keys = assigned(SHORTCUTS, settings.get().keys, mac)
+  const item = (label: string, action: string): MenuItemConstructorOptions => ({
+    label, accelerator: accelerator(keys.get(action)), click: (_item, focused) => {
       const w = inFront(focused)
       if (w) windows.send(w, 'menu', action)
       else createWindow()
     }
   })
+  const line: MenuItemConstructorOptions = { type: 'separator' }
   const newer = item('Check for Updates…', 'updates')
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{
       label: 'Claudus',
       submenu: [
-        { role: 'about' }, newer, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
-        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
+        { role: 'about' }, newer, line, item('Settings…', 'settings'), item('Shortcuts…', 'shortcuts'), item('Extensions…', 'extensions'), line,
+        { role: 'services' }, line, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line, { role: 'quit' }
       ]
     } as MenuItemConstructorOptions] : []),
     {
       label: 'File',
       submenu: [
-        item('New Chat', 'new-chat', `${mod}+N`),
-        // Elsewhere, Ctrl+Shift+N is the new chat. There it is in the search, and next to each folder.
-        { label: 'New Window', accelerator: mac ? 'Cmd+Shift+N' : undefined, click: () => void createWindow() },
-        item('Open Folder…', 'open-folder', `${mod}+O`),
-        { type: 'separator' },
-        item('Go to File…', 'go-to-file', `${mod}+P`),
-        item('Save', 'save', mac ? 'Cmd+S' : undefined),
-        item('Close File', 'close-file', `${mod}+W`),
-        ...(mac ? [{ role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' } as MenuItemConstructorOptions] : []),
-        { type: 'separator' },
-        item('Settings…', 'settings', `${mod}+,`),
-        item('Extensions…', 'extensions', mac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X'),
-        ...(mac ? [] : [{ type: 'separator' }, { role: 'quit' }] as MenuItemConstructorOptions[])
+        item('New Chat', 'new-chat'),
+        item('New Window', 'new-window'),
+        item('Open Folder…', 'open-folder'),
+        line,
+        item('Go to File…', 'go-to-file'),
+        item('Save', 'save'),
+        item('Close File', 'close-file'),
+        { role: 'close', label: 'Close Window', accelerator: accelerator(keys.get('close-window')) },
+        ...(mac ? [] : [line, item('Settings…', 'settings'), item('Shortcuts…', 'shortcuts'), item('Extensions…', 'extensions'), line, { role: 'quit' }] as MenuItemConstructorOptions[])
       ]
     },
     { role: 'editMenu' },
     {
       label: 'Claude Code',
       submenu: [
-        item('Run a Command…', 'commands', `${mod}+K`),
-        item('Tune Up…', 'tune-up', `${mod}+U`),
-        item('Add Selection to Conversation', 'mention', `${mod}+L`),
-        { type: 'separator' },
-        item('Next Agent That Needs You', 'next', `${mod}+J`),
+        item('Run a Command…', 'commands'),
+        item('Tune Up…', 'tune-up'),
+        item('Add Selection to Conversation', 'mention'),
+        line,
+        item('Choose the Model…', 'model'),
+        item('Choose the Effort…', 'effort'),
+        item('When Claude Asks You…', 'mode'),
+        item('Stop the Answer', 'stop'),
+        line,
+        item('Next Agent That Needs You', 'next'),
+        item('Next Chat', 'next-chat'),
+        item('Previous Chat', 'previous-chat'),
         item('Mark Chat as Ended', 'end-chat')
       ]
     },
     {
       label: 'Project',
-      submenu: [
-        item('Run', 'run', `${mod}+R`),
-        item('Build', 'build', `${mod}+B`),
-        item('Test', 'test'),
-        { type: 'separator' },
-        item('Stop', 'stop-run')
-      ]
+      submenu: [item('Run', 'run'), item('Build', 'build'), item('Test', 'test'), item('Everything It Can Run…', 'tasks'), line, item('Stop', 'stop-run')]
     },
     {
       label: 'Git',
       submenu: [
-        item('Commit…', 'git-commit', mac ? 'Cmd+Shift+K' : undefined),
+        item('Review the Changes', 'changes'),
+        line,
+        item('Commit…', 'git-commit'),
         item('Pull', 'git-pull'),
         item('Push', 'git-push'),
-        { type: 'separator' },
+        line,
         item('Switch Branch…', 'git-branch'),
         item('Check the Remote', 'git-check')
       ]
@@ -322,18 +328,24 @@ function menu(): void {
     {
       label: 'View',
       submenu: [
-        item('Toggle Terminal', 'terminal', 'Ctrl+`'),
-        item('Toggle Files', 'files', `${mod}+E`),
-        item('Next Tab', 'next-tab', 'Ctrl+Tab'),
-        item('Previous Tab', 'previous-tab', 'Ctrl+Shift+Tab'),
-        { type: 'separator' },
+        item('Toggle Terminal', 'terminal'),
+        item('New Terminal', 'new-terminal'),
+        item('Toggle Files', 'files'),
+        item('Next Tab', 'next-tab'),
+        item('Previous Tab', 'previous-tab'),
+        line,
+        item('Light or Dark', 'theme'),
+        item('Larger Text', 'text-larger'),
+        item('Smaller Text', 'text-smaller'),
+        line,
         { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' }, { role: 'toggleDevTools' }
+        line,
+        // Elsewhere it would be Ctrl+Shift+I, which chooses the model.
+        { role: 'togglefullscreen' }, { role: 'toggleDevTools', ...(mac ? {} : { accelerator: 'F12' }) }
       ]
     },
     ...(mac ? [{ role: 'windowMenu' } as MenuItemConstructorOptions] : []),
-    { role: 'help', submenu: [item('How Claudus Works', 'help', mac ? 'Cmd+/' : 'Ctrl+Shift+/'), item('Setup Guide…', 'setup'), ...(mac ? [] : [newer])] }
+    { role: 'help', submenu: [item('How Claudus Works', 'help'), item('Setup Guide…', 'setup'), ...(mac ? [] : [newer])] }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
   app.dock?.setMenu(Menu.buildFromTemplate([{ label: 'New Window', click: () => void createWindow() }]))

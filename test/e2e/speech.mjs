@@ -202,7 +202,7 @@ await step('stops listening when the sound is skipped or the video is removed', 
   await tag('0:13').waitFor()
 })
 await step('can be changed in the settings, and gives the space back', async () => {
-  await w.menu('settings')
+  await w.settings('Videos')
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('button', { name: 'Remove it' }).click()
   await settings.getByText('It has to be downloaded once').waitFor()

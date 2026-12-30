@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { state } from '../store'
+import { computed } from 'vue'
+import { chordOf, keyText, shortcuts, tip } from '../keys'
+import { openSettings, state } from '../store'
 import { FILE_MANAGER } from '../words'
 import Modal from './Modal.vue'
 
-const mac = window.api.platform === 'darwin'
-const m = mac ? '⌘' : 'Ctrl+Shift+'
-const keys: [string, string][] = [
-  ['Run a command or find anything', `${m}K`], ['New chat', `${m}N`], ['Next agent that needs you', `${m}J`], ['Go to file', `${m}P`],
-  ['Add the selected lines to the message', `${m}L`], ['Save', mac ? '⌘S' : 'Ctrl+S'], ['Terminal', 'Ctrl+`'], ['Run the project', `${m}R`], ['Build it', `${m}B`], ['Files', `${m}E`], ['Next tab', 'Ctrl+Tab'],
-  ...(mac ? [['New window', '⇧⌘N']] as [string, string][] : []),
-  ['Settings', `${m},`], ['Extensions', mac ? '⇧⌘X' : 'Ctrl+Shift+X'], ['Stop the answer', 'Esc'], ['New line in a message', mac ? '⇧↩' : 'Shift+Enter']
-]
+/** The ones worth knowing first. All of them are in the settings. */
+const FIRST = ['commands', 'new-chat', 'next', 'chat', 'write', 'mention', 'model', 'effort', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
+const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) && chordOf(s.id)).sort((x, y) => FIRST.indexOf(x.id) - FIRST.indexOf(y.id)).map((s) => [s.name, keyText(s.id)]))
 </script>
 
 <template>
@@ -39,9 +36,11 @@ const keys: [string, string][] = [
       <li>Run starts the project on screen. The arrow next to it has build, test and the rest, and shows the command of each. If one fails, hand its output to Claude.</li>
       <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>
       <li>With Remote on, you can follow and answer a chat from claude.ai or your phone.</li>
+      <li>Hold {{ keyText('chat').replace('1–9', '') || 'the keys for a chat' }} to see the numbers of the chats. In an open menu, press the number of what you want.</li>
       <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>
     </ul>
     <h3>Shortcuts</h3>
+    <p>Everything has one, also each model. <button class="link" :title="tip('Shortcuts', 'shortcuts')" @click="openSettings('shortcuts')">See all and change them</button></p>
     <dl class="keys"><div v-for="[what, k] in keys" :key="what"><dt>{{ what }}</dt><dd><kbd>{{ k }}</kbd></dd></div></dl>
   </Modal>
 </template>
@@ -56,6 +55,6 @@ h3 { margin: 18px 0 6px; font-weight: 600; color: var(--strong); }
 .states dd { color: var(--dim); }
 .tips { list-style: disc; padding-left: 18px; }
 .tips li + li { margin-top: 4px; }
-.keys { columns: 2; column-gap: 28px; }
+.keys { margin-top: 6px; columns: 2; column-gap: 28px; }
 .keys div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; break-inside: avoid; }
 </style>

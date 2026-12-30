@@ -2,6 +2,7 @@ import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'el
 import { statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beside } from '../shared/place'
+import { chordsOf } from '../shared/shortcuts'
 import { isInside } from './roots'
 import { get as settings } from './settings'
 import { inUserData, readJson, writeJson } from './store'
@@ -18,6 +19,8 @@ export interface Win {
   agent: string
   /** Files with unsaved changes. */
   unsaved: number
+  /** Its shortcuts, for keys that are pressed in a frame. */
+  keys: ReadonlySet<string>
 }
 export type Start = Partial<Pick<Win, 'folder' | 'only' | 'agent'>> & { bounds?: Rectangle; maximized?: boolean }
 
@@ -120,7 +123,7 @@ export function create({ folder = '', only = settings().only, agent = '', bounds
     ...(process.platform === 'linux' ? { icon: join(app.getAppPath(), 'build/icon.png') } : {}),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
   })
-  const w: Win = { id: win.webContents.id, win, folder, only, agent, unsaved: 0 }
+  const w: Win = { id: win.webContents.id, win, folder, only, agent, unsaved: 0, keys: new Set() }
   open.unshift(w)
   if (maximized) win.maximize()
   // Claudus itself opens nothing this way. It is a page or a PDF in a tab, so the person decides whether to go there.
@@ -134,6 +137,22 @@ export function create({ folder = '', only = settings().only, agent = '', bounds
     if (e.isMainFrame || staysIn(e.frame?.url ?? '', e.url)) return
     e.preventDefault()
     if (/^view:/.test(e.frame?.url ?? '') && /^https?:/i.test(e.url)) send(w, 'link', e.url)
+  })
+  // The window hears its own keys, but none that are pressed in the panel of an extension, a page or a PDF.
+  let alt = false
+  win.webContents.on('before-input-event', (e, i) => {
+    const frame = win.webContents.focusedFrame
+    if (!frame || frame === win.webContents.mainFrame) return
+    if (i.type !== 'keyDown') {
+      // Letting go of Alt would show the menu.
+      if (i.key === 'Alt' && alt) e.preventDefault()
+      return
+    }
+    const chord = chordsOf({ key: i.key, code: i.code, ctrl: i.control, alt: i.alt, shift: i.shift, cmd: i.meta }).find((c) => w.keys.has(c))
+    alt = !!chord && i.alt
+    if (!chord) return
+    e.preventDefault()
+    send(w, 'key', chord)
   })
   win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
   win.webContents.on('did-finish-load', () => hooks.loaded(w))

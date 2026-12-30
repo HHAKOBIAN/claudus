@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Stack, Task } from '../../../shared/stacks'
+import { tip } from '../keys'
 import { act, active, letClaudeFind, look, main, menu, runningAs, stacks, start, stop } from '../run'
 import { root } from '../store'
 import Icon, { type IconName } from './Icon.vue'
 import Menu from './Menu.vue'
 
-const mod = window.api.platform === 'darwin' ? '⌘' : 'Ctrl+Shift+'
 const drop = ref<InstanceType<typeof Menu>>()
 onMounted(() => { menu.show = () => drop.value?.show() })
 const label = computed(() => (active.value ? (active.value.stopping ? 'Stopping…' : 'Stop') : main.value?.name ?? 'Run'))
-const title = computed(() => (active.value ? `Stop ${active.value.task!.command}` : main.value ? `${main.value.command} (${mod}R)` : 'Choose what to run'))
+const title = computed(() => (active.value ? tip(`Stop ${active.value.task!.command}`, 'stop-run') : main.value ? tip(main.value.command, 'run') : 'Choose what to run'))
 const click = (): void => (active.value ? stop(active.value) : act('run'))
 const icon = (t: Task): IconName => (t.role === 'run' ? 'play' : t.role === 'test' || t.role === 'check' ? 'check' : t.role === 'install' ? 'down' : 'command')
 const shown = (s: Stack): Task[] => s.tasks.filter((t) => t.role !== 'more')
@@ -21,7 +21,7 @@ const link = (url: string): void => void window.api.openLink(url)
 <template>
   <div v-if="root" class="split">
     <button class="btn quiet go" :class="{ live: active }" :title="title" :aria-label="label" @click="click"><Icon :name="active ? 'stop' : 'play'" /><span class="label">{{ label }}</span></button>
-    <Menu ref="drop" label="Run, build and test">
+    <Menu ref="drop" label="Run, build and test" :hint="tip('Run, build and test', 'tasks')" opens="tasks">
       <template #button="{ open }"><span class="arrow" :class="{ on: open }"><Icon name="down" /></span></template>
       <template #default="{ close }">
         <div class="tasks" @vue:mounted="look(true)">

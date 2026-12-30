@@ -119,6 +119,8 @@ const api = {
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
   onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
+  /** A page of this extension kept something, in another window. */
+  onExtSaved: (fn: (id: string, value: unknown) => void) => on('ext:saved', fn),
   onUsage: (fn: (next: { at: number; limits: Limit[] }) => void) => on('usage', fn),
   onSpeech: (fn: (s: Speech) => void) => on('speech', fn),
   onHeard: (fn: (job: string, share: number) => void) => on('speech:heard', fn),
@@ -131,6 +133,10 @@ const api = {
   onLink: (fn: (url: string) => void) => on('link', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),
+  /** The shortcuts of now. The main process looks for them where this window hears no keys. */
+  setKeys: (chords: string[]) => call<void>('window:keys', chords),
+  /** One of them was pressed in the panel of an extension, a page or a PDF. */
+  onKey: (fn: (chord: string) => void) => on('key', fn),
   onPtyData: (fn: (id: string, data: string) => void) => on('pty:data', fn),
   onPtyExit: (fn: (e: PtyExit) => void) => on('pty:exit', fn)
 }

@@ -48,7 +48,7 @@ async function readManifest(folder: string): Promise<Manifest> {
   if (!info?.isFile()) throw new Error(`There is no ${MANIFEST} in this folder, so it is not a Claudus extension.`)
   if (info.size > 512 * 1024) throw new Error(`${MANIFEST} is too large.`)
   const m = parseManifest(await readFile(file, 'utf8'))
-  for (const p of m.panels) if (!existsSync(join(folder, p.page))) throw new Error(`${MANIFEST} names ${p.page}, but that file is missing.`)
+  for (const page of [...m.panels.map((p) => p.page), m.settings]) if (page && !existsSync(join(folder, page))) throw new Error(`${MANIFEST} names ${page}, but that file is missing.`)
   return m
 }
 

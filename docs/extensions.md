@@ -6,6 +6,7 @@ An extension is a folder with a `claudus.json` file. It can add any of these:
 - **commands**: prompts you use often, listed under "Commands and files"
 - **templates**: starting points for a new chat
 - **panels**: small web pages next to Files and Changes
+- **settings**: a page where people set your extension up
 
 There is nothing to build or compile. Commands, templates and themes need no code at all.
 
@@ -30,7 +31,8 @@ The files are in Claudus's data folder, under `extensions/<id>/`. To open them: 
   "commands": [],
   "templates": [],
   "themes": [],
-  "panels": []
+  "panels": [],
+  "settings": "settings.html"
 }
 ```
 
@@ -41,7 +43,8 @@ The files are in Claudus's data folder, under `extensions/<id>/`. To open them: 
 | `version` | yes | Any text, such as `1.0.0` |
 | `description` | no | One sentence, at most 300 characters |
 | `author` | no | Your name |
-| `permissions` | no | What its panels may do, see [Permissions](#permissions) |
+| `permissions` | no | What its pages may do, see [Permissions](#permissions) |
+| `settings` | no | Its own settings page, see [Settings](#settings) |
 
 If something is wrong in the file, **Extensions** says which field and why.
 
@@ -106,7 +109,7 @@ Only `title` and `prompt` are needed.
 | `needs` | Agents that wait for you, and warnings |
 | `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `orange`, `violet` | Code, terminal and changes |
 
-The new theme is under **Settings**, **Theme**.
+The new theme is under **Settings**, **Look**. There, people also find the way back to the page of your extension.
 
 ## Panels
 
@@ -165,7 +168,7 @@ Every call returns a promise. It fails with a clear message if something is not 
 | `claudus.openLink(url)` | `network` | Opens an https link in the browser |
 | `claudus.load()`, `claudus.save(value)` | none | Reads and keeps one JSON value for this extension, at most 1 MB. `load` gives `null` the first time. |
 | `claudus.toast(text)` | none | Shows a short message at the bottom |
-| `claudus.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`. With `theme`, `fn` runs only when the theme changes. |
+| `claudus.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`, and `saved`, when another page of your extension saved something. With `theme`, `fn` runs only when the theme changes. |
 
 A panel can't send a message or start an agent. The person always does that, so no extension can spend someone's plan or give Claude orders by itself.
 
@@ -182,9 +185,29 @@ People see these before they install:
 
 Ask only for what you use. If a new version asks for more, it stays off until the person agrees.
 
-A panel runs in a closed frame. It has no access to Node, to the disk or to other panels. Without `network` it can't load or send anything over the internet, so libraries must be in the folder. With `network`, only `https` addresses work, and scripts still have to be in the folder. `localStorage` and cookies don't work: use `claudus.save`.
+A panel runs in a closed frame. It has no access to Node, to the disk or to other panels. Without `network` it can't load or send anything over the internet, so libraries must be in the folder. With `network`, only `https` addresses work, and scripts still have to be in the folder. `localStorage` and cookies don't work: use `claudus.save`. A form can't be submitted: use the click of a button.
 
 To look for errors, use **View**, **Toggle Developer Tools**.
+
+## Settings
+
+```json
+"settings": "settings.html"
+```
+
+An HTML file in the extension folder, for what people can change about your extension. It opens with **Settings of this extension** on the extension's page. The button at the top right of your panel leads to that page, and so do your theme and your shortcuts in the settings of Claudus.
+
+It works like a panel, with the same files and the same calls. Keep what people choose with `claudus.save`, and let your panel hear about it at once:
+
+```js
+claudus.on('saved', (value) => draw(value ?? {}))
+```
+
+`save` replaces the whole value. If the panel and the settings page both keep something, load it first and change only your part.
+
+## Shortcuts
+
+You don't have to do anything for this. Everyone can give your commands, templates, themes and panels a shortcut under **Settings**, **Shortcuts**. A shortcut belongs to the title, so it is lost when you change that. For a panel, it is the place in the list that counts.
 
 ## Share it
 
@@ -198,4 +221,4 @@ Claudus's repository has three in `examples/extensions`:
 
 - `extra-themes`: themes only
 - `everyday-prompts`: commands and templates
-- `review-checklist`: a panel that lists changed files, remembers which you reviewed, and writes a question for Claude
+- `review-checklist`: a panel that lists changed files, remembers which you reviewed, and writes a question for Claude, with a settings page

@@ -67,6 +67,9 @@ export function cycle(by: number): void {
   else state.front = 'chat'
 }
 
+/** Set by the editor, which goes to the same place in the text. */
+export const editor = { turn: (_text: boolean): void => {} }
+
 const opening = new Set<string>()
 let serial = 0
 

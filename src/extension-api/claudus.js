@@ -41,7 +41,7 @@
     load: () => call('load'),
     save: (value) => call('save', value),
     toast: (text) => call('toast', text),
-    /** Runs fn now and after every change. Events: 'agents', 'changes', 'theme'. */
+    /** Runs fn now and after every change. Events: 'agents', 'changes', 'saved' (by another page of this extension), 'theme'. */
     on(event, fn) {
       const first = !listeners.has(event)
       if (first) listeners.set(event, new Set())

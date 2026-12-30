@@ -178,6 +178,11 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
       await until('no open window', async () => (await page.locator('dialog').count()) === 0)
       await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.fromId(globalThis.firstWindow).webContents.send('menu', x), a)
     },
+    /** Opens one page of the settings. */
+    async settings(tab) {
+      await w.menu('settings')
+      await page.getByRole('dialog', { name: 'Settings' }).getByRole('tab', { name: tab, exact: true }).click()
+    },
     /** The window that opens when this is done. */
     async another(fn) {
       const [next] = await Promise.all([app.waitForEvent('window', { timeout: 8000 * patience }), fn()])

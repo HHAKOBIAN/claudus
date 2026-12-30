@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isFull, sizeText } from '../../../shared/paths'
-import { active, editorRef, inFront, keepMine, models, reload, save, showText, tabs, toggleDiff } from '../docs'
+import { active, editor, editorRef, inFront, keepMine, models, reload, save, showText, tabs, toggleDiff } from '../docs'
 import { editorOptions, monaco, textSize } from '../monaco'
 import { settings } from '../settings'
-import { askAbout, mention } from '../mention'
+import { ASKS, askAbout, mention } from '../mention'
 import { savePath } from '../paths'
+import { tip } from '../keys'
 import FileTabs from './FileTabs.vue'
 import Icon from './Icon.vue'
 import Viewer from './Viewer.vue'
@@ -38,12 +39,7 @@ async function turn(text: boolean): Promise<void> {
   if (text) editorRef.value?.setScrollTop(at === 1 ? 0 : editorRef.value.getTopForLineNumber(at))
   else if (at > 1) parts().findLast((e) => line(e) <= at)?.scrollIntoView({ block: 'start' })
 }
-/** These write a message about the selected lines. The person reads and sends it. */
-const ASKS = [
-  ['explain', 'Ask Claude to Explain This', 'Explain what this does and why it is written this way. Change nothing.'],
-  ['fix', 'Ask Claude to Fix This', 'Find what is wrong here and fix it.'],
-  ['test', 'Ask Claude to Test This', 'Write tests for this and run them.']
-]
+editor.turn = (text) => void turn(text)
 
 function show(): void {
   if (shown && !diffShown) views.set(shown, plain.saveViewState())
@@ -86,7 +82,7 @@ onMounted(async () => {
   })
   for (const e of [plain, diff.getModifiedEditor()]) {
     e.addAction({
-      id: 'claudus.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      id: 'claudus.save', label: 'Save',
       run: () => { if (active.value) void save(active.value) }
     })
     e.addAction({
@@ -103,7 +99,7 @@ onMounted(async () => {
   ]
   stopWatching = () => stops.forEach((stop) => stop())
 })
-onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose(); diff?.dispose() })
+onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.value = null; plain?.dispose(); diff?.dispose() })
 </script>
 
 <template>
@@ -112,12 +108,12 @@ onBeforeUnmount(() => { stopWatching?.(); editorRef.value = null; plain?.dispose
     <div v-if="active" class="tools">
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
       <span v-if="looking" class="dim size">{{ sizeText(active.view!.size) }}</span>
-      <button v-if="active.dirty" class="btn primary" @click="save(active)">Save</button>
+      <button v-if="active.dirty" class="btn primary" :title="tip('Save', 'save')" @click="save(active)">Save</button>
       <div v-if="active.view && active.text" class="which" role="radiogroup" aria-label="What to show"><button role="radio" :aria-checked="looking" @click="turn(false)">{{ ways[0] }}</button><button role="radio" :aria-checked="!looking" @click="turn(true)">{{ ways[1] }}</button></div>
-      <button v-if="active.text && !looking && !active.fixed" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : 'Compare with the last commit'" :aria-pressed="active.diff" aria-label="Show changes" @click="toggleDiff(active)"><Icon name="diff" /><span class="word">Show changes</span></button>
+      <button v-if="active.text && !looking && !active.fixed" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : tip('Compare with the last commit', 'diff')" :aria-pressed="active.diff" aria-label="Show changes" @click="toggleDiff(active)"><Icon name="diff" /><span class="word">Show changes</span></button>
       <button v-if="looking && fullPath && (!isMarkdown || active.fixed)" class="btn quiet" title="Choose where to put a copy of it" @click="savePath(fullPath)"><Icon name="save" />Save a copy…</button>
       <button v-if="active.page" class="btn quiet" title="Open it in your browser" @click="onClaude"><Icon name="out" />Open on claude.ai</button>
-      <button v-else class="btn quiet" title="Add this file, or the lines you selected, to your message" aria-label="Add to message" @click="mention"><Icon name="mention" /><span class="word">Add to message</span></button>
+      <button v-else class="btn quiet" :title="tip('Add this file, or the lines you selected, to your message', 'mention')" aria-label="Add to message" @click="mention"><Icon name="mention" /><span class="word">Add to message</span></button>
     </div>
     <div v-if="active?.conflict" class="conflict" role="alert">
       <span>This file changed on disk while you were editing it.</span>

@@ -1,10 +1,12 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { arrived, bucketOf, canAttach, displayName, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
 export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | null
+
+export type SettingsTab = 'general' | 'look' | 'chat' | 'start' | 'shortcuts' | 'video' | 'updates'
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {
@@ -83,6 +85,12 @@ export const state = reactive({
   /** The git action that is running. */
   doing: '',
   overlay: null as Overlay,
+  /** The page of the settings that is open, or was open last. */
+  settingsTab: 'general' as SettingsTab,
+  /** What the list of shortcuts is searched for when it opens. */
+  findKeys: '',
+  /** The extension whose page opens with the extensions. */
+  extension: '',
   /** 'terminal' for agents the person wants to see as Claude Code draws them. */
   view: {} as Record<string, 'chat' | 'terminal'>,
   toast: null as { text: string; action?: { label: string; run: () => void } } | null
@@ -126,6 +134,8 @@ export const inProject = (cwd: string): boolean => {
 export const elsewhere = computed(() => (project.value ? state.sessions.filter((s) => !inProject(s.cwd)) : []))
 /** The agents that this window is about. */
 export const listed = computed(() => (state.only && project.value ? state.sessions.filter((s) => inProject(s.cwd)) : state.sessions))
+/** The chats in the list from top to bottom, without those that are folded away. */
+export const listOrder = ref<string[]>([])
 export const needsYou = computed(() => listed.value.filter((s) => bucketOf(s) === 'needs'))
 
 let n = 0
@@ -218,6 +228,14 @@ export function nextWaiting(): void {
 export function reviewChanges(): void {
   state.showFiles = true
   state.sideTab = 'changes'
+}
+
+export function openSettings(tab: SettingsTab = state.settingsTab, find = ''): void {
+  Object.assign(state, { settingsTab: tab, findKeys: find, overlay: 'settings' })
+}
+/** The page of one extension: what it added, its settings, and how to turn it off. */
+export function openExtension(id: string): void {
+  Object.assign(state, { extension: id, overlay: 'extensions' })
 }
 
 export function openFolder(path: string): void {

@@ -32,7 +32,7 @@ const bar = page.locator('.bar')
 await step('asks nobody while the setting is off', async () => {
   await agent('Price currency').waitFor()
   assert.deepEqual(asked, [])
-  await menu('settings')
+  await w.settings('Updates')
   await page.getByText('Not checked yet.').waitFor()
   assert.equal(await page.getByRole('switch', { name: 'Look for updates' }).isChecked(), false)
 })

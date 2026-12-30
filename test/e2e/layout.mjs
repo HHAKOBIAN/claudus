@@ -150,7 +150,7 @@ await step('opens it next to the chat, as before', async () => {
   await until('taken back', async () => { await page.keyboard.press(keys.undo); return (await editor.getByRole('button', { name: 'Save', exact: true }).count()) === 0 })
 })
 await step('has the same choice in Settings, and keeps it', async () => {
-  await menu('settings')
+  await w.settings('Look')
   const group = page.getByRole('radiogroup', { name: 'Where files open' })
   assert.equal(await group.getByRole('radio', { name: /^Tab/ }).getAttribute('aria-checked'), 'true')
   await group.scrollIntoViewIfNeeded()

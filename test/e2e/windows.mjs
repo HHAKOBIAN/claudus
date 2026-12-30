@@ -101,7 +101,7 @@ await step('keeps conversations, terminals and dialogs apart', async () => {
 })
 await step('shares settings, folders and ended chats', async () => {
   await second.evaluate(() => window.api.setSettings({ codeSize: 16 }))
-  await menu('settings')
+  await w.settings('Look')
   await page.getByText('16 px').waitFor()
   await page.keyboard.press('Escape')
   await list(second).getByRole('button', { name: 'Take shop-api off the list' }).click()
@@ -173,7 +173,7 @@ await step('opens folders the way that was chosen for always', async () => {
   await menu('open-folder')
   await page.getByRole('heading', { name: 'New chat in shop-api' }).waitFor()
   assert.equal(await page.locator('dialog').count(), 0)
-  await menu('settings')
+  await w.settings('General')
   assert.equal(await page.getByLabel('Open a folder').inputValue(), 'here')
   await page.getByLabel('Open a folder').selectOption('new')
   await page.getByLabel('Open a folder').scrollIntoViewIfNeeded()

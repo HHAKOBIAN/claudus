@@ -38,6 +38,8 @@ export interface Manifest {
   commands: ExtCommand[]
   templates: Template[]
   panels: PanelDef[]
+  /** A page to set it up, or empty. It opens from the page of the extension. */
+  settings: string
 }
 
 export interface ExtensionInfo {
@@ -110,6 +112,12 @@ export function parseManifest(json: string): Manifest {
     return v.map((x, i) => read(object(x, `${key}[${i}]`), `${key}[${i}].`))
   }
 
+  const page = (o: Obj, key: string, where: string, needed = false): string => {
+    const v = text(o, key, where, 200, needed)
+    if (v && (!/^[\w-][\w./-]*\.html$/.test(v) || v.includes('..'))) bad(where + key, 'must be an .html file in the extension folder')
+    return v
+  }
+
   const root = object(data, 'file')
   if (!isExtensionId(root.id)) bad('id', 'must be 2 to 50 lowercase letters, digits or dashes, starting with a letter')
   const permissions = root.permissions === undefined ? [] : root.permissions
@@ -146,11 +154,8 @@ export function parseManifest(json: string): Manifest {
       effort: oneOf(o, 'effort', at, EFFORTS, ''),
       permissionMode: oneOf(o, 'permissionMode', at, PERMISSION_MODES, '')
     })),
-    panels: list('panels', 5, (o, at) => {
-      const page = text(o, 'page', at, 200, true)
-      if (!/^[\w-][\w./-]*\.html$/.test(page) || page.includes('..')) bad(`${at}page`, 'must be an .html file in the extension folder')
-      return { title: text(o, 'title', at, 24, true), page }
-    })
+    panels: list('panels', 5, (o, at) => ({ title: text(o, 'title', at, 24, true), page: page(o, 'page', at, true) })),
+    settings: page(root, 'settings', '')
   }
 }
 
