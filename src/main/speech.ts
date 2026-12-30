@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { mkdir, open, readFile, readdir, rename, rm, statfs } from 'node:fs/promises'
-import { availableParallelism, constants, homedir, setPriority } from 'node:os'
+import { availableParallelism, homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { isLanguage, megabytes, parseHeard, RATE, SPEECH_FROM, SPEECH_MODELS, speechModel, wavHead, type Heard, type Speech, type SpeechModel, type SpeechModelId } from '../shared/speech'
 import { inUserData } from './store'
@@ -191,6 +191,8 @@ function run(job: string, cwd: string, path: string, name: string, language: str
   return new Promise((resolve, reject) => {
     // It can have been stopped while its file was written.
     if (!running.has(job)) return resolve(false)
+    // Half of the computer is left for what the person does meanwhile. A low priority instead would let Whisper stand still
+    // while other programs need everything, above all on Windows.
     const threads = Math.max(2, Math.min(8, Math.ceil(availableParallelism() / 2)))
     const child = spawn(program(), [
       '-m', from(path), '-f', `${name}.wav`, '-of', name, '-oj', '-l', language, '-t', String(threads), '-sns', '-np', '-pp',
@@ -206,10 +208,6 @@ function run(job: string, cwd: string, path: string, name: string, language: str
       said = (said + d).slice(-4000)
       const share = [...said.matchAll(/progress =\s*(\d+)%/g)].at(-1)?.[1]
       if (share) progress(Number(share) / 100)
-    })
-    child.on('spawn', () => {
-      // The person goes on working meanwhile.
-      try { setPriority(child.pid!, constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* It only takes a little more. */ }
     })
     child.on('error', reject)
     child.on('close', (code, signal) => {

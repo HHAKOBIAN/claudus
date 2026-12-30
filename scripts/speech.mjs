@@ -19,13 +19,49 @@ const work = join(root, 'node_modules', '.speech')
 const src = join(work, 'src')
 const run = (file, args, cwd = root) => execFileSync(file, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] })
 
+// Its threads wait for each other without ever letting go of the processor. When other programs need all of it, or when it
+// has fewer cores than there are threads, it hardly gets anywhere. With this, they sleep while they wait.
+const CHANGES = [
+  ['ggml/src/ggml-cpu/ggml-cpu.c', `        atomic_fetch_add_explicit(&tp->n_barrier_passed, 1, memory_order_seq_cst);
+        return;`, `        atomic_fetch_add_explicit(&tp->n_barrier_passed, 1, memory_order_seq_cst);
+        ggml_mutex_lock(&tp->mutex);
+        ggml_mutex_unlock(&tp->mutex);
+        ggml_cond_broadcast(&tp->cond);
+        return;`],
+  ['ggml/src/ggml-cpu/ggml-cpu.c', `    while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
+        ggml_thread_cpu_relax();
+    }`, `    for (int i = 0; i < 2000 && atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed; i++) {
+        ggml_thread_cpu_relax();
+    }
+    if (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
+        ggml_mutex_lock_shared(&tp->mutex);
+        while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
+            ggml_cond_wait(&tp->cond, &tp->mutex);
+        }
+        ggml_mutex_unlock_shared(&tp->mutex);
+    }`],
+  // Finding out where someone speaks is so little work that four threads mostly wait. This many are used whatever -t says.
+  ['src/whisper.cpp', `vad_ctx_params = whisper_vad_default_context_params();
+`, `vad_ctx_params = whisper_vad_default_context_params();
+        vad_ctx_params.n_threads = 1;
+`]
+]
+
 function source() {
-  if (existsSync(join(src, 'CMakeLists.txt')) && existsSync(join(src, COMMIT))) return
-  mkdirSync(src, { recursive: true })
-  run('git', ['init', '--quiet'], src)
-  run('git', ['fetch', '--quiet', '--depth', '1', 'https://github.com/ggml-org/whisper.cpp.git', COMMIT], src)
-  run('git', ['-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--force', COMMIT], src)
-  writeFileSync(join(src, COMMIT), '')
+  if (!existsSync(join(src, 'CMakeLists.txt')) || !existsSync(join(src, COMMIT))) {
+    mkdirSync(src, { recursive: true })
+    run('git', ['init', '--quiet'], src)
+    run('git', ['fetch', '--quiet', '--depth', '1', 'https://github.com/ggml-org/whisper.cpp.git', COMMIT], src)
+    writeFileSync(join(src, COMMIT), '')
+  }
+  // Without the changes of last time. The same line ends everywhere, or they would not be found on Windows.
+  run('git', ['-c', 'advice.detachedHead=false', '-c', 'core.autocrlf=false', 'checkout', '--quiet', '--force', COMMIT], src)
+  for (const [name, from, to] of CHANGES) {
+    const file = join(src, name)
+    const text = readFileSync(file, 'utf8')
+    if (text.split(from).length !== 2) throw new Error(`The part of ${name} to change is not there once`)
+    writeFileSync(file, text.replace(from, () => to))
+  }
 }
 
 function build(arch) {
