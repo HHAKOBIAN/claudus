@@ -179,7 +179,8 @@ await step('compares it with the last commit as text', async () => {
   // The last commit takes a while to come. What was clicked meanwhile counts.
   await way('Text').click()
   const changes = editor.locator('.monaco-diff-editor')
-  if (await changes.isVisible()) await editor.getByRole('button', { name: 'Show changes' }).click()
+  await changes.waitFor()
+  await editor.getByRole('button', { name: 'Show changes' }).click()
   await changes.waitFor({ state: 'hidden' })
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('git:original')
