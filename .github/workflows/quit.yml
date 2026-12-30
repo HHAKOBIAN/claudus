@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       minutes: { description: How long, default: '15' }
+      code: { description: 'A tag, to try the app of that version instead, such as v0.1.17', default: '' }
 permissions:
   contents: read
 jobs:
@@ -11,14 +12,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [all, shortcuts, mixed, again]
+        how: [all, all again, shortcuts, mixed, again]
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
       run: { shell: pwsh }
-    env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 3, E2E_LIMIT: 600, THREADS: full, MINUTES: '${{ inputs.minutes }}' }
+    env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 3, E2E_LIMIT: 600, THREADS: full, MINUTES: '${{ inputs.minutes }}', CODE: '${{ inputs.code }}' }
     steps:
       - uses: actions/checkout@v7
+      # The app and the tests of that version, with what shows where it waits.
+      - if: inputs.code != ''
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git fetch --depth 1 origin "refs/tags/${env:CODE}:refs/tags/${env:CODE}"
+          git checkout $env:CODE -- .
+          git checkout HEAD -- test/quit-again.mjs test/e2e/threads.mjs test/e2e/world.mjs
+          (Get-Content test/e2e.mjs) -replace '= 90000 \*', '= 600000 *' | Set-Content test/e2e.mjs
+          Select-String 'const LIMIT' test/e2e.mjs
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - name: A debugger
@@ -40,7 +50,7 @@ jobs:
           Start-Process -Wait dist/Claudus-windows-setup.exe /S
           "CLAUDUS_APP=$env:LOCALAPPDATA/Programs/claudus/Claudus.exe" >> $env:GITHUB_ENV
       # As in a release.
-      - if: matrix.how == 'all'
+      - if: startsWith(matrix.how, 'all')
         run: node test/e2e.mjs
       - if: matrix.how == 'shortcuts'
         run: node test/e2e.mjs (@('shortcuts') * 12)

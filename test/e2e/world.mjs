@@ -208,7 +208,7 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
         await soon(shot(`failure-${part}`), 25000)
         // The picture stays on the computer that made it, and often that is one nobody can look at.
         const texts = (what) => soon(page.locator(what).filter({ visible: true }).allInnerTexts().then((all) => all.map((t) => t.replace(/\s*\n\s*\n+/g, '\n').trim()).join('\n---\n')))
-        let seen = await texts('.toast, .card')
+        let seen = await texts('.toast, .card, [role=alert]')
         // A question in the chat hides the screen it comes from.
         await soon(page.getByRole('button', { name: "Show Claude Code's screen" }).click({ timeout: 1000 }))
         await new Promise((r) => setTimeout(r, 600))
