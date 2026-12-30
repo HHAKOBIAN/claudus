@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { endsText, resetText } from '../../../shared/usage'
 import { account, external, limits, now, planName, refreshUsage, signIn, signOut, usage, usageAt, version } from '../account'
-import { tip } from '../keys'
+import { keyText, tip } from '../keys'
+import { act } from '../actions'
 import { state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -41,6 +42,7 @@ async function leave(close: () => void): Promise<void> {
         <p v-else-if="account.method === 'claude.ai'" class="dim">{{ usage.loading ? 'Reading your plan limits…' : 'No plan limits to show.' }}</p>
         <p v-else class="dim">You pay for what you use, so there are no plan limits.</p>
         <button v-if="account.method === 'claude.ai'" class="entry" :disabled="usage.loading" @click="refreshUsage()"><Icon name="refresh" /><strong>{{ usage.loading ? 'Updating…' : 'Update usage' }}</strong><small v-if="age">{{ usage.failed ? `Claude Code gave no figures. These are from ${age}` : `Updated ${age}` }}</small></button>
+        <button class="entry" @click="close(), act('spend')"><Icon name="bars" /><strong>See which chats used it</strong><kbd v-if="keyText('spend')">{{ keyText('spend') }}</kbd><small>By chat, subagent and model</small></button>
         <hr />
         <template v-if="!external">
           <button class="entry" @click="close(), signIn()"><Icon name="user" /><strong>Switch account</strong><small>Sign in with another Claude account</small></button>

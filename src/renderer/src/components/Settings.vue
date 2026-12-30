@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CODE_SIZES, OPEN_IN, type OpenIn } from '../../../shared/settings'
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { byValue, LEVELS, levelName } from '../../../shared/models'
+import { byValue, LEVELS, levelName, PLANNER } from '../../../shared/models'
 import { models } from '../models'
 import { change, extensions, resizeCode, running, settings } from '../settings'
 import { openExtension, state, type SettingsTab } from '../store'
@@ -122,7 +122,7 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
             <label>Effort<select :value="levels.includes(settings.effort) ? settings.effort : ''" @change="change({ effort: value($event) })"><option value="">Default</option><option v-for="l in levels" :key="l" :value="l">{{ levelName(l) }}</option></select></label>
             <label>Permissions<select :value="settings.permissionMode" @change="change({ permissionMode: value($event) })"><option v-for="(name, m) in MODES" :key="m" :value="m">{{ name }}</option></select></label>
           </div>
-          <p class="dim small">Default is what your Claude Code is set to.</p>
+          <p class="dim small">{{ settings.model === PLANNER ? 'Chats with Opus + Sonnet start in Plan mode, because that is where Opus is used. Once you approve the plan, Sonnet does the work.' : 'Default is what your Claude Code is set to.' }}</p>
           <label class="field">
             <span><strong>Questions with answers to choose from</strong><span class="dim block">New chats tell Claude to ask this way, and to mark the answer it recommends. You can always write your own.</span></span>
             <input type="checkbox" class="switch" role="switch" :checked="settings.choices" @change="change({ choices: on($event) })" />

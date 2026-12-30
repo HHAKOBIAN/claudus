@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { ChatItem, ToolUse } from '../../../shared/chat'
+import { goal, highlight, scrollTo } from '../archive'
 import { chat, items, waitingHere, working } from '../chat'
 import { settings } from '../settings'
 import { unsaved } from '../ask'
@@ -9,6 +10,7 @@ import type { PageRef } from '../../../shared/pages'
 import { isDocument, isForPerson, namesIn, type Found } from '../../../shared/paths'
 import { offered, pathOf } from '../paths'
 import { showTerminal } from '../chat'
+import { toast } from '../store'
 import ClipTag from './ClipTag.vue'
 import ContextCard from './ContextCard.vue'
 import FilesForYou from './FilesForYou.vue'
@@ -150,6 +152,29 @@ onBeforeUnmount(() => observer?.disconnect())
 watch(() => chat.sessionId + chat.subagent, () => { atEnd.value = true; open.clear(); void nextTick(toEnd) })
 watch(() => chat.loaded, (yes) => { if (yes) void nextTick(toEnd) })
 watch(() => waitingHere.value.length, (n, before) => { if (n > before) { atEnd.value = true; void nextTick(toEnd) } })
+/** Goes to the message that the search found, once this chat is there. */
+watch(() => [goal.value, chat.loaded, chat.sessionId] as const, async () => {
+  const g = goal.value
+  if (!g || !chat.loaded || chat.subagent || chat.sessionId !== g.sessionId) return
+  goal.value = null
+  const n = items.value.findIndex((i) => i.id.startsWith(g.id))
+  if (n < 0) return toast('That message is further back than this chat goes here. The search shows it.')
+  atEnd.value = false
+  // It can be folded away behind the answer it led to.
+  const id = items.value[n].id
+  if (!rows.value.some((r) => r.id === id)) {
+    const way = rows.value.findLast((r) => r.kind === 'work' && items.value.findIndex((i) => `way-${i.id}` === r.id) <= n)
+    if (way) open.add(way.id)
+  }
+  // After the jump to the end, which every chat starts with.
+  await new Promise((r) => setTimeout(r, 60))
+  const to = el.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+  if (!to || !el.value || chat.sessionId !== g.sessionId) return
+  atEnd.value = false
+  highlight('goal', to, g.query)
+  scrollTo(el.value, to, 'goal')
+  setTimeout(() => CSS.highlights.delete('goal'), 12000)
+}, { immediate: true, flush: 'post' })
 const copy = (text: string): void => void navigator.clipboard.writeText(text)
 </script>
 
@@ -162,9 +187,9 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 
         <template v-for="(r, i) in rows" :key="r.id">
           <time v-if="settings.times && (r.kind === 'user' || r.kind === 'claude') && r.at" class="time" :class="{ mine: r.kind === 'user' }">{{ time(r.at) }}</time>
-          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text || r.clips ? '\n' : '' }}</span><ClipTag v-for="(c, n) in r.clips" :key="n" :clip="c" /><Plain :text="r.text" /></div>
+          <div v-if="r.kind === 'user'" class="user" :data-id="r.id"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text || r.clips ? '\n' : '' }}</span><ClipTag v-for="(c, n) in r.clips" :key="n" :clip="c" /><Plain :text="r.text" /></div>
           <template v-else-if="r.kind === 'claude'">
-            <div class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
+            <div class="claude" :data-id="r.id"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
             <FilesForYou v-if="forYou.has(r.id)" v-bind="forYou.get(r.id)!" />
           </template>
           <p v-else-if="r.kind === 'thought'" class="thought" title="Claude's reasoning">{{ r.text }}</p>

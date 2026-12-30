@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { COMMANDS } from '../../shared/commands'
-import { families, type Model } from '../../shared/models'
+import { families, PLANNER, type Model } from '../../shared/models'
 import { assigned, chordsOf, chordText, find, forTerminal, SHORTCUTS, type Press, type Shortcut } from '../../shared/shortcuts'
 import { models } from './models'
 import { running, settings } from './settings'
@@ -9,7 +9,7 @@ export const MAC = window.api.platform === 'darwin'
 
 /** The models by the name of their family, so a shortcut for Opus always means the newest one. */
 export const modelKeys = computed<{ id: string; name: string; model: Model }[]>(() =>
-  families(models.value).map((f) => ({ id: `model:${f.name.toLowerCase()}`, name: f.name, model: f.versions[0].model })))
+  families(models.value).map((f) => ({ id: `model:${f.versions[0].model.value === PLANNER ? PLANNER : f.name.toLowerCase()}`, name: f.name, model: f.versions[0].model })))
 
 const none = ['', ''] as const
 /** What extensions added. A panel has its place in the list as its name, like the tab that shows it. */

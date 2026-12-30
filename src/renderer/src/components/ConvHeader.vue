@@ -22,6 +22,7 @@ const modelMenu = ref<InstanceType<typeof ModelMenu>>()
 // Claude Code can ask something else about the model. The menu would be in front of the question.
 watch(() => pane.value?.peek, (peek) => { if (peek) modelMenu.value?.close() })
 
+const used = (id: string): void => void Object.assign(state, { spendOf: id, overlay: 'spend' })
 const openPr = (url: string): void => void window.api.openLink(url)
 
 const MODE_LIST = [
@@ -48,7 +49,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
     <div class="facts">
       <button v-if="stats?.pr" class="fact link" :title="`Open ${stats.pr.kind} ${stats.pr.number} in the browser`" @click="openPr(stats.pr.url)">{{ stats.pr.kind }} {{ stats.pr.kind === 'MR' ? '!' : '#' }}{{ stats.pr.number }}<span v-if="stats.pr.state" class="dim">{{ stats.pr.state }}</span></button>
 
-      <ModelMenu v-if="mine && running.name" ref="modelMenu" :key="s.id" :name="running.name" :model="running.model" :effort="running.effort" :levels="running.levels" :ultracode="running.ultracode" :can-ultracode="running.ultracode || !!running.model?.ultracode" note="A new model reads the whole chat again, so the next answer is slower and uses more tokens. Model and effort are kept for your next chats, Max and Ultracode are not." @tune="tune" />
+      <ModelMenu v-if="mine && running.name" ref="modelMenu" :key="s.id" :name="running.name" :model="running.model" :effort="running.effort" :levels="running.levels" :ultracode="running.ultracode" :can-ultracode="running.ultracode || !!running.model?.ultracode" :note="`${running.planner && stats?.model ? `${stats.model} is at work now. ` : ''}A new model reads the whole chat again, so the next answer is slower and uses more tokens. Model and effort are kept for your next chats, Max and Ultracode are not.`" @tune="tune" />
       <span v-else-if="running.name" class="fact still">{{ running.name }}</span>
 
       <Menu v-if="mine && modeName" label="When Claude asks you" :hint="tip('When Claude asks you', 'mode')" opens="mode">
@@ -68,6 +69,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
             <button class="entry" @click="close(), submit('/compact')"><Icon name="tune" /><strong>Summarize now</strong><small>Frees up space, keeps the main points</small></button>
             <button class="entry" @click="close(), submit('/context all')"><Icon name="search" /><strong>See what fills it</strong></button>
           </template>
+          <button v-if="s.sessionId" class="entry" @click="close(), used(s.sessionId)"><Icon name="bars" /><strong>What this chat used</strong><small>Tokens and what they are worth, with its subagents</small></button>
         </template>
       </Menu>
       <button v-if="mine && canRemote && s.remote !== undefined" class="fact" :class="{ on: s.remote }" role="switch" :aria-checked="!!s.remote" aria-label="Remote control" :disabled="switching" :title="tip(REMOTE, 'remote')" @click="setRemote(!s.remote)"><Icon name="remote" />Remote<span class="dim">{{ switching ? '…' : s.remote ? 'on' : 'off' }}</span></button>

@@ -4,7 +4,7 @@ import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
-export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | null
+export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | 'search' | 'spend' | null
 
 export type SettingsTab = 'general' | 'look' | 'chat' | 'start' | 'shortcuts' | 'video' | 'updates'
 
@@ -87,6 +87,10 @@ export const state = reactive({
   overlay: null as Overlay,
   /** The page of the settings that is open, or was open last. */
   settingsTab: 'general' as SettingsTab,
+  /** What all chats are searched for. It stays, to go on from there. */
+  searchFor: '',
+  /** The chat that the window about the usage opens with. */
+  spendOf: '',
   /** What the list of shortcuts is searched for when it opens. */
   findKeys: '',
   /** The extension whose page opens with the extensions. */

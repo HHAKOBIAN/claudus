@@ -89,6 +89,9 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that is open in a terminal or another editor is only moved in the list.
 - Before a big task that splits into independent parts, Claude asks whether subagents should share the work. That is faster and uses more of your plan, so you see how much of it is used already. Small tasks start right away.
 - Earlier chats can be opened and continued. A chat that is open in a terminal or another editor continues in a copy.
+- **Search in all chats** finds what you or Claude said, in every project, also in chats that ended long ago. You see each match with what was said around it, and one click opens the chat at that message. Put words in quotes to find them exactly like that. It all stays on your computer, and nothing is stored a second time.
+- **What each chat used** shows which chats use up your plan: in these 5 hours, this week or longer, by chat, subagent and model, and whether it went into new text, answers, or reading a long chat again. The dollars are what the same work costs at Anthropic's API prices.
+- **Opus + Sonnet** is one of the models to choose from: Opus writes the plan, and Sonnet does the work once you approve it. That costs less than Opus alone. It is Claude Code's own `opusplan`, which its list does not show.
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
@@ -106,6 +109,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | :- | :- | :- |
 | Commands, files, chats and settings | ⌘K | Ctrl+Shift+K |
 | New chat | ⌘N | Ctrl+Shift+N |
+| Search in all chats | ⇧⌘F | Ctrl+Shift+F |
 | Next agent that needs you | ⌘J | Ctrl+Shift+J |
 | Chat 1 to 9 of the list | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
 | Go to the message | ⌘Esc | Alt+M |
@@ -114,6 +118,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Use one model right away | ⌥⌘1, ⌥⌘2… | Alt+1, Alt+2… |
 | More or less effort | ⌥⌘↑, ⌥⌘↓ | Alt+↑, Alt+↓ |
 | Choose when Claude asks you | ⇧⌘M | Ctrl+Shift+M |
+| See what each chat used | ⌥⇧⌘U | Alt+Shift+S |
 | Stop the answer | ⌘. or Esc | Ctrl+Shift+. or Esc |
 | Review the changes | ⇧⌘D | Ctrl+Shift+D |
 | Commit | ⇧⌘K | Alt+K |
@@ -136,6 +141,9 @@ Hold ⌘ (Ctrl on Linux and Windows) to see the numbers of the chats. In a menu,
 - A published page opens here as long as its file is on this computer. After that, a button opens it on claude.ai.
 - A path in an answer can be clicked when it exists on this computer. Paths on network shares are left alone, because looking at one would contact that server.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
+- The search looks at what was said, not at the output of steps or the work of subagents. It finds the chats that Claude Code still has: it deletes old ones after 30 days, unless you set `cleanupPeriodDays` in its settings to more.
+- What each chat used is counted from the chats on this computer. Small requests that Claude Code makes in the background are not in them, and neither is what you use on claude.ai or on another computer. How the plan limits weigh each model is not public, so the shares go by the API prices.
+- Claude Code does not say that a chat has Opus + Sonnet, only which of the two is at work. If you choose it on Claude Code's own screen, Claudus shows that model instead.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
 - A connector you added on claude.ai itself, such as Context7, is not recognized as something you have already.
 - No language servers beyond Monaco's built-in ones.
@@ -161,7 +169,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `actions.ts` does what a shortcut or a menu item asks for, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files. `shortcuts.ts` has every shortcut with its usual keys.

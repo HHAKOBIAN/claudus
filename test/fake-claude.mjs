@@ -102,6 +102,8 @@ const MODELS = {
   'claude-opus-4-6': ['claude-opus-4-6', 'Opus 4.6', 'high', ['low', 'medium', 'high', 'max'], true],
   'claude-haiku-4-5-20251001': ['claude-haiku-4-5-20251001', 'Haiku 4.5', null, [], true]
 }
+/** "opusplan" is one of two, by the mode. The real one doesn't say that it is set to it, only which one is at work. */
+const modelOf = (s) => MODELS[s.model === 'opusplan' ? (s.mode === 'plan' ? 'opus' : 'sonnet') : s.model ?? 'opus']
 /** What Claude Code answers when a program asks it about models and settings. */
 function answerRequests() {
   let model = 'opus'
@@ -110,7 +112,7 @@ function answerRequests() {
     const lines = (rest + d).split('\n')
     rest = lines.pop()
     for (const { request_id, request } of lines.filter(Boolean).map((l) => JSON.parse(l))) {
-      const [id, , effort, levels] = MODELS[request.model ?? model]
+      const [id, , effort, levels] = modelOf({ model: request.model ?? model })
       let response = {}
       if (request.subtype === 'set_model') model = request.model
       else if (request.subtype === 'get_settings') response = { applied: { model: id, effort, ultracode: false, ultracodeAvailable: levels.includes('xhigh') } }
@@ -131,7 +133,7 @@ const inWords = (at, day) => {
 }
 function statusLine(s, used) {
   if (!s.statusLine) return
-  const model = MODELS[s.model ?? 'opus']
+  const model = modelOf(s)
   execSync(s.statusLine, {
     // On Windows, Claude Code uses the bash that comes with git.
     ...(process.platform === 'win32' ? { shell: 'C:\\Program Files\\Git\\bin\\bash.exe' } : {}),
@@ -178,7 +180,7 @@ function attach(id) {
     const out = ['\x1b[2J\x1b[H' + dim(`[stand-in session: ${s.name ?? id}]`), '']
     if (screen === 'ask') out.push(...(s.words ? [`⏺ ${s.words}`, ''] : []), ...question.draw())
     else if (screen === 'usage') out.push('\x1b[1mUsage\x1b[0m', '  Current week  47% used', '', dim('Esc to close'))
-    else if (screen === 'switch') out.push('\x1b[1mSwitch model?\x1b[0m', '  Your next response will be slower and use more tokens', '', `  ❯ 1. Yes, switch to ${MODELS[asked][1]}`, '    2. No, go back', '', dim('enter to confirm · esc to cancel'))
+    else if (screen === 'switch') out.push('\x1b[1mSwitch model?\x1b[0m', '  Your next response will be slower and use more tokens', '', `  ❯ 1. Yes, switch to ${modelOf({ model: asked, mode: MODES[mode][1] })[1]}`, '    2. No, go back', '', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-on') out.push('Remote Control', '  Take this session with you.', '  ❯ 1. Enable Remote Control', '    2. Never mind', dim('enter to confirm · esc to cancel'))
     else if (screen === 'rc-off') out.push('Remote Control', '  This session is available in the Claude mobile app.', `  ${choice === 0 ? '❯' : ' '} Disconnect this session`, `  ${choice === 1 ? '❯' : ' '} Continue`, dim('enter to select · esc to close'))
     else out.push(dim('─'.repeat(40)), `❯ ${typed ? typed.replaceAll('\n', '\r\n  ') : dim(find()?.hint ?? '')}`, dim('─'.repeat(40)), `  ${MODES[mode][0]} ${dim('(shift+tab to cycle)')}${said ? `   ◐ ${find().effort ?? 'high'}${find().ultracode ? ' · ultracode' : ''} · /effort` : ''}`)
@@ -291,7 +293,12 @@ function attach(id) {
           file.add('user', [{ type: 'text', text: '[Request interrupted by user]' }])
           patch(id, { status: 'idle', state: 'done' })
         }
-      } else if (part === '\x1b[Z') mode = (mode + 1) % MODES.length
+      } else if (part === '\x1b[Z') {
+        mode = (mode + 1) % MODES.length
+        if (find().model !== 'opusplan') continue
+        patch(id, { mode: MODES[mode][1] })
+        statusLine(find(), 12)
+      }
       else if (part === '\x15') typed = ''
       else if (part === '\r') enter()
       else if (!part.startsWith('\x1b')) typed += part

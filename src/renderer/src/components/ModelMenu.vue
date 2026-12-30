@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { byId, families, levelAbout, levelName, type Model } from '../../../shared/models'
+import { byValue, families, levelAbout, levelName, type Model } from '../../../shared/models'
 import type { Tune } from '../chat'
 import { chordOf, keyText, modelKeys, tip } from '../keys'
 import { models } from '../models'
@@ -34,7 +34,7 @@ const chosen = (m: Model): boolean => !props.usual && props.model === m
 const current = (versions: { model: Model }[]): Model => versions.find((v) => chosen(v.model))?.model ?? versions[0].model
 /** The shortcut of a family. */
 const keyFor = (family: string): string => { const m = modelKeys.value.find((k) => k.name === family); return m && chordOf(m.id) ? keyText(m.id) : '' }
-const usualName = computed(() => byId(models.value, models.value.usual.id)?.name ?? '')
+const usualName = computed(() => byValue(models.value, '')?.name ?? '')
 
 /** The level on the slider, also when it is only the usual one of this model. */
 const level = computed(() => props.effort || props.model?.effort || '')
@@ -86,7 +86,8 @@ function pickLevel(e: Event): void {
 </template>
 
 <style scoped>
-.model { width: 304px; }
+/* Narrower when a small window needs a scroll bar next to it. */
+.model { width: 304px; max-width: 100%; }
 .ultra { color: var(--violet); }
 .versions { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 8px 6px 32px; padding: 2px; border-radius: 8px; background: var(--panel); }
 .versions button { flex: 1 0 auto; min-width: 38px; height: 24px; padding: 0 7px; border-radius: 6px; font-size: 12px; text-align: center; color: var(--dim); }

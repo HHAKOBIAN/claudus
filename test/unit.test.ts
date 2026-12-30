@@ -22,7 +22,7 @@ import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
-import { applied, byId, byValue, FALLBACK, families, isModel, parseModels } from '../src/shared/models'
+import { applied, byId, byValue, FALLBACK, families, isModel, parseModels, PLANNER } from '../src/shared/models'
 import { explainUpdate } from '../src/shared/updates'
 import { contextLimit, endsText, mergeLimits, parseAccount, parseStats, parseUsage, resetText, resetTime } from '../src/shared/usage'
 
@@ -257,6 +257,19 @@ describe('models', () => {
     expect(families(many).map((f) => [f.name, f.versions.map((v) => v.version)])).toEqual([['Opus', ['5.6', '5']], ['Haiku', ['5.5']], ['my-model', ['my-model']]])
     expect(families(FALLBACK).map((f) => f.name)).toEqual(['Opus', 'Fable', 'Sonnet', 'Haiku'])
   })
+  it('offers Opus for plans and Sonnet for the rest, which Claude Code itself lists only when it is set to it', () => {
+    const rows = [row('default', 's', 'Default'), row('opus', 'o', 'Opus 5.6'), row('sonnet', 's', 'Sonnet 5.6', { supportedEffortLevels: ['low', 'high'] })]
+    const plain = parseModels({ models: rows }, usual)!
+    expect(plain.list.map((m) => [m.value, m.name, m.efforts])).toEqual([['opus', 'Opus 5.6', ['low', 'high', 'xhigh']], ['sonnet', 'Sonnet 5.6', ['low', 'high']], [PLANNER, 'Opus + Sonnet', ['low', 'high']]])
+    expect(families(plain).at(-1)).toMatchObject({ name: 'Opus + Sonnet', versions: [{ model: { value: PLANNER } }] })
+    // The model at work is one of the two, and never this choice.
+    expect(byId(plain, 's')?.value).toBe('sonnet')
+    const set = parseModels({ models: [...rows, row(PLANNER, 's', 'Opus Plan Mode')] }, applied({ applied: { model: 's' }, effective: { model: PLANNER } }))!
+    expect(set.list.filter((m) => m.value === PLANNER)).toHaveLength(1)
+    expect(byValue(set, '')?.name).toBe('Opus + Sonnet')
+    expect(byValue(plain, '')?.value).not.toBe(PLANNER)
+    expect(parseModels({ models: [rows[1]] }, usual)!.list).toHaveLength(1)
+  })
   it('says so when Claude Code is too old to answer', () => expect(parseModels(undefined, applied(undefined))).toBeUndefined())
   it('refuses names that could be a flag or a second line', () => {
     for (const bad of ['', '--x', 'a b', 'a\nb', 'a;b', 3]) expect(isModel(bad)).toBe(false)
@@ -336,7 +349,7 @@ describe('conversation', () => {
     expect(modelName('claude-opus-5-6-20261101')).toBe('Opus 5.6')
     expect(modelName('us.anthropic.claude-haiku-5-5')).toBe('Haiku 5.5')
     expect(modelName('my-model')).toBe('my-model')
-    expect([tokenText(900), tokenText(58712), tokenText(1_200_000)]).toEqual(['900', '59k', '1.2M'])
+    expect([tokenText(900), tokenText(58712), tokenText(1_200_000), tokenText(9_927_000_000)]).toEqual(['900', '59k', '1.2M', '9.9B'])
   })
 })
 describe('extensions', () => {

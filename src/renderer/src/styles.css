@@ -34,6 +34,7 @@ ul, blockquote, ol, dl, dd { list-style: none; margin: 0; padding: 0; }
 .dim { color: var(--dim); }
 .mono { font-family: var(--mono); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+::highlight(found), ::highlight(goal) { background: color-mix(in srgb, var(--needs) 34%, transparent); color: var(--strong); }
 kbd { font: 11px var(--ui); color: var(--dim); background: var(--soft); border-radius: 4px; padding: 2px 5px; white-space: nowrap; }
 
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--dim); }

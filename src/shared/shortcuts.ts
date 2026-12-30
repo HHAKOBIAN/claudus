@@ -27,6 +27,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['chat', 'Chat 1 to 9 of the list', 'Cmd+1-9', 'Ctrl+1-9'],
     ['next-chat', 'Next chat', 'Alt+Cmd+Right', 'Ctrl+PageDown'],
     ['previous-chat', 'Previous chat', 'Alt+Cmd+Left', 'Ctrl+PageUp'],
+    ['search', 'Search in all chats', 'Shift+Cmd+F', 'Ctrl+Shift+F'],
     ['stop', 'Stop the answer', 'Cmd+.', 'Ctrl+Shift+.'],
     ['end-chat', 'Mark the chat as ended', 'Shift+Cmd+Backspace', 'Ctrl+Shift+Backspace'],
     ['scope', 'Agents of this project, or of all', 'Shift+Cmd+L', 'Alt+L', true]
@@ -49,6 +50,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['remote', 'Remote control on or off', 'Shift+Cmd+R', 'Alt+R'],
     ['context', 'See how full the context is', 'Alt+Cmd+C', 'Alt+C'],
     ['usage', 'See your usage and account', 'Shift+Cmd+U', 'Alt+Shift+U'],
+    ['spend', 'See what each chat used', 'Alt+Shift+Cmd+U', 'Alt+Shift+S'],
     ['tune-up', 'Tune up', 'Cmd+U', 'Ctrl+Shift+U'],
     ['detail', 'Final answers, short steps or everything', 'Shift+Cmd+O', 'Alt+O'],
     ['reasoning', 'Show or hide the reasoning', 'Alt+Cmd+R', 'Alt+Shift+R'],

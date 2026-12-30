@@ -41,6 +41,8 @@ const app = computed<Item[]>(() => {
     ['new-window', 'New window', 'For another project'],
     ['', 'Open this project in a new window', 'With its agents and files', !!current.value],
     ['scope', state.only ? 'Show the agents of all projects' : 'Show only the agents of this project', 'In the list of this window', !!current.value],
+    ['search', 'Search in all chats', 'Find what was said, in any project'],
+    ['spend', 'See what each chat used', 'By chat, subagent and model'],
     ['next', 'Next agent that needs you', `${needsYou.value.length} waiting`, !!needsYou.value.length],
     ['end-chat', 'Mark this chat as ended', 'The conversation is kept', !!selected.value && bucketOf(selected.value) === 'ready'],
     ['changes', 'Review changes', `${state.git.changes.length} changed files`, !!state.git.changes.length],
@@ -114,7 +116,12 @@ onMounted(async () => {
       title: c.name, about: c.about, group: c.source === 'project' ? 'This project' : 'Your commands', code: true, run: () => toConversation(`${c.name} `, false)
     }))
 })
-const items = computed(() => rank(query.value.replace(/^\//, ''), all.value, (i) => `${i.title} ${i.about}`, 120))
+const items = computed<Item[]>(() => {
+  const found = rank(query.value.replace(/^\//, ''), all.value, (i) => `${i.title} ${i.about}`, 120)
+  const q = query.value.trim()
+  // Whatever it is, it may have been said in a chat.
+  return mode === 'files' || q.length < 2 || q.startsWith('/') ? found : [...found, { title: 'Search in all chats', about: `What was said about “${q}”`, group: '', run: () => Object.assign(state, { searchFor: q, overlay: 'search' }) }]
+})
 /** Text after a command name is passed on, as in "/compact keep the API notes". */
 const typed = computed(() => {
   const m = /^(\/\S+)\s+\S/.exec(query.value.trim())

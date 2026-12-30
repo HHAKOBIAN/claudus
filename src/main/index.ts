@@ -10,6 +10,7 @@ import type { GitAct } from '../shared/repo'
 import { accelerator, assigned, SHORTCUTS } from '../shared/shortcuts'
 import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
+import * as archive from './archive'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
@@ -87,6 +88,11 @@ handle('sessions:remove', (id: string) => sessions.remove(id))
 handleIn('chat:follow', (w, sessionId: string, cwd: string, subagent: string) => transcript.follow(w.id, sessionId, cwd, subagent, (u) => windows.send(w, 'chat', u)))
 handleIn('chat:close', (w) => transcript.close(w.id))
 handle('chat:past', (root: string) => history.list(root))
+/** n: the number of the question in the window that asked, for what comes before the answer. */
+handleIn('archive:search', (w, n: number, query: string, project: string) => archive.search(w.id, query, project, (p) => windows.send(w, 'archive', n, p)))
+handleIn('archive:spend', (w, n: number, from: number) => archive.spend(w.id, from, (p) => windows.send(w, 'archive', n, p)))
+handleIn('archive:read', (w, sessionId: string, query: string, id: string, before: number, after: number) => archive.read(w.id, sessionId, query, id, before, after))
+handleIn('archive:open', (w, sessionId: string) => archive.open(w.id, sessionId))
 handleIn('chat:image', async (w) => {
   const r = await dialog.showOpenDialog(w.win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
   return r.canceled ? [] : r.filePaths
@@ -301,6 +307,9 @@ function menu(): void {
         item('Choose the Effort…', 'effort'),
         item('When Claude Asks You…', 'mode'),
         item('Stop the Answer', 'stop'),
+        line,
+        item('Search in All Chats…', 'search'),
+        item('What Each Chat Used…', 'spend'),
         line,
         item('Next Agent That Needs You', 'next'),
         item('Next Chat', 'next-chat'),

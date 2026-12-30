@@ -2,7 +2,7 @@ import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { modelName, type Chat, type ChatItem } from '../../shared/chat'
 import { pageAddress, type PageRef } from '../../shared/pages'
 import type { Todo } from '../../shared/progress'
-import { byId, byValue, LEVELS } from '../../shared/models'
+import { byId, byValue, LEVELS, PLANNER } from '../../shared/models'
 import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
 import { clipsIn, describe, isVideo, type Clip, type Said } from '../../shared/video'
@@ -196,10 +196,15 @@ const picked = reactive({} as Partial<Options>)
 export const options = computed<Options>(() => {
   const o = { name: '', model: settings.model, effort: settings.effort, permissionMode: settings.permissionMode, remote: canRemote.value ? settings.remote : undefined, ultracode: models.value.usual.ultracode, ...picked }
   const m = byValue(models.value, o.model)
+  // Opus only writes the plan in Plan mode, so a chat with this choice starts there, unless another mode is picked after it.
+  if (o.model === PLANNER && !('permissionMode' in picked)) o.permissionMode = 'plan'
   // Not every model has every level, and not every model can use ultracode.
   return { ...o, effort: !m || m.efforts.includes(o.effort) ? o.effort : '', ultracode: !!m?.ultracode && o.ultracode }
 })
-export const pick = (change: Partial<Options>): void => void Object.assign(picked, change)
+export function pick(change: Partial<Options>): void {
+  if (change.model === PLANNER) delete picked.permissionMode
+  Object.assign(picked, change)
+}
 function forgetPicks(): void {
   for (const k of Object.keys(picked) as (keyof Options)[]) delete picked[k]
 }
@@ -427,14 +432,19 @@ const COMMANDS = [
 const SWITCH = /Switch model\?[\s\S]*[❯>]\s*1\.\s*Yes, switch to/
 /** What the person picked, for each agent, until Claude Code reports it. */
 const tunes = reactive({} as Record<string, { want: Tune; left: (keyof Tune)[] }>)
+/** Whether an agent has Opus for plans and Sonnet for the rest. Claude Code only reports the one at work. */
+const planners = reactive({} as Record<string, boolean>)
 
 /** What the chat on screen runs with: what was just picked, or else what Claude Code reports. */
 export const running = computed(() => {
   const want = tunes[state.selected ?? '']?.want ?? {}
-  const model = want.model ? byValue(models.value, want.model) : byId(models.value, stats.value?.modelId || chat.model)
+  const id = stats.value?.modelId || chat.model
+  // Another model can also be chosen on Claude Code's own screen.
+  const planner = want.model ? want.model === PLANNER : (planners[state.selected ?? ''] ?? !!stats.value?.planner) && /^(?:Opus|Sonnet) /.test(modelName(id))
+  const model = want.model ? byValue(models.value, want.model) : (planner && byValue(models.value, PLANNER)) || byId(models.value, id)
   return {
-    model,
-    name: (want.model && model?.name) || stats.value?.model || modelName(chat.model),
+    model, planner,
+    name: ((want.model || planner) && model?.name) || stats.value?.model || modelName(chat.model),
     // Another model has a level of its own, which it reports in a moment.
     effort: want.effort ?? (want.model ? '' : stats.value?.effort ?? ''),
     levels: model?.efforts ?? (stats.value?.effort ? LEVELS : []),
@@ -472,8 +482,12 @@ async function tell(s: Session, key: string): Promise<void> {
       quiet = 0
       t.left = t.left.filter((k) => k !== next)
       if (!(await submit(COMMANDS.find(([k]) => k === next)![1](t.want[next]), [], false, s, next === 'model' ? SWITCH : undefined))) return
-      // Time for that question, before the next command is typed.
-      if (next === 'model') await wait(1500)
+      if (next === 'model') {
+        planners[key] = t.want.model === PLANNER
+        // Time for that question, before the next command is typed.
+        await wait(1500)
+        if (planners[key] && state.selected === key && mode.value !== 'plan') toast('Opus writes the plan in Plan mode. In the other modes, Sonnet does the work.', { label: 'Switch to Plan', run: () => void setMode('plan') })
+      }
       usual ||= next !== 'ultracode'
     }
     // Model and effort are reported at once. Ultracode is not while Claude finishes an answer, so what was sent counts.

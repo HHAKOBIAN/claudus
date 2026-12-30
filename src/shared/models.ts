@@ -16,9 +16,12 @@ export interface Model {
 }
 export interface Models {
   list: Model[]
-  /** What a chat gets when nothing is picked, from the person's own Claude Code settings. */
-  usual: { id: string; effort: string; ultracode: boolean }
+  /** What a chat gets when nothing is picked, from the person's own Claude Code settings. planner: that is PLANNER. */
+  usual: { id: string; effort: string; ultracode: boolean; planner?: boolean }
 }
+
+/** Claude Code's name for Opus in plan mode and Sonnet for the rest. It only lists this when it is set to it already. */
+export const PLANNER = 'opusplan'
 
 export const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const NAMES: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
@@ -43,10 +46,10 @@ export const isModel = (v: unknown): v is string => typeof v === 'string' && /^[
 /** The same model with a longer context has "[1m]" behind its name. */
 const base = (id: string): string => id.replace(/\[[^\]]*\]$/, '')
 export const byId = (all: Models, id: string): Model | undefined =>
-  id ? all.list.find((m) => m.id === id) ?? all.list.find((m) => base(m.id) === base(id)) : undefined
+  id ? all.list.find((m) => m.id === id && m.value !== PLANNER) ?? all.list.find((m) => base(m.id) === base(id) && m.value !== PLANNER) : undefined
 /** No value means what the person's Claude Code is set to. */
 export const byValue = (all: Models, value: string): Model | undefined =>
-  value ? all.list.find((m) => m.value === value) ?? byId(all, value) : byId(all, all.usual.id)
+  value ? all.list.find((m) => m.value === value) ?? byId(all, value) : (all.usual.planner && all.list.find((m) => m.value === PLANNER)) || byId(all, all.usual.id)
 
 export interface Family { name: string; about: string; versions: { version: string; model: Model }[] }
 /** "Opus 5.6" and "Opus 5.5" are two versions of Opus. The newest comes first, as Claude Code lists them. */
@@ -66,16 +69,16 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 /** What applies to a session: its model, level and ultracode, from the answer to `get_settings`. */
-export function applied(answer: unknown): { id: string; effort: string; ultracode: boolean; canUltracode: boolean } {
+export function applied(answer: unknown): { id: string; effort: string; ultracode: boolean; canUltracode: boolean; planner: boolean } {
   const a = obj(obj(answer).applied)
-  return { id: str(a.model), effort: str(a.effort), ultracode: a.ultracode === true, canUltracode: a.ultracodeAvailable === true }
+  return { id: str(a.model), effort: str(a.effort), ultracode: a.ultracode === true, canUltracode: a.ultracodeAvailable === true, planner: obj(obj(answer).effective).model === PLANNER }
 }
 
 /** Reads the list from the answer to `initialize`. */
 export function parseModels(answer: unknown, usual: ReturnType<typeof applied>): Models | undefined {
   const rows = obj(answer).models
   if (!Array.isArray(rows)) return undefined
-  const all = rows.map(obj).filter((r) => isModel(r.value)).map((r): Model => {
+  const all = rows.map(obj).filter((r) => isModel(r.value) && r.value !== PLANNER).map((r): Model => {
     const value = str(r.value)
     const id = str(r.resolvedModel) || value
     const about = str(r.description)
@@ -88,5 +91,8 @@ export function parseModels(answer: unknown, usual: ReturnType<typeof applied>):
   })
   // "default" is one of the others most of the time.
   const list = all.filter((m) => m.value !== 'default' || !all.some((o) => o !== m && base(o.id) === base(m.id)))
-  return list.length ? { list, usual: { id: usual.id, effort: usual.effort, ultracode: usual.ultracode } } : undefined
+  const [opus, sonnet] = ['opus', 'sonnet'].map((v) => list.find((m) => m.value === v))
+  // Its levels are those of the model that does the work.
+  if (opus && sonnet) list.push({ ...sonnet, value: PLANNER, name: 'Opus + Sonnet', about: 'Opus writes the plan, Sonnet does the work' })
+  return list.length ? { list, usual: { id: usual.id, effort: usual.effort, ultracode: usual.ultracode, ...(usual.planner ? { planner: true } : {}) } } : undefined
 }

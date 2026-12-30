@@ -15,9 +15,11 @@ import Palette from './components/Palette.vue'
 import RunButton from './components/RunButton.vue'
 import PathMenu from './components/PathMenu.vue'
 import RunPanel from './components/RunPanel.vue'
+import Search from './components/Search.vue'
 import Settings from './components/Settings.vue'
 import Setup from './components/Setup.vue'
 import Shells from './components/Shells.vue'
+import Spend from './components/Spend.vue'
 import SpeechPicker from './components/SpeechPicker.vue'
 import TuneUp from './components/TuneUp.vue'
 import UpdateButton from './components/UpdateButton.vue'
@@ -128,6 +130,8 @@ function doToast(): void {
 
     <Palette v-if="state.overlay === 'commands' || state.overlay === 'files'" />
     <TuneUp v-if="state.overlay === 'tune'" />
+    <Search v-if="state.overlay === 'search'" />
+    <Spend v-if="state.overlay === 'spend'" />
     <Settings v-if="state.overlay === 'settings'" />
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />

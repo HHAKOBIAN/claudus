@@ -27,8 +27,9 @@ export interface SessionStats {
   model: string
   modelId: string
   effort: string
-  /** It was started with ultracode. */
+  /** It was started with ultracode, or with the choice that has Opus for plans and Sonnet for the rest. */
   ultracode: boolean
+  planner: boolean
   context?: { used: number; tokens: number; size: number }
   cost: number
   pr?: { number: number; url: string; state: string; kind: 'PR' | 'MR' }
@@ -143,7 +144,7 @@ export function parseStats(json: string, at: number): SessionStats | undefined {
   const url = str(pr.url)
   return {
     sessionId: str(s.session_id), at,
-    model: str(obj(s.model).display_name), modelId: str(obj(s.model).id), effort: str(obj(s.effort).level), ultracode: false,
+    model: str(obj(s.model).display_name), modelId: str(obj(s.model).id), effort: str(obj(s.effort).level), ultracode: false, planner: false,
     context: used === undefined ? undefined : { used, tokens: num(w.total_input_tokens) ?? 0, size: num(w.context_window_size) ?? 0 },
     cost: num(obj(s.cost).total_cost_usd) ?? 0,
     pr: num(pr.number) !== undefined && /^https?:\/\//.test(url)

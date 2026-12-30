@@ -6,7 +6,7 @@ import { FILE_MANAGER } from '../words'
 import Modal from './Modal.vue'
 
 /** The ones worth knowing first. All of them are in the settings. */
-const FIRST = ['commands', 'new-chat', 'next', 'chat', 'write', 'mention', 'model', 'effort', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
+const FIRST = ['commands', 'new-chat', 'search', 'next', 'chat', 'write', 'mention', 'model', 'effort', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
 const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) && chordOf(s.id)).sort((x, y) => FIRST.indexOf(x.id) - FIRST.indexOf(y.id)).map((s) => [s.name, keyText(s.id)]))
 </script>
 
@@ -35,6 +35,9 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
       <li>Run starts the project on screen. The arrow next to it has build, test and the rest, and shows the command of each. If one fails, hand its output to Claude.</li>
       <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>
+      <li>Search in all chats finds what you or Claude said, in any project, also in chats that ended long ago. It is next to New chat.</li>
+      <li>What each chat used is in the menu of your account and in the Context menu of a chat. It shows which chats use up your plan, with their subagents.</li>
+      <li>Opus + Sonnet, in the list of models, has Opus write the plan and Sonnet do the work. That costs less than Opus alone.</li>
       <li>With Remote on, you can follow and answer a chat from claude.ai or your phone.</li>
       <li>Hold {{ keyText('chat').replace('1–9', '') || 'the keys for a chat' }} to see the numbers of the chats. In an open menu, press the number of what you want.</li>
       <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>

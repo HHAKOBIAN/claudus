@@ -151,7 +151,7 @@ function questionsIn(input: Obj): Question[] {
 const unmarked = (s: string): string => s.replace(/<pasted_content id="([\w-]+)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, '$2')
 
 /** What the person typed, without the markup Claude Code adds around commands and notices. */
-function userItem(id: string, raw: string, images: number): ChatItem | undefined {
+export function userItem(id: string, raw: string, images: number): ChatItem | undefined {
   const command = tag(raw, 'command-name')
   if (command) return { id, kind: 'user', text: `${command} ${tag(raw, 'command-args') ?? ''}`.trim(), images: 0 }
   const shell = tag(raw, 'bash-input')
@@ -383,4 +383,4 @@ export function modelName(id: string): string {
   const m = /^(?:.*\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:\D|$)/.exec(id)
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
 }
-export const tokenText = (n: number): string => (n >= 999_500 ? `${(n / 1e6).toFixed(1).replace('.0', '')}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+export const tokenText = (n: number): string => (n >= 999_500_000 ? `${(n / 1e9).toFixed(1).replace('.0', '')}B` : n >= 999_500 ? `${(n / 1e6).toFixed(1).replace('.0', '')}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))

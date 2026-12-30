@@ -1,6 +1,6 @@
 import { nextTick } from 'vue'
 import { COMMANDS } from '../../shared/commands'
-import { byValue, LEVELS, levelName } from '../../shared/models'
+import { byValue, LEVELS, levelName, PLANNER } from '../../shared/models'
 import { bucketOf, canAttach } from '../../shared/sessions'
 import { account } from './account'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
@@ -115,6 +115,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   chat: (n) => { const key = listOrder.value[n - 1]; if (key) select(key); else toast(`There is no chat ${n} in the list.`) },
   'next-chat': () => goChat(1),
   'previous-chat': () => goChat(-1),
+  search: show('search'),
   stop: () => (working.value ? interrupt() : toast('Claude is not answering right now.')),
   'end-chat': () => (selected.value && bucketOf(selected.value) === 'ready' ? endChat(selected.value) : toast('Only a chat that is ready can be marked as ended.')),
   scope: () => (project.value ? (state.only = !state.only) : toast('Open a project first.')),
@@ -133,6 +134,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   remote,
   context: chatMenu('context'),
   usage: () => openMenu('account') || toast(account.value ? 'Sign in to Claude Code first.' : 'Claude Code has not answered yet.'),
+  spend: () => Object.assign(state, { spendOf: '', overlay: 'spend' }),
   'tune-up': show('tune'),
   detail,
   reasoning,
@@ -185,7 +187,7 @@ const ANYWHERE = new Set(['new-window', 'close-window', 'text-larger', 'text-sma
 /** The part behind the name of its kind: a model, a command, or something of an extension. */
 function other(id: string): unknown {
   const m = modelKeys.value.find((x) => x.id === id)
-  if (m) return set({ model: m.model.value }, `Model: ${m.model.name}`)
+  if (m) return set({ model: m.model.value }, `Model: ${m.model.name}${m.model.value === PLANNER && blank.value ? '. This chat starts in Plan mode.' : ''}`)
   if (id.startsWith('claude:')) {
     const c = COMMANDS.find((x) => id === `claude:${x.name}`)
     if (!c) return

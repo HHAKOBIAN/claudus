@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Excerpt, Results } from '../shared/archive'
 import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
@@ -8,6 +9,7 @@ import type { Models } from '../shared/models'
 import type { Found as Path } from '../shared/paths'
 import type { Settings } from '../shared/settings'
 import type { Heard, Speech, SpeechModelId } from '../shared/speech'
+import type { Spend } from '../shared/spend'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
@@ -26,6 +28,14 @@ const api = {
   followChat: (sessionId: string, cwd: string, subagent: string) => call<void>('chat:follow', sessionId, cwd, subagent),
   closeChat: () => call<void>('chat:close'),
   pastChats: (root: string) => call<PastChat[]>('chat:past', root),
+  /** Finds what was said in any chat. n: a number of its own, for what comes before the answer. Null when something else was asked since. */
+  search: (n: number, query: string, project: string) => call<Results | null>('archive:search', n, query, project),
+  /** What each chat used since then. */
+  spend: (n: number, from: number) => call<Spend | null>('archive:spend', n, from),
+  /** The messages around one of them. */
+  readChat: (sessionId: string, query: string, id: string, before: number, after: number) => call<Excerpt | null>('archive:read', sessionId, query, id, before, after),
+  /** A chat to open. Null when its folder is gone. */
+  findChat: (sessionId: string) => call<PastChat | null>('archive:open', sessionId),
   pickImages: () => call<string[]>('chat:image'),
   pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
   /** Puts text in a file of its own, and says where. */
@@ -116,6 +126,7 @@ const api = {
   openWindow: (folder: string, only: boolean, agent = '') => call<void>('window:open', folder, only, agent),
   onSessions: (fn: (u: SessionsUpdate) => void) => on('sessions', fn),
   onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
+  onArchive: (fn: (n: number, part: Results | { read: number; of: number }) => void) => on('archive', fn),
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
   onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),

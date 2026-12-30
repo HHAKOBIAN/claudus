@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, watch as watchDir } from 'node:fs'
 import { readFile, readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { PLANNER } from '../shared/models'
 import { parseAccount, parseStats, parseUsage, type Account, type Limit, type SessionStats } from '../shared/usage'
 import { claudePath, run, shellEnv } from './env'
 import type { NewAgent } from '../shared/types'
@@ -81,13 +82,13 @@ Answer with the message alone.`
 const statsDir = (): string => inUserData('status')
 const quote = (s: string): string => `'${s.replaceAll('\\', '/').replaceAll("'", `'\\''`)}'`
 
-/** A status line doesn't say whether ultracode is on, so the name of the file says what the agent started with. */
-const ULTRACODE = '-ultracode.json'
+/** A status line doesn't say whether these are on, so the name of the file says what the agent started with. */
+const MARKS = { ultracode: '-ultracode', planner: '-planner' }
 
 /** Settings for a new agent. The status line the user already has keeps working after ours. */
-export async function agentSettings({ remote, ultracode }: Pick<NewAgent, 'remote' | 'ultracode'>): Promise<string> {
+export async function agentSettings({ remote, ultracode, model }: Pick<NewAgent, 'remote' | 'ultracode' | 'model'>): Promise<string> {
   mkdirSync(statsDir(), { recursive: true })
-  const file = join(statsDir(), randomUUID() + (ultracode ? ULTRACODE : '.json'))
+  const file = join(statsDir(), `${randomUUID()}${ultracode ? MARKS.ultracode : ''}${model === PLANNER ? MARKS.planner : ''}.json`)
   const own: unknown = await readFile(join(await configDir(), 'settings.json'), 'utf8')
     .then((t) => JSON.parse(t).statusLine?.command, () => undefined)
   const save = `cat > ${quote(`${file}.tmp`)} && mv -f ${quote(`${file}.tmp`)} ${quote(file)}`
@@ -107,7 +108,7 @@ export async function stats(): Promise<SessionStats[]> {
     const at = await stat(path).then((s) => s.mtimeMs, () => 0)
     if (Date.now() - at > 14 * 86400000) return void (await rm(path, { force: true }))
     const s = parseStats(await readFile(path, 'utf8').catch(() => ''), at)
-    return s && { ...s, ultracode: f.endsWith(ULTRACODE) }
+    return s && { ...s, ultracode: f.includes(MARKS.ultracode), planner: f.includes(MARKS.planner) }
   }))
   const latest = new Map<string, SessionStats>()
   for (const s of all) if (s && s.at >= (latest.get(s.sessionId)?.at ?? 0)) latest.set(s.sessionId, s)

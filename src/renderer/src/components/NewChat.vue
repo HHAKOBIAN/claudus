@@ -5,6 +5,8 @@ import { byValue, LEVELS } from '../../../shared/models'
 import { projectOf } from '../../../shared/sessions'
 import type { PastChat } from '../../../shared/types'
 import { account } from '../account'
+import { act } from '../actions'
+import { day } from '../archive'
 import { canRemote, composer, draft, moveChat, options, pick } from '../chat'
 import { models } from '../models'
 import { tip } from '../keys'
@@ -53,11 +55,6 @@ watch(() => state.folder, async (at) => {
 const earlier = computed(() => past.value.filter((p) => !state.sessions.some((s) => s.sessionId === p.sessionId)))
 const found = computed(() => earlier.value.filter((p) => p.title.toLowerCase().includes(find.value.trim().toLowerCase())))
 const shown = computed(() => (more.value || find.value ? found.value : found.value.slice(0, 6)))
-function day(at: number): string {
-  const d = new Date(at)
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000)
-  return days <= 0 ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { day: 'numeric', month: 'short' })
-}
 </script>
 
 <template>
@@ -66,7 +63,7 @@ function day(at: number): string {
       <h2>New chat in {{ base(state.folder ?? '') }}</h2>
       <div v-if="!draft.text" class="from" role="group" aria-label="Start from"><button v-for="t in templates" :key="t.from + t.title" type="button" class="btn" :title="[t.about, t.from && `From ${t.from}`].filter(Boolean).join('. ')" @click="fill(t)">{{ t.title }}</button></div>
       <section v-if="earlier.length" aria-label="Earlier chats">
-        <header><h3>Earlier chats</h3><input v-if="earlier.length > 6" v-model="find" type="text" placeholder="Find a chat" aria-label="Find a chat" /></header>
+        <header><h3>Earlier chats</h3><button class="btn quiet" :title="tip('Search in what was said, in all chats', 'search')" @click="act('search')"><Icon name="search" />Search in all chats</button><input v-if="earlier.length > 6" v-model="find" type="text" placeholder="Find a chat" aria-label="Find a chat" /></header>
         <button v-for="p in shown" :key="p.sessionId" class="past" :title="p.cwd" @click="openPast(p)"><span class="ellipsis">{{ p.title }}</span><span class="dim">{{ day(p.at) }}</span></button>
         <p v-if="find && !found.length" class="dim none">No chat with this name.</p>
         <button v-if="!find && !more && earlier.length > 6" class="dim all" @click="more = true">Show all {{ earlier.length }}</button>
@@ -97,10 +94,12 @@ function day(at: number): string {
 /* Close to the message, like the end of a conversation. */
 .in { display: grid; gap: 14px; width: 100%; max-width: 860px; margin: auto auto 0; padding: 20px 20px 14px; }
 h2 { font-size: 18px; font-weight: 600; color: var(--strong); }
-h3 { color: var(--dim); font-size: 12px; }
+h3 { flex: 1; color: var(--dim); font-size: 12px; }
+header .btn { height: 26px; font-size: 12px; }
+header .btn:last-child { margin-right: -9px; }
 .from { display: flex; flex-wrap: wrap; gap: 6px; }
 section { order: -1; }
-section header { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 0 2px; }
+section header { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 0 2px; }
 section input { width: 180px !important; height: 26px; }
 .past { display: flex; justify-content: space-between; gap: 14px; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border-radius: 7px; }
 .past:hover { background: var(--hover); color: var(--strong); }

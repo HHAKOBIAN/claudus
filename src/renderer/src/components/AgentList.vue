@@ -97,7 +97,7 @@ const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf
 <template>
   <nav class="agents island" aria-label="Agents">
     <div class="top">
-      <button class="btn new" :title="tip('New chat', 'new-chat')" @click="act('new-chat')"><Icon name="plus" />New chat</button>
+      <div class="first"><button class="btn new" :title="tip('New chat', 'new-chat')" @click="act('new-chat')"><Icon name="plus" />New chat</button><button class="btn find" :title="tip('Search in all chats', 'search')" aria-label="Search in all chats" @click="act('search')"><Icon name="search" /></button></div>
       <div v-if="project && (elsewhere.length || state.only)" class="scope" role="group" aria-label="Agents in this list">
         <button :aria-pressed="state.only" :title="`Only agents and subagents of ${base(project)}`" @click="state.only = true">This project</button>
         <button :aria-pressed="!state.only" :title="hidden ? 'An agent of another project needs you' : 'This project first, the others under it'" @click="state.only = false">All projects<span v-if="hidden" class="dot needs" /></button>
@@ -167,7 +167,9 @@ const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf
 <style scoped>
 .agents { display: flex; flex-direction: column; }
 .top { display: grid; gap: 6px; padding: 8px 8px 2px; }
-.new { width: 100%; }
+.first { display: flex; gap: 6px; }
+.new { flex: 1; }
+.find { width: 32px; padding: 0; color: var(--dim); }
 .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 8px; background: var(--control); }
 .scope button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 24px; border-radius: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; }
 .scope button:hover { color: var(--strong); }
