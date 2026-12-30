@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { open } from './world.mjs'
 
 const w = await open('chats')
-const { page, step, until, agent, menu, sent, dispatched, log, shot, repo } = w
+const { page, step, until, agent, menu, sent, dispatched, log, shot, repo, at } = w
 const box = page.getByLabel('Message', { exact: true })
 const messages = page.getByRole('log')
 const last = () => log().filter((l) => l.dispatch).at(-1)
@@ -67,6 +68,24 @@ await step('shows the question when Claude Code asks something before it starts'
   await page.locator('.terms.full .xterm:visible').click()
   await page.keyboard.press('Enter')
   await messages.getByText('On it.').waitFor()
+})
+await step('has a chat in the list once while it starts', async () => {
+  const list = page.locator('.agents')
+  const [rows, on] = [list.locator('.row'), list.locator('.row.on')]
+  await menu('new-chat')
+  const before = await rows.count()
+  await box.fill('There is no hurry')
+  await box.press('Enter')
+  await list.getByText('Starting', { exact: true }).waitFor()
+  await until('listed', () => page.evaluate(async () => { await window.api.refresh(); return !document.querySelector('.agents').innerText.includes('Starting') }))
+  assert.equal(await rows.count(), before + 1)
+  // Claude Code is still at it, and the chat on screen is the one that is marked in the list.
+  await page.getByRole('status').filter({ hasText: 'Start' }).waitFor()
+  assert.equal(await on.count(), 1)
+  writeFileSync(at('state/hurry'), '')
+  await messages.getByText('On it.').waitFor()
+  assert.equal(await rows.count(), before + 1)
+  assert.equal(await on.count(), 1)
 })
 await step('opens an earlier chat, and continues it with a message', async () => {
   await menu('new-chat')

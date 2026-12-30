@@ -66,3 +66,25 @@ export function inFolder(path: string, folder: string, windows: boolean): boolea
   const plain = (p: string): string => (windows ? p.replace(/\\/g, '/').toLowerCase() : p).replace(/\/+$/, '') + '/'
   return plain(path).startsWith(plain(folder))
 }
+
+/** A chat that is being started, and the agents that were in the list before it. */
+export interface Start {
+  id: string
+  root: string
+  name: string
+  known: ReadonlySet<string>
+}
+/** The starting chats whose agent is in the list already, with its key. Claude Code lists an agent before it says which one it started. */
+export function arrived(starts: Start[], sessions: Session[], windows: boolean): Map<string, string> {
+  const found = new Map<string, string>()
+  const taken = new Set<string>()
+  // One without a name could be any new agent of the project, so those with a name choose first.
+  for (const p of [...starts].sort((a, b) => Number(!a.name) - Number(!b.name))) {
+    const s = sessions.find((x) => x.kind === 'background' && !p.known.has(keyOf(x)) && !taken.has(keyOf(x)) &&
+      (!p.name || x.name === p.name) && inFolder(projectOf(x.cwd), projectOf(p.root), windows))
+    if (!s) continue
+    taken.add(keyOf(s))
+    found.set(p.id, keyOf(s))
+  }
+  return found
+}

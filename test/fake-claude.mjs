@@ -399,6 +399,8 @@ else if (command === '-p') {
   transcript(s).add('user', args.at(-1).trim())
   transcript(s).add('assistant', [{ type: 'text', text: 'On it.' }])
   statusLine(s, 12)
+  // The list has it now, and Claude Code itself is not done yet. A test says when it is.
+  if (args.at(-1).includes('no hurry')) while (!existsSync(at('hurry'))) await new Promise((r) => setTimeout(r, 50))
   console.log(`${dim('backgrounded')} · ${id}${name ? ` · ${name}` : ''}\n  claude attach ${id}    open in this terminal`)
 } else if (command === 'attach') attach(args[1])
 else {

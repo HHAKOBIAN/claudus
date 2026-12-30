@@ -1,5 +1,5 @@
 import { computed, reactive, watch } from 'vue'
-import { bucketOf, canAttach, displayName, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
+import { arrived, bucketOf, canAttach, displayName, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
@@ -27,6 +27,8 @@ export interface Pane {
   /** A screen such as /usage is open, or a starting agent asks something, so the terminal is shown. */
   peek: boolean
   exit?: number
+  /** For a chat that is being started: the agents that were in the list before it. */
+  known?: Set<string>
   /** What this terminal runs, for one that was opened by a button. */
   task?: Task
   /** The address its server says it has. */
@@ -102,6 +104,11 @@ export const starting = computed(() => {
   const p = activePane.value
   return p?.req.kind === 'dispatch' && p.exit === undefined && !p.peek ? { id: p.id, req: p.req } : null
 })
+/** Agents in the list whose start is not over yet, by the terminal that starts them. */
+export const joined = computed(() => arrived(
+  state.panes.flatMap((p) => (p.req.kind === 'dispatch' && p.known && !p.exit ? [{ id: p.id, root: p.root, name: p.req.name, known: p.known }] : [])),
+  state.sessions, window.api.platform === 'win32'
+))
 export const within = (path: string, folder: string): boolean => inFolder(path, folder, window.api.platform === 'win32')
 /** The project on screen. An agent in a subfolder of the open folder belongs to that folder. */
 export const project = computed(() => {
@@ -238,6 +245,7 @@ function showExtra(pane: Pane): void {
 /** Starts an agent, or continues an earlier conversation as one. */
 export function dispatch(at: string, agent: NewAgent, resume?: { sessionId: string; copy: boolean }): void {
   const pane = addPane({ kind: 'dispatch', root: at, ...agent, resume }, agent.name || 'Starting', at)
+  if (state.loaded) pane.known = new Set(state.sessions.map(keyOf))
   showExtra(pane)
   void watchStart(pane)
 }

@@ -17,7 +17,7 @@ import { MANIFEST, parseManifest, repoUrl, toId } from '../src/shared/extensions
 import { rank } from '../src/shared/fuzzy'
 import { beside, type Box } from '../src/shared/place'
 import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
-import { bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
+import { arrived, bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
 import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
@@ -55,6 +55,19 @@ describe('sessions', () => {
   it('reads the id printed by claude --bg', () => {
     expect(dispatchedId('Starting background service…\n\x1b[2mbackgrounded\x1b[0m · 7c5dcf5d · fix')).toBe('7c5dcf5d')
     expect(dispatchedId('Workspace not trusted')).toBeUndefined()
+  })
+  it('knows which agent in the list is the one that is being started', () => {
+    const known = new Set(['old'])
+    const start = (id: string, name = '', root = '/r'): Parameters<typeof arrived>[0][0] => ({ id, root, name, known })
+    const found = (starts: Parameters<typeof arrived>[0], ...all: Partial<Session>[]): object => Object.fromEntries(arrived(starts, all.map(s), false))
+    expect(found([start('p1')], { id: 'old' })).toEqual({})
+    expect(found([start('p1')], { id: 'old' }, { id: 'new' })).toEqual({ p1: 'new' })
+    expect(found([start('p1')], { id: 'new', cwd: '/r/.claude/worktrees/x' })).toEqual({ p1: 'new' })
+    expect(found([start('p1')], { id: 'new', cwd: '/other' }, { id: 'mine', kind: 'interactive' })).toEqual({})
+    expect(found([start('p1', 'Setup check')], { id: 'new', name: 'Something else' })).toEqual({})
+    // Two at once: each agent belongs to one start, and a name tells which.
+    expect(found([start('p1'), start('p2')], { id: 'a' })).toEqual({ p1: 'a' })
+    expect(found([start('p1'), start('p2', 'Tests')], { id: 'a', name: 'Tests' }, { id: 'b' })).toEqual({ p1: 'b', p2: 'a' })
   })
   it('rejects output that is not a list', () => expect(() => parseSessions('{}')).toThrow())
   it('says in words why an agent waits', () => {

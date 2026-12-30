@@ -6,7 +6,7 @@ import { now } from '../account'
 import { newChat } from '../chat'
 import { pathMenu } from '../paths'
 import { extensions } from '../settings'
-import { closePane, elsewhere, endChat, forgetFolder, inProject, listed, openFolder, openSubagent, project, select, state } from '../store'
+import { closePane, elsewhere, endChat, forgetFolder, inProject, joined, listed, openFolder, openSubagent, project, select, state } from '../store'
 import { openProject, openWindow } from '../windows'
 import Icon from './Icon.vue'
 
@@ -22,7 +22,7 @@ function part(id: Part, title: string, mine: (cwd: string) => boolean) {
   const list = listed.value.filter((s) => mine(s.cwd) && matches(s))
   return {
     id, title,
-    extras: state.panes.filter((p) => !p.agent && mine(p.root)),
+    extras: state.panes.filter((p) => !p.agent && !joined.value.has(p.id) && mine(p.root)),
     groups: (Object.keys(TITLES) as Bucket[]).map((b) => ({ bucket: b, list: list.filter((s) => bucketOf(s) === b) })).filter((g) => g.list.length)
   }
 }
@@ -34,6 +34,8 @@ const parts = computed(() => {
   return [part('here', base(project.value), inProject), ...(others.groups.length || others.extras.length ? [others] : [])]
 })
 const isOpen = (id: Part, b: Bucket, list: Session[]): boolean => b !== 'ended' || showEnded.value[id] || !!find.value || list.some((s) => keyOf(s) === state.selected)
+/** A chat that is still starting is on screen through the terminal that starts it. */
+const isShown = (s: Session): boolean => (state.activeExtra ? joined.value.get(state.activeExtra) : state.selected) === keyOf(s)
 const asks = computed(() => extensions.value.filter((e) => e.error || e.asks.length).length)
 
 const minutes = (t: number): number => Math.max(0, Math.floor((now.value - t) / 60000))
@@ -113,7 +115,7 @@ const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
           <h3 v-if="g.bucket !== 'ended'" :class="g.bucket" :title="ABOUT[g.bucket]">{{ TITLES[g.bucket] }} <span>{{ g.list.length }}</span></h3>
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
-            <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: !state.activeExtra && state.selected === keyOf(s) }">
+            <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: isShown(s) }">
               <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
