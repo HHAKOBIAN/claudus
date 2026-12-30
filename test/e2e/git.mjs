@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { open } from './world.mjs'
 
@@ -85,6 +85,54 @@ await step('commits the rest when a chosen file is gone meanwhile', async () => 
   writeFileSync(join(tree, 'src/rest.ts'), 'rest\n')
   assert.equal((await commit('src/gone.ts', 'src/rest.ts')).error, undefined)
   assert.deepEqual(inCommit(tree), ['src/rest.ts'])
+})
+await step('does what was clicked while git was still busy, in that order', async () => {
+  const hook = join(repo, '.git/hooks/pre-commit')
+  const undo = async (name) => {
+    await page.locator('.change', { hasText: name }).hover()
+    await page.getByRole('button', { name: `Undo the changes to src/${name}` }).click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  }
+  // link.txt is still there from before, and stays.
+  const left = () => dirty(tree).filter((l) => !l.includes('link.txt'))
+  const leaveOut = (path) => page.getByRole('checkbox', { name: `Commit ${path}` }).click()
+  for (const name of ['one.ts', 'two.ts', 'three.ts']) writeFileSync(join(tree, 'src', name), 'new\n')
+  for (const path of ['link.txt', 'src/two.ts', 'src/three.ts']) await leaveOut(path)
+  // The hook waits, so git is busy for as long as the test wants.
+  const waits = (end) => writeFileSync(hook, `#!/bin/sh\nwhile [ ! -f "$(git rev-parse --git-dir)/go-on" ]; do sleep 0.1; done\n${end}\n`)
+  const goOn = join(git(tree, 'rev-parse', '--absolute-git-dir').trim(), 'go-on')
+  waits('exit 0')
+  await words.fill('One')
+  await page.getByRole('button', { name: 'Commit 1 file', exact: true }).click()
+  await page.getByRole('button', { name: 'Committing…' }).waitFor()
+  await undo('two.ts')
+  await undo('three.ts')
+  await page.getByText('Git is still busy. This comes right after.').waitFor()
+  assert.ok(existsSync(join(tree, 'src/two.ts')))
+  writeFileSync(goOn, '')
+  await until('all done', () => left().length === 0)
+  assert.equal(subject(tree), 'One')
+  assert.deepEqual(inCommit(tree), ['src/one.ts'])
+  // When the first one fails, the next is not done, and Claudus says so.
+  rmSync(goOn)
+  waits('echo "lint: not today" >&2; exit 1')
+  for (const name of ['four.ts', 'five.ts']) writeFileSync(join(tree, 'src', name), 'new\n')
+  for (const path of ['link.txt', 'src/five.ts']) await leaveOut(path)
+  await words.fill('Four')
+  await page.getByRole('button', { name: 'Commit 1 file', exact: true }).click()
+  await page.getByRole('button', { name: 'Committing…' }).waitFor()
+  await undo('five.ts')
+  writeFileSync(goOn, '')
+  await page.getByText('so this one was not done').waitFor()
+  await panel.getByText('lint: not today').waitFor()
+  assert.equal(left().length, 2)
+  await panel.getByRole('button', { name: 'Dismiss' }).click()
+  rmSync(hook)
+  await undo('five.ts')
+  await until('deleted', () => left().length === 1)
+  await undo('four.ts')
+  await until('clean', () => left().length === 0)
+  await words.fill('')
 })
 await step('pulls what someone else pushed', async () => {
   git(w.base, 'clone', '-q', at('remote.git'), at('other'))

@@ -10,10 +10,39 @@ export const nextCommit = (): { message: string; without: string[] } => (prepare
 /** Filled in by the panels, so menus and commands can get there. */
 export const go = { message: (): void => {}, branches: (): void => {} }
 
-/** Runs one git action in the folder on screen, and shows what git said if it did not work. */
+interface Job { at: string; key: string; end: Promise<boolean> }
+/** What git does now and what comes after it, in the order of the clicks. */
+const jobs: Job[] = []
+
+/** Runs a git action in the folder on screen, after those that were clicked before it. */
 export async function run(what: GitAct, done = ''): Promise<boolean> {
   const at = root.value
-  if (!at || state.doing) return false
+  const key = JSON.stringify(what)
+  // A double click means the action once.
+  if (!at || jobs.some((j) => j.at === at && j.key === key)) return false
+  const start = (): Promise<boolean> => act(at, what, done)
+  const before = jobs.at(-1)
+  const job: Job = { at, key, end: before ? after(before, at, start) : start() }
+  jobs.push(job)
+  try {
+    return await job.end
+  } finally {
+    jobs.splice(jobs.indexOf(job), 1)
+  }
+}
+async function after(before: Job, at: string, start: () => Promise<boolean>): Promise<boolean> {
+  const slow = setTimeout(() => toast('Git is still busy. This comes right after.'), 700)
+  const worked = await before.end
+  clearTimeout(slow)
+  if (worked || before.at !== at) return start()
+  // What git said stays on screen. The click was meant for a folder where the step before had worked.
+  toast('The git step before this one did not work, so this one was not done.')
+  return false
+}
+
+/** Does it, and shows what git said if it did not work. */
+async function act(at: string, what: GitAct, done: string): Promise<boolean> {
+  const had = root.value === at ? state.repo.conflicts : 0
   state.doing = what.do
   state.repoError = ''
   try {
@@ -30,7 +59,7 @@ export async function run(what: GitAct, done = ''): Promise<boolean> {
       return false
     }
     if (done) toast(done)
-    return !status.conflicts
+    return status.conflicts <= had
   } catch (e) {
     if (root.value === at) {
       state.repoError = message(e)
