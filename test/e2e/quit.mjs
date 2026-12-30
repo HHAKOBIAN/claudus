@@ -9,7 +9,7 @@ const { how, step, repo } = w
 const windows = process.platform === 'win32'
 
 /** Starts the app without a debugger, because one that is connected changes how the app ends. Then opens terminals and quits. */
-async function quitWith(waits) {
+async function quitWith(waits, { first = '', rest = windows ? 2500 : 500, exits = windows } = {}) {
   const app = spawn(how.executablePath, ['--remote-debugging-port=0', ...how.args], { env: how.env, stdio: ['ignore', 'ignore', 'pipe'] })
   const ended = new Promise((r) => app.once('exit', (code, signal) => r(signal ?? code)))
   const late = new Promise((r) => setTimeout(() => r('still open'), 30000 * Number(process.env.E2E_PATIENCE ?? 1)).unref())
@@ -31,12 +31,16 @@ async function quitWith(waits) {
         if (window.api.platform !== 'win32') await window.api.ptyInput(`q${i}`, `trap 'sleep ${wait}; exit' HUP; while :; do sleep 0.01; done\r`)
       }
     }, [repo, waits])
-    await page.waitForTimeout(windows ? 2500 : 500)
+    if (first) {
+      await page.waitForTimeout(2500)
+      await page.evaluate((text) => window.api.ptyInput('q0', `${text}\r`), first)
+    }
+    await page.waitForTimeout(rest)
     // Windows has no signal that asks a program to end. There, some terminals end by themselves while the window closes.
-    if (windows) await page.evaluate((n) => {
-      for (let i = 0; i < n; i += 2) void window.api.ptyInput(`q${i}`, 'exit\r')
+    if (windows) await page.evaluate(([n, exits]) => {
+      for (let i = 0; exits && i < n; i += 2) void window.api.ptyInput(`q${i}`, 'exit\r')
       setTimeout(() => window.close(), 30 * n)
-    }, waits.length).catch(() => {})
+    }, [waits.length, exits]).catch(() => {})
     else app.kill('SIGTERM')
     return await Promise.race([ended, late])
   } finally { app.kill('SIGKILL') }
@@ -46,6 +50,13 @@ await new Promise((r) => { w.app.process().once('exit', r); w.app.close().catch(
 if (windows) {
   await step('quits while several terminals end at the same time', async () => {
     for (let i = 0; i < 6; i++) assert.equal(await quitWith(Array(2 + i).fill(0)), 0)
+  })
+  await step('quits when its terminals have only just been opened', async () => {
+    for (let i = 0; i < 3; i++) assert.equal(await quitWith([0, 0, 0], { rest: 60 * i, exits: false }), 0)
+  })
+  await step('quits when a program in a terminal does not want to end', async () => {
+    const first = `node -e "process.on('SIGHUP', () => {}); process.on('SIGINT', () => {}); setTimeout(() => {}, 60000)"`
+    assert.equal(await quitWith([0, 0], { first, exits: false }), 0)
   })
 } else {
   await step('quits while programs in its terminals are still ending', async () => {

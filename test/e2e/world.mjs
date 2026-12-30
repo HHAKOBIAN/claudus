@@ -151,6 +151,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     for (let i = 0; i < 100 * patience; i++) { if (await fn()) return; await page.waitForTimeout(80) }
     throw new Error(`Timed out: ${what}`)
   }
+  // An app that hangs answers nothing, and then the test would wait too, without a word about it.
+  const soon = (asked, ms = 5000) => Promise.race([asked.catch(() => ''), new Promise((r) => setTimeout(r, ms, '(no answer)'))])
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
   const kill = () => electron.kill('SIGKILL')
   let steps = 0
@@ -203,13 +205,13 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
         steps++
         console.log('ok   ', name)
       } catch (e) {
-        await shot(`failure-${part}`).catch(() => {})
+        await soon(shot(`failure-${part}`), 25000)
         // The picture stays on the computer that made it, and often that is one nobody can look at.
-        const texts = (what) => page.locator(what).filter({ visible: true }).allInnerTexts().then((all) => all.map((t) => t.replace(/\s*\n\s*\n+/g, '\n').trim()).join('\n---\n'), () => '')
+        const texts = (what) => soon(page.locator(what).filter({ visible: true }).allInnerTexts().then((all) => all.map((t) => t.replace(/\s*\n\s*\n+/g, '\n').trim()).join('\n---\n')))
         let seen = await texts('.toast, .card')
         // A question in the chat hides the screen it comes from.
-        await page.getByRole('button', { name: "Show Claude Code's screen" }).click({ timeout: 1000 }).catch(() => {})
-        await page.waitForTimeout(600).catch(() => {})
+        await soon(page.getByRole('button', { name: "Show Claude Code's screen" }).click({ timeout: 1000 }))
+        await new Promise((r) => setTimeout(r, 600))
         seen += `\n--- screen\n${(await texts('.terms.dock .xterm-rows')).slice(-3000)}\n--- last keys\n${log().filter((l) => l.to).slice(-20).map((l) => JSON.stringify(l.data)).join(' ')}`
         console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nOn screen: ${seen}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
         // Closing it the normal way could wait forever on a question about unsaved changes.
@@ -219,10 +221,13 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     },
     async close() {
       await w.step('has no errors in the console', () => assert.deepEqual(problems.filter((p) => !w.expected.some((e) => e.test(p))), []))
+      await sayHowItEnds(app)
       await w.step('quits cleanly, also with agents and terminals open', async () => {
         const ended = new Promise((r) => electron.once('exit', (code, signal) => r(signal ?? code)))
         app.close().catch(() => {})
-        assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(() => r('still open'), 6000 * patience))]), 0)
+        const how = await Promise.race([ended, new Promise((r) => setTimeout(() => r('still open'), 6000 * patience))])
+        if (how === 'still open') console.error(threads(electron.pid))
+        assert.equal(how, 0)
       })
       kill()
       rmSync(base, { recursive: true, force: true, maxRetries: 3 })
@@ -232,6 +237,30 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   }
   return w
 }
+
+/** When the app doesn't end, its last words say how far it came. */
+export const sayHowItEnds = (app) => app.evaluate(({ app }) => {
+  const from = Date.now()
+  const say = (what) => console.error(`[end] ${what} after ${Date.now() - from} ms`)
+  for (const e of ['before-quit', 'window-all-closed', 'will-quit', 'quit']) app.on(e, () => say(e))
+  app.on('browser-window-created', () => say('a new window'))
+  process.on('exit', () => say('exit'))
+  if (process.platform !== 'win32') return
+  // Ending a terminal is a call into Windows, on the thread that everything else waits for.
+  const { createRequire } = process.getBuiltinModule('node:module')
+  const { WindowsPtyAgent } = createRequire(`${app.getAppPath()}/package.json`)('node-pty/lib/windowsPtyAgent.js')
+  const kill = WindowsPtyAgent.prototype.kill
+  WindowsPtyAgent.prototype.kill = function () {
+    say(`terminal ${this._innerPid}: ends, ${this._pendingPtyInfo ? 'not connected yet' : 'connected'}`)
+    kill.call(this)
+    say(`terminal ${this._innerPid}: told`)
+  }
+  const gone = WindowsPtyAgent.prototype._$onProcessExit
+  WindowsPtyAgent.prototype._$onProcessExit = function (code) {
+    say(`terminal ${this._innerPid}: gone with ${code}`)
+    gone.call(this, code)
+  }
+})
 
 /** Subagents of this agent: one still works and has one of its own, one is done. */
 export function helpers(state, s, cwd) {

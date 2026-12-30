@@ -1,0 +1,55 @@
+# Quits the installed app on Windows many times, and shows where it waits when it hangs. Only by hand.
+name: Quit again and again
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: { description: How long, default: '15' }
+permissions:
+  contents: read
+jobs:
+  quit:
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [all, shortcuts, mixed, again]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run: { shell: pwsh }
+    env: { FAKE_CLAUDE: test/claude.exe, E2E_PATIENCE: 3, E2E_LIMIT: 600, THREADS: full, MINUTES: '${{ inputs.minutes }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - name: A debugger
+        run: |
+          $cdb = "${env:ProgramFiles(x86)}/Windows Kits/10/Debuggers/x64/cdb.exe"
+          if (!(Test-Path $cdb)) {
+            $setup = "$env:RUNNER_TEMP/winsdksetup.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2382321' -OutFile $setup
+            $by = Get-AuthenticodeSignature $setup
+            if ($by.Status -ne 'Valid' -or $by.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not from Microsoft' }
+            Start-Process -Wait $setup -ArgumentList '/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'
+          }
+          & $cdb -version
+      - run: npm ci
+      - run: npm run dist -- --publish never
+      - run: node scripts/speech.mjs model
+      - run: |
+          npx --yes bun@1.5.0 build --compile test/fake-claude.mjs --outfile test/claude.exe
+          Start-Process -Wait dist/Claudus-windows-setup.exe /S
+          "CLAUDUS_APP=$env:LOCALAPPDATA/Programs/claudus/Claudus.exe" >> $env:GITHUB_ENV
+      # As in a release.
+      - if: matrix.how == 'all'
+        run: node test/e2e.mjs
+      - if: matrix.how == 'shortcuts'
+        run: node test/e2e.mjs (@('shortcuts') * 12)
+      - if: matrix.how == 'mixed'
+        run: node test/e2e.mjs (@('updates', 'quit', 'shortcuts', 'extensions', 'tools', 'shortcuts') * 3)
+      # Two at once, so that they get in each other's way.
+      - if: matrix.how == 'again'
+        run: |
+          $all = 1..2 | ForEach-Object { Start-Process node "test/quit-again.mjs $env:MINUTES" -NoNewWindow -PassThru -RedirectStandardOutput "again-$_.log" -RedirectStandardError "again-$_.err" }
+          $all | ForEach-Object { $_.Handle | Out-Null; $_.WaitForExit() }
+          Get-Content again-*.log, again-*.err
+          if ($all | Where-Object { $_.ExitCode -ne 0 }) { exit 1 }
