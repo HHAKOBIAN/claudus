@@ -58,8 +58,9 @@ const facts = (t: Todo): string => [t.state === 'in_progress' ? countText(t) : '
 </template>
 
 <style scoped>
-.tasks { flex: none; width: calc(100% - 16px); max-width: 844px; margin: 0 auto 6px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--panel) 45%, var(--raised)); font-size: 12px; container-type: inline-size; }
-.head { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 13px 0 9px; border-radius: 10px; }
+/* In a low window the list gives its room to the message box, down to its first line. */
+.tasks { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 34px; overflow: hidden; width: calc(100% - 16px); max-width: 844px; margin: 0 auto 6px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--panel) 45%, var(--raised)); font-size: 12px; container-type: inline-size; }
+.head { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; height: 32px; padding: 0 13px 0 9px; border-radius: 10px; }
 .head:hover .count, .head:hover .chev { color: var(--strong); }
 .chev { width: 12px; height: 12px; flex: none; color: var(--dim); transition: transform .15s; }
 .chev.down { transform: rotate(90deg); }
@@ -71,7 +72,7 @@ const facts = (t: Todo): string => [t.state === 'in_progress' ? countText(t) : '
 /* It has been started, also when nothing is counted yet. */
 .pieces .in_progress { background: color-mix(in srgb, var(--control-hover) 62%, var(--accent)); }
 
-ul { display: grid; gap: 9px; max-height: min(36vh, 250px); overflow-y: auto; padding: 2px 13px 11px 9px; }
+ul { display: grid; gap: 9px; min-height: 0; max-height: min(36vh, 250px); overflow-y: auto; padding: 2px 13px 11px 9px; }
 li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; color: var(--dim); }
 .next { padding: 0 13px 10px 33px; color: var(--dim); }
 .mark { width: 15px; height: 15px; fill: none; stroke: var(--control-hover); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; align-self: start; margin-top: 1px; }

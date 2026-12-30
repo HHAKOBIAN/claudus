@@ -216,7 +216,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 </template>
 
 <style scoped>
-.chat { position: relative; flex: 1; min-height: 0; }
+.chat { position: relative; flex: 1; min-height: 0; container-type: size; }
 .scroll { height: 100%; overflow-y: auto; outline: none; }
 .inner { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 8px; max-width: 860px; margin: 0 auto; }
 .inner > * { flex: none; }
@@ -241,6 +241,8 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .more { color: var(--accent); }
 .busy { display: flex; align-items: center; gap: 8px; color: var(--dim); }
 .end { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); box-shadow: 0 4px 16px #0004; }
+/* With no room for it, it would cover the bar above. */
+@container (max-height: 44px) { .end { display: none; } }
 </style>
 
 <style>

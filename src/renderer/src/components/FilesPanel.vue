@@ -61,7 +61,8 @@ function pick(e: Event): void {
 </template>
 
 <style scoped>
-.files { display: flex; flex-direction: column; }
+/* It only scrolls as a whole when the window is too low for everything in it. */
+.files { display: flex; flex-direction: column; overflow: hidden auto; }
 header { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 6px 4px; flex: none; }
 header button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); white-space: nowrap; }
 header button:hover { background: var(--hover); }

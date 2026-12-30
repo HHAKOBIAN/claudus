@@ -165,7 +165,9 @@ onMounted(() => el.value?.focus({ preventScroll: true }))
 </template>
 
 <style scoped>
-.card { flex: none; display: flex; flex-direction: column; gap: 8px; width: calc(100% - 16px); max-width: 844px; max-height: 70%; margin: 0 auto 8px; padding: 8px; overflow-y: auto; outline: none; background: var(--raised); border: 1px solid color-mix(in srgb, var(--line) 50%, var(--needs)); border-radius: 12px; }
+.card { flex: 0 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 90px; width: calc(100% - 16px); max-width: 844px; max-height: 70%; margin: 0 auto 8px; padding: 8px; overflow-y: auto; outline: none; background: var(--raised); border: 1px solid color-mix(in srgb, var(--line) 50%, var(--needs)); border-radius: 12px; }
+/* The card scrolls. Nothing in it gets squeezed, least of all the command someone says yes to. */
+.card > * { flex: none; }
 header { display: flex; align-items: center; gap: 8px; padding-left: 6px; }
 header strong { flex: 1; font-weight: 600; color: var(--needs); }
 .parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px; }

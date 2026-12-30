@@ -103,8 +103,9 @@ async function discard(c: Change): Promise<void> {
 </template>
 
 <style scoped>
-.changes { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.scroll { flex: 1; min-height: 60px; overflow-y: auto; padding: 2px 6px 10px; }
+/* Never lower than the box for the message with its buttons. Only the list above it gets smaller. */
+.changes { display: flex; flex-direction: column; flex: 1; min-height: min-content; }
+.scroll { flex: 1 1 0px; min-height: 60px; overflow-y: auto; padding: 2px 6px 10px; }
 .note { padding: 8px 8px; color: var(--dim); }
 input[type='checkbox'] { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .all { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; font-size: 12px; }

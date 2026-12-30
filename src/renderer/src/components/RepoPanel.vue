@@ -85,7 +85,8 @@ const calm = computed(() => !state.repo.unfinished && !state.repo.conflicts)
 </template>
 
 <style scoped>
-.repo { flex: none; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
+/* In a low window it gives its room away, down to its title. */
+.repo { flex: 0 1 auto; min-height: 37px; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
 header { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; }
 .title { display: flex; align-items: center; gap: 6px; flex: 1 0 auto; max-width: 60%; min-width: 0; height: 28px; }
 .branch { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 26px; padding: 0 6px; border-radius: 7px; font-size: 12px; color: var(--dim); }
