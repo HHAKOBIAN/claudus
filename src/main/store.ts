@@ -21,7 +21,7 @@ export function writeJson(file: string, value: unknown): void {
     writeFileSync(next, text)
     renameSync(next, file)
   } catch {
-    // On Windows, another program can hold or take the new file for a moment, such as a virus scanner.
+    // On Windows, this can fail while another program looks at the new file, such as a virus scanner.
     writeFileSync(file, text)
     rmSync(next, { force: true })
   }

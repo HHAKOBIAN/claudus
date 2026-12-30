@@ -237,7 +237,8 @@ if (!mac) await step('opens a window here when the app is started a second time'
     await inList(byTitle['shop-api - Claudus'], 'Price currency').waitFor()
     assert.deepEqual(await next.evaluate(({ BrowserWindow }) => Object.fromEntries(BrowserWindow.getAllWindows().map((x) => [x.getTitle(), x.getNormalBounds()]))), bounds)
     console.log('ok    opens the same windows at the next start')
-    // The app can be told to quit while a window is gone and has not said so yet. An error there opens a box that holds it up.
+    // Playwright quits through the debugger, which can interrupt the app while a window is gone and not yet handled. That hung
+    // on Windows now and then. Here it happens every time.
     assert.equal(await next.evaluate(({ app, BrowserWindow }) => new Promise((r) => {
       const x = BrowserWindow.getAllWindows().find((x) => x.getTitle().startsWith('web-shop'))
       x.prependListener('closed', () => {

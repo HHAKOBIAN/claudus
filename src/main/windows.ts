@@ -27,7 +27,10 @@ export type Start = Partial<Pick<Win, 'folder' | 'only' | 'agent'>> & { bounds?:
 const mac = process.platform === 'darwin'
 /** The one that was used last comes first. */
 let open: Win[] = []
-/** A window is gone a moment before it says that it has closed. Asking it anything then is an error that holds up the whole app. */
+/**
+ * A window is gone just before "closed" is handled. The debugger of the tests can get in between and quit the app there. Asking
+ * that window anything is an error then, and the box it opens holds up the whole app.
+ */
 const here = (): Win[] => open.filter((w) => !w.win.isDestroyed())
 export const all = (): readonly Win[] => here()
 export const last = (): Win | undefined => here()[0]
