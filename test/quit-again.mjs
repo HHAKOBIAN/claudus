@@ -1,5 +1,5 @@
 // Opens chats, a terminal and a second window, and quits, again and again. For a fault that shows once in many hundred times.
-// node test/quit-again.mjs <minutes>
+// node test/quit-again.mjs <minutes>. SOON=1: always right after the second window has closed.
 import { rmSync } from 'node:fs'
 import { threads } from './e2e/threads.mjs'
 import { open, sayHowItEnds } from './e2e/world.mjs'
@@ -8,6 +8,7 @@ const until = Date.now() + Number(process.argv[2] ?? 1) * 60000
 let times = 0
 let longest = 0
 while (Date.now() < until) {
+  if (process.env.SOON) times = Math.ceil(times / 4) * 4
   const w = await open(`again-${process.pid}`)
   const { app, page, agent } = w
   const electron = app.process()
@@ -31,7 +32,7 @@ while (Date.now() < until) {
     await Promise.all([second.waitForEvent('close'), second.evaluate(() => setTimeout(() => window.close(), 0)).catch(() => {})])
   }
   // At different moments of what goes on in the background.
-  await page.waitForTimeout([0, 40, 200, 900][times % 4])
+  if (times % 4) await page.waitForTimeout([0, 40, 200, 900][times % 4])
   if (process.env.SAY_END) await sayHowItEnds(app)
   const from = Date.now()
   const ended = new Promise((r) => electron.once('exit', (code, signal) => r(signal ?? code)))
@@ -39,7 +40,7 @@ while (Date.now() < until) {
   const how = await Promise.race([ended, new Promise((r) => setTimeout(r, 40000, 'still open'))])
   times++
   longest = Math.max(longest, Date.now() - from)
-  if (how !== 0) {
+  if (how !== 0 || w.broken.length) {
     console.log(`Time ${times}: ${how}\n${said}\n${how === 'still open' ? threads(electron.pid) : ''}`)
     electron.kill('SIGKILL')
     process.exit(1)

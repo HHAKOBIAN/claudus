@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [all, all again, shortcuts, mixed, again]
+        how: [all, shortcuts, mixed, again, soon 1, soon 2, soon 3]
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -57,7 +57,8 @@ jobs:
       - if: matrix.how == 'mixed'
         run: node test/e2e.mjs (@('updates', 'quit', 'shortcuts', 'extensions', 'tools', 'shortcuts') * 3)
       # Two at once, so that they get in each other's way.
-      - if: matrix.how == 'again'
+      - if: matrix.how == 'again' || startsWith(matrix.how, 'soon')
+        env: { SOON: "${{ startsWith(matrix.how, 'soon') && '1' || '' }}" }
         run: |
           $all = 1..2 | ForEach-Object { Start-Process node "test/quit-again.mjs $env:MINUTES" -NoNewWindow -PassThru -RedirectStandardOutput "again-$_.log" -RedirectStandardError "again-$_.err" }
           $all | ForEach-Object { $_.Handle | Out-Null; $_.WaitForExit() }

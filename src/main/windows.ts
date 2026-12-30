@@ -31,8 +31,10 @@ export const all = (): readonly Win[] => open
 export const last = (): Win | undefined => open[0]
 export const of = (contents: WebContents): Win | undefined => open.find((w) => w.id === contents.id)
 
+/** The page of a window can be gone a moment before the window itself. */
 export function send(w: Win, channel: string, ...args: unknown[]): void {
-  if (!w.win.isDestroyed()) w.win.webContents.send(channel, ...args)
+  const page = w.win.isDestroyed() ? undefined : (w.win.webContents as WebContents | undefined)
+  if (page && !page.isDestroyed()) page.send(channel, ...args)
 }
 export const sendAll = (channel: string, ...args: unknown[]): void => open.forEach((w) => send(w, channel, ...args))
 export const sendOthers = (but: Win, channel: string, ...args: unknown[]): void => open.forEach((w) => { if (w !== but) send(w, channel, ...args) })

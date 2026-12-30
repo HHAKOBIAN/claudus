@@ -102,8 +102,14 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   const app = await _electron.launch(how)
   const electron = app.process()
   let stderr = ''
-  electron.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-3000)))
+  const broken = []
+  electron.stderr?.on('data', (d) => {
+    stderr = (stderr + d).slice(-3000)
+    if (String(d).includes('[main error]')) broken.push(String(d))
+  })
   electron.on('exit', (code, signal) => (stderr += `\n[the app ended: ${signal ?? code}]`))
+  // An error nobody catches opens a box that holds up the whole app until someone clicks it away. Here it is only noted down.
+  await app.evaluate(({ dialog }) => { dialog.showErrorBox = (title, text) => console.error(`[main error] ${title}: ${text}`) })
   const page = await app.firstWindow()
   // So does its file manager: what would open there is only noted down.
   await app.evaluate(({ shell }) => {
@@ -164,7 +170,7 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   const w = {
     /** Errors a test causes on purpose. */
     expected: [],
-    how, app, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
+    how, app, broken, page, base, repo, tree, state, profile, shots, git, gitEnv, problems, log, until, shot, at,
     /** The conversation of "Price currency", and one more answer in it. */
     transcript: talk,
     say: (text) => write('assistant', [{ type: 'text', text }]),
@@ -229,6 +235,7 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
         const how = await Promise.race([ended, new Promise((r) => setTimeout(() => r('still open'), 6000 * patience))])
         if (how === 'still open') console.error(threads(electron.pid))
         assert.equal(how, 0)
+        assert.deepEqual(broken, [])
       })
       kill()
       rmSync(base, { recursive: true, force: true, maxRetries: 3 })

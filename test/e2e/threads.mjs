@@ -15,6 +15,9 @@ const run = (file, args, ms) => {
 export function threads(pid) {
   if (process.platform !== 'win32') return ''
   const left = run('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'claudus|conhost|openconsole|claude|powershell|cmd|electron' } | ForEach-Object { '{0} from {1} {2} {3}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, ('' + $_.CommandLine).Substring(0, [Math]::Min(160, ('' + $_.CommandLine).Length)) }"], 20000)
+  // The test tool starts the app through cmd.exe.
+  const started = run('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ParentProcessId = ${pid}' | Where-Object { $_.Name -notmatch 'conhost' } | Select-Object -First 1).ProcessId`], 20000)
+  pid = Number(started.trim()) || pid
   if (!existsSync(CDB)) return `--- programs\n${left}\n--- no debugger here`
   const look = (symbols, ms) => run(CDB, ['-p', String(pid), '-pv', '-y', symbols, '-c', '.lines -d; ~0kn 50; ~*kn 1a; qd'], ms)
   const system = 'srv*C:\\symbols*https://msdl.microsoft.com/download/symbols'
