@@ -221,7 +221,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     },
     async close() {
       await w.step('has no errors in the console', () => assert.deepEqual(problems.filter((p) => !w.expected.some((e) => e.test(p))), []))
-      await sayHowItEnds(app)
+      // Asking the app anything right before it ends gives it a moment, and that can hide a fault.
+      if (process.env.SAY_END) await sayHowItEnds(app)
       await w.step('quits cleanly, also with agents and terminals open', async () => {
         const ended = new Promise((r) => electron.once('exit', (code, signal) => r(signal ?? code)))
         app.close().catch(() => {})

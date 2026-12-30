@@ -32,7 +32,7 @@ while (Date.now() < until) {
   }
   // At different moments of what goes on in the background.
   await page.waitForTimeout([0, 40, 200, 900][times % 4])
-  await sayHowItEnds(app)
+  if (process.env.SAY_END) await sayHowItEnds(app)
   const from = Date.now()
   const ended = new Promise((r) => electron.once('exit', (code, signal) => r(signal ?? code)))
   app.close().catch(() => {})
