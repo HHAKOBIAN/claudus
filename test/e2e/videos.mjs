@@ -65,6 +65,15 @@ await step('shows the name of the video in the chat, and not what is for Claude'
   assert.equal(await tag('').count(), 0)
   await shot('video-sent')
 })
+/** The recording below is red first and blue then, and so are the pictures of it. */
+async function redThenBlue(text) {
+  assert.ok(text.startsWith('<video name="My recording.webm"'), text)
+  const [sheet] = sheets(text)
+  const { width, colors } = await look(sheet, [[100, 120]])
+  assert.ok(colors[0][0] > 150 && colors[0][2] < 60, `it starts red: ${colors}`)
+  const [last] = (await look(sheet, [[width - 100, 120]])).colors
+  assert.ok(last[2] > 150 && last[0] < 60, `it ends blue: ${last}`)
+}
 await step('reads a recording that does not say how long it is', async () => {
   // Made in the window, as a browser does it.
   const bytes = await page.evaluate(async () => {
@@ -90,14 +99,23 @@ await step('reads a recording that does not say how long it is', async () => {
   assert.match(await tag('My recording.webm').innerText(), /0:0[23], [2-6] pictures/)
   await box.press('Enter')
   await until('sent', () => sent('aaaa1111').length === 2)
-  const text = sent('aaaa1111')[1]
-  assert.ok(text.startsWith('<video name="My recording.webm"'), text)
-  const [sheet] = sheets(text)
-  const { width, colors } = await look(sheet, [[100, 120]])
-  assert.ok(colors[0][0] > 150 && colors[0][2] < 60, `it starts red: ${colors}`)
-  const [last] = (await look(sheet, [[width - 100, 120]])).colors
-  assert.ok(last[2] > 150 && last[0] < 60, `it ends blue: ${last}`)
+  await redThenBlue(sent('aaaa1111')[1])
   await messages.locator('.user', { hasText: 'My recording.webm' }).waitFor()
+})
+await step('waits for the picture itself, also when the browser says too early that it is there', async () => {
+  await page.evaluate(() => {
+    const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+    window.onTime = () => Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', real)
+    // The jump to the very end is only there to learn how long the recording is.
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...real, set(v) { real.set.call(this, v); if (v < 1e6) this.dispatchEvent(new Event('seeked')) } })
+  })
+  await picker.setInputFiles(at('My recording.webm'))
+  await tag('pictures').waitFor()
+  await page.evaluate(() => window.onTime())
+  await box.press('Enter')
+  await until('sent', () => sent('aaaa1111').length === 3)
+  await redThenBlue(sent('aaaa1111')[2])
+  await until('in the chat', async () => (await messages.locator('.user', { hasText: 'My recording.webm' }).count()) === 2)
 })
 /** Reads as slowly as a long video on an old computer would be read. */
 const slowly = () => page.evaluate(() => {
@@ -128,7 +146,7 @@ await step('sends nothing before the video is read, and stops reading when it is
   assert.equal(await page.evaluate(() => window.jumps), before, 'it stopped')
   assert.equal(await box.inputValue(), 'Too early!')
   assert.equal(await send.isDisabled(), false)
-  assert.equal(sent('aaaa1111').length, 2)
+  assert.equal(sent('aaaa1111').length, 3)
   await page.evaluate(() => window.fast())
 })
 await step('sends a message by itself once its video is read', async () => {
@@ -138,8 +156,8 @@ await step('sends a message by itself once its video is read', async () => {
   await box.press('Enter')
   await tag('Sends once it is read').waitFor()
   await page.evaluate(() => window.fast())
-  await until('sent', () => sent('aaaa1111').length === 3)
-  assert.ok(sent('aaaa1111')[2].startsWith('Too early!\n\n<video name="cart.mp4"'))
+  await until('sent', () => sent('aaaa1111').length === 4)
+  assert.ok(sent('aaaa1111')[3].startsWith('Too early!\n\n<video name="cart.mp4"'))
   assert.equal(await tag('').count(), 0)
   assert.equal(await box.inputValue(), '')
 })
@@ -185,8 +203,8 @@ await step('takes files that are dropped on the chat', async () => {
   assert.equal(await page.getByText('Drop it here to add it to the message').count(), 0)
   await box.fill('All of these')
   await box.press('Enter')
-  await until('sent', () => sent('aaaa1111').length === 4)
-  const text = sent('aaaa1111')[3]
+  await until('sent', () => sent('aaaa1111').length === 5)
+  const text = sent('aaaa1111')[4]
   // The first line that was typed is the image, as Claude Code takes images. On Windows the folder of this test is one for
   // temporary files, and from there it is copied.
   const image = text.slice(0, text.indexOf('.png') + 4)
@@ -218,8 +236,8 @@ await step('takes a pasted video, also one that is no file yet', async () => {
   await page.locator('.toast', { hasText: 'loose.txt is not a file on this computer yet' }).waitFor()
   await tag('0:13').waitFor()
   await box.press('Enter')
-  await until('sent', () => sent('aaaa1111').length === 5)
-  assert.ok(!sent('aaaa1111')[4].includes('ffmpeg'), 'there is no file to take more from')
+  await until('sent', () => sent('aaaa1111').length === 6)
+  assert.ok(!sent('aaaa1111')[5].includes('ffmpeg'), 'there is no file to take more from')
 })
 await step('starts a new chat with a video, and keeps it when that does not work', async () => {
   await page.getByRole('button', { name: 'New chat', exact: true }).first().click()

@@ -18,9 +18,25 @@ function once(v: HTMLVideoElement, name: string, start: () => void): Promise<voi
     start()
   })
 }
+/** Does something that changes the picture, and waits for the picture of that time. The browser says "seeked" a moment too early now and then, and the picture before would be taken. */
+async function picture(v: HTMLVideoElement, to: number, change: () => Promise<void>): Promise<void> {
+  let id = 0
+  const there = new Promise<void>((resolve) => {
+    // One that is later than asked for still belongs to the place before.
+    const wait = (): void => { id = v.requestVideoFrameCallback((_, frame) => (frame.mediaTime <= to + 0.1 ? resolve() : wait())) }
+    wait()
+  })
+  try {
+    await change()
+    // A window that is not drawn may never get one, so this goes on after a while.
+    await Promise.race([there, new Promise((r) => setTimeout(r, 250))])
+  } finally {
+    v.cancelVideoFrameCallback(id)
+  }
+}
 const jump = async (v: HTMLVideoElement, to: number): Promise<void> => {
   if (Math.abs(v.currentTime - to) < 0.001 && v.readyState >= 2) return
-  await once(v, 'seeked', () => (v.currentTime = to))
+  await picture(v, to, () => once(v, 'seeked', () => (v.currentTime = to)))
 }
 
 /** Turns a video into sheets of pictures, on this computer. progress: from 0 to 1. */
@@ -30,7 +46,7 @@ export async function readVideo(file: File, progress: (share: number) => void, s
   v.muted = true
   v.preload = 'auto'
   try {
-    await once(v, 'loadeddata', () => (v.src = url))
+    await picture(v, Infinity, () => once(v, 'loadeddata', () => (v.src = url)))
     // A recording from a browser does not say how long it is until its end was seen.
     if (!Number.isFinite(v.duration)) await once(v, 'seeked', () => (v.currentTime = 1e7))
     const seconds = Number.isFinite(v.duration) ? v.duration : v.currentTime
