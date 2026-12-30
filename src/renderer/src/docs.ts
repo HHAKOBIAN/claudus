@@ -158,9 +158,11 @@ export async function loadOriginal(doc: Doc): Promise<void> {
 }
 
 export async function toggleDiff(doc: Doc): Promise<void> {
-  if (!doc.diff) await loadOriginal(doc)
-  doc.diff = !doc.diff
-  if (doc.diff) doc.code = true
+  const { diff, code } = doc
+  if (!diff) await loadOriginal(doc)
+  doc.diff = !diff
+  // Whoever asked for the formatted text meanwhile keeps that.
+  if (doc.diff && doc.code === code) doc.code = true
 }
 
 function drop(doc: Doc): void {
