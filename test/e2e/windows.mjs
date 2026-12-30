@@ -236,13 +236,22 @@ if (!mac) await step('opens a window here when the app is started a second time'
     assert.equal(await inList(byTitle['web-shop - Claudus'], 'Price currency').count(), 0)
     await inList(byTitle['shop-api - Claudus'], 'Price currency').waitFor()
     assert.deepEqual(await next.evaluate(({ BrowserWindow }) => Object.fromEntries(BrowserWindow.getAllWindows().map((x) => [x.getTitle(), x.getNormalBounds()]))), bounds)
-  } finally {
-    const gone = new Promise((r) => again.once('exit', r))
+    console.log('ok    opens the same windows at the next start')
+    // The app can be told to quit while a window is gone and has not said so yet. An error there opens a box that holds it up.
+    assert.equal(await next.evaluate(({ app, BrowserWindow }) => new Promise((r) => {
+      const x = BrowserWindow.getAllWindows().find((x) => x.getTitle().startsWith('web-shop'))
+      x.prependListener('closed', () => {
+        try { r(x.isDestroyed() && app.emit('before-quit', { preventDefault() {} }) ? 'fine' : 'not gone yet') } catch (e) { r(String(e)) }
+      })
+      x.close()
+    })), 'fine')
     next.close().catch(() => {})
-    await Promise.race([gone, new Promise((r) => setTimeout(r, 8000))])
+    assert.equal(await Promise.race([new Promise((r) => again.once('exit', r)), new Promise((r) => setTimeout(r, 15000, 'still open'))]), 0)
+    assert.deepEqual(JSON.parse(readFileSync(join(profile, 'windows.json'), 'utf8')).map((x) => realpathSync(x.folder)), [repo])
+    console.log('ok    quits while a window is closing')
+  } finally {
     again.kill('SIGKILL')
   }
-  console.log('ok    opens the same windows at the next start')
 }
 rmSync(w.base, { recursive: true, force: true, maxRetries: 3 })
 console.log('windows: done')

@@ -27,9 +27,11 @@ export type Start = Partial<Pick<Win, 'folder' | 'only' | 'agent'>> & { bounds?:
 const mac = process.platform === 'darwin'
 /** The one that was used last comes first. */
 let open: Win[] = []
-export const all = (): readonly Win[] => open
-export const last = (): Win | undefined => open[0]
-export const of = (contents: WebContents): Win | undefined => open.find((w) => w.id === contents.id)
+/** A window is gone a moment before it says that it has closed. Asking it anything then is an error that holds up the whole app. */
+const here = (): Win[] => open.filter((w) => !w.win.isDestroyed())
+export const all = (): readonly Win[] => here()
+export const last = (): Win | undefined => here()[0]
+export const of = (contents: WebContents): Win | undefined => here().find((w) => w.id === contents.id)
 
 /** The page of a window can be gone a moment before the window itself. */
 export function send(w: Win, channel: string, ...args: unknown[]): void {
@@ -47,12 +49,12 @@ export function show(w: Win): void {
 
 // ---- Which window has what ----
 
-export const withFolder = (folder: string, but?: Win): Win | undefined => open.find((w) => w !== but && !!w.folder && relative(w.folder, folder) === '')
+export const withFolder = (folder: string, but?: Win): Win | undefined => here().find((w) => w !== but && !!w.folder && relative(w.folder, folder) === '')
 /** Whether an agent that works there is in the list of this window. */
 export const lists = (w: Win, folder: string): boolean => !w.only || !w.folder || isInside(w.folder, folder)
 /** The window that such an agent belongs to: that of its project, else one that lists the agents of all projects. */
 export const homeOf = (folder: string): Win | undefined =>
-  open.filter((w) => w.folder && isInside(w.folder, folder)).sort((a, b) => b.folder.length - a.folder.length)[0] ?? open.find((w) => lists(w, folder))
+  here().filter((w) => w.folder && isInside(w.folder, folder)).sort((a, b) => b.folder.length - a.folder.length)[0] ?? here().find((w) => lists(w, folder))
 
 // ---- The same windows at the next start ----
 
@@ -60,8 +62,9 @@ const file = (): string => inUserData('windows.json')
 /** While the app closes, its windows go one by one. The file keeps all of them then. */
 let frozen = false
 export function remember(): void {
-  if (frozen || !open.length) return
-  writeJson(file(), [...open].reverse().map(({ win, folder, only }) => ({ folder, only, bounds: win.getNormalBounds(), maximized: win.isMaximized() })))
+  const list = here()
+  if (frozen || !list.length) return
+  writeJson(file(), list.reverse().map(({ win, folder, only }) => ({ folder, only, bounds: win.getNormalBounds(), maximized: win.isMaximized() })))
 }
 export function freeze(on: boolean): void {
   if (on) remember()
