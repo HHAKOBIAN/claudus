@@ -131,8 +131,10 @@ await step('sends it with the pictures, and shows it in the chat', async () => {
   const said = /\n<speech language="English">\n([\s\S]*?)\n<\/speech>\n/.exec(text)[1]
   assert.match(said.replace(/\n\[[\d:]+\]/g, ''), KENNEDY)
   assert.ok(text.endsWith(`${talk}\n</video>`), text)
-  const mine = page.getByRole('log').locator('.user', { hasText: 'What does he want?' })
-  await until('shown once', async () => (await mine.count()) === 1 && (await mine.locator('.wait').count()) === 0)
+  // Until Claude has read it, a copy of it waits in the chat.
+  const all = page.getByRole('log').locator('.user', { hasText: 'What does he want?' })
+  const mine = all.and(page.locator(':not(.wait)'))
+  await until('shown once', async () => (await mine.count()) === 1 && (await all.count()) === 1)
   assert.equal(await mine.getByText(KENNEDY).count(), 0)
   await mine.getByRole('button', { name: 'What is said' }).click()
   await mine.locator('.said').waitFor()
@@ -141,35 +143,15 @@ await step('sends it with the pictures, and shows it in the chat', async () => {
   assert.equal(await page.getByRole('region', { name: 'What is said in the video' }).count(), 0)
 })
 await step('says when nobody speaks, and makes nothing up', async () => {
-  // Two tones that take turns, recorded in the window as a browser does it.
-  const bytes = await page.evaluate(async () => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 240 })
-    const c = canvas.getContext('2d')
-    const sound = new AudioContext()
-    const [tone, out] = [sound.createOscillator(), sound.createMediaStreamDestination()]
-    tone.connect(out)
-    tone.start()
-    const stream = canvas.captureStream(20)
-    stream.addTrack(out.stream.getAudioTracks()[0])
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
-    const parts = []
-    recorder.ondataavailable = (e) => parts.push(e.data)
-    recorder.start(200)
-    const start = performance.now()
-    // A computer with too much to do has not recorded anything yet by then.
-    const enough = () => performance.now() - start > 2500 && parts.reduce((n, p) => n + p.size, 0) > 10000
-    while (!enough() && performance.now() - start < 20000) {
-      const odd = Math.floor((performance.now() - start) / 300) % 2
-      tone.frequency.value = odd ? 660 : 440
-      c.fillStyle = odd ? '#c00' : '#00c'
-      c.fillRect(0, 0, 320, 240)
-      await new Promise((r) => setTimeout(r, 40))
-    }
-    await new Promise((r) => { recorder.onstop = r; recorder.stop() })
-    return [...new Uint8Array(await new Blob(parts).arrayBuffer())]
-  })
-  await picker.setInputFiles({ name: 'tones.webm', mimeType: 'video/webm', buffer: Buffer.from(bytes) })
-  await tag('nobody speaks').waitFor()
+  // Two tones that take turns, recorded by a browser. Recorded here, they would have holes on a computer with too much to do,
+  // and the tiny language model of the tests takes those for a "Thank you."
+  await picker.setInputFiles(resolve('test/e2e/tones.webm'))
+  const words = tag('tones.webm').getByRole('button', { name: 'What is said' })
+  await tag('nobody speaks').or(words).first().waitFor()
+  if (await words.count()) {
+    await words.click()
+    assert.fail(`It made this up: ${await page.getByRole('region', { name: 'What is said in the video' }).locator('.lines').innerText()}`)
+  }
   assert.match(await tag('tones.webm').getAttribute('title'), /Nobody speaks in it\./)
   await page.getByRole('button', { name: 'Remove tones.webm' }).click()
 })
