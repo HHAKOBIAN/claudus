@@ -7,6 +7,7 @@ import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/se
 import type { NewAgent, Session } from '../../shared/types'
 import { clipsIn, describe, isVideo, type Clip, type Said } from '../../shared/video'
 import { account, stats } from './account'
+import { current, pickAccount } from './accounts'
 import { models, refreshModels } from './models'
 import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
@@ -207,14 +208,16 @@ export function pick(change: Partial<Options>): void {
 }
 function forgetPicks(): void {
   for (const k of Object.keys(picked) as (keyof Options)[]) delete picked[k]
+  pickAccount()
 }
 
 /** Opens an empty chat. With a prompt, that text waits in the message for the person to send it. */
-export function newChat({ prompt, root: from, ...rest }: Partial<NewAgent> & { root?: string } = {}): void {
+export function newChat({ prompt, root: from, account: who, ...rest }: Partial<NewAgent> & { root?: string; account?: string } = {}): void {
   const at = projectOf(from ?? root.value ?? state.folders[0] ?? state.sessions[0]?.cwd ?? '')
   if (!at) return void pickFolder()
   openFolder(at)
   forgetPicks()
+  pickAccount(who)
   pick(Object.fromEntries(Object.entries(rest).filter(([, v]) => v)))
   if (prompt) putBack(prompt)
   composer.focus()
@@ -244,11 +247,11 @@ function start(text: string, images: string[]): boolean {
     return false
   }
   const prompt = [...images.map(asMention), text].filter(Boolean).join(' ')
-  if (s) dispatch(at, { prompt, name: '', model: '', effort: '', permissionMode: '', remote: canRemote.value ? settings.remote : undefined }, { sessionId: s.sessionId!, copy: s.kind !== 'past' })
+  if (s) dispatch(at, { prompt, name: '', model: '', effort: '', permissionMode: '', remote: canRemote.value ? settings.remote : undefined }, s.account, { sessionId: s.sessionId!, copy: s.kind !== 'past' })
   else {
     const { ultracode, ...rest } = options.value
     // Only said when it differs from what Claude Code would do by itself.
-    dispatch(at, { ...rest, ...(ultracode || models.value.usual.ultracode ? { ultracode } : {}), prompt })
+    dispatch(at, { ...rest, ...(ultracode || models.value.usual.ultracode ? { ultracode } : {}), prompt }, current.value)
     forgetPicks()
   }
   return true
@@ -263,9 +266,9 @@ hooks.started = (key, text) => {
 /** Puts the text of a chat that could not start back in the message. */
 export function retry(p: Pane): void {
   if (p.req.kind !== 'dispatch') return
-  const { prompt, resume, root: at, name, model, effort, permissionMode, ultracode } = p.req
+  const { prompt, resume, root: at, account: who, name, model, effort, permissionMode, ultracode } = p.req
   closePane(p.id)
-  if (!resume) return newChat({ root: at, prompt, name, model, effort, permissionMode, ultracode })
+  if (!resume) return newChat({ root: at, account: who, prompt, name, model, effort, permissionMode, ultracode })
   state.activeExtra = null
   draft.value.text = ''
   putBack(prompt)

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Excerpt, Hit, Line, Results } from '../../../shared/archive'
 import { projectOf } from '../../../shared/sessions'
+import { tagOf } from '../accounts'
 import { ask, day, highlight, openFound, scrollTo } from '../archive'
 import Markdown, { Plain } from '../Markdown'
 import { fail, project, state } from '../store'
@@ -148,7 +149,7 @@ onBeforeUnmount(() => {
         <div id="found" ref="listEl" class="list" role="listbox" aria-label="Found">
           <template v-for="(r, i) in rows" :key="r.key">
             <div v-if="r.hit !== rows[i - 1]?.hit" class="chat" :class="{ on: !r.line && i === at }" @click="chosen = r.key" @dblclick="open(r)">
-              <strong class="ellipsis"><template v-for="(p, n) in r.hit.title" :key="n"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></strong><span class="dim">{{ day(r.hit.at) }}</span>
+              <strong class="ellipsis"><template v-for="(p, n) in r.hit.title" :key="n"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></strong><span class="when"><span v-if="tagOf(r.hit.account)" class="holder">{{ tagOf(r.hit.account) }}</span><span class="dim">{{ day(r.hit.at) }}</span></span>
               <small class="dim ellipsis">{{ base(projectOf(r.hit.cwd)) }}</small><small v-if="r.hit.count > r.hit.lines.length" class="dim">{{ r.hit.count }} messages</small>
             </div>
             <button type="button" role="option" class="line" :class="{ name: !r.line }" :aria-selected="i === at" tabindex="-1" @click="chosen = r.key" @dblclick="open(r)">
@@ -202,7 +203,8 @@ header input { flex: 1; min-width: 0; height: 34px; border: 0 !important; backgr
 .list { overflow-y: auto; padding: 4px 8px 10px; border-right: 1px solid var(--line); }
 .chat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 11px 8px 3px; }
 .chat strong { font-weight: 600; color: var(--strong); }
-.chat > .dim { font-size: 12px; line-height: 19px; }
+.chat .dim { font-size: 12px; line-height: 19px; }
+.when { display: flex; align-items: center; gap: 7px; }
 .line { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 4px; width: 100%; padding: 5px 8px; border-radius: 7px; font-size: 12px; }
 .line.name { display: block; }
 .line:hover { background: var(--hover); }

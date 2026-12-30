@@ -4,6 +4,7 @@ import { EFFORTS, PERMISSION_MODES, type NewAgent, type PtyExit, type PtyRequest
 import { dispatchedId } from '../shared/sessions'
 import { installCommand } from '../shared/setup'
 import { homedir } from 'node:os'
+import { envOf } from './accounts'
 import { agentSettings } from './claude'
 import { claudePath, shellEnv } from './env'
 import { commandOf } from './project'
@@ -17,8 +18,11 @@ const live = new Map<string, IPty>()
 const keyOf = (owner: number, id: string): string => `${owner}/${id}`
 /** Told to end, and not gone yet. On Windows, a second call or a new size would touch memory that is already free. */
 const ending = new WeakSet<IPty>()
+/** What node-pty knows about a terminal on Windows. innerPid is 0 until its program has started. */
+interface Agent { exitCode?: number; innerPid: number; kill(): void }
+const agentOf = (p: IPty): Agent | undefined => (p as unknown as { _agent?: Agent })._agent
 /** Its program has ended. On Windows, the terminal only says so up to a second later, and refuses a new size until then. */
-const gone = (p: IPty): boolean => (p as unknown as { _agent?: { exitCode?: number } })._agent?.exitCode !== undefined
+const gone = (p: IPty): boolean => agentOf(p)?.exitCode !== undefined
 const running = (key: string): IPty | undefined => {
   const p = live.get(key)
   return p && !ending.has(p) && !(windows && gone(p)) ? p : undefined
@@ -38,6 +42,20 @@ const threadsLeft = (): boolean => {
   return threads.size > 0
 }
 let queue = Promise.resolve()
+
+/**
+ * For what is left when the app quits. node-pty puts off ending a terminal until it has shown something, and some
+ * programs do not react. The app would then wait for that thread forever, with no window left.
+ */
+function force(p: IPty): void {
+  const agent = agentOf(p)
+  try {
+    if (agent?.innerPid) return void process.kill(agent.innerPid)
+    // Not started yet, so it has no thread. This keeps it from starting now.
+    threads.delete(p)
+    agent?.kill()
+  } catch { /* It has just ended. */ }
+}
 
 function end(p: IPty): void {
   if (ending.has(p)) return
@@ -93,7 +111,7 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       if (!/^[0-9a-z-]{4,64}$/i.test(req.agent)) throw new Error('Unknown session')
       return { file: await claudePath(), args: ['attach', req.agent] }
     case 'dispatch':
-      return { file: await claudePath(), args: ['--settings', await agentSettings(req), `--append-system-prompt=${told(settings(), req.ultracode)}`, ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
+      return { file: await claudePath(), args: ['--settings', await agentSettings(req, req.account), `--append-system-prompt=${told(settings(), req.ultracode)}`, ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
     case 'install': {
@@ -132,7 +150,8 @@ export async function open(
   const key = keyOf(owner, id)
   if (live.has(key)) throw new Error('That terminal is already open')
   const { file, args, cwd } = await commandFor(req)
-  const env = { ...(await shellEnv()), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus', BASH_SILENCE_DEPRECATION_WARNING: '1' }
+  // A terminal of the person is like any other on this computer. What Claude Code runs in has the account of the chat.
+  const env = { ...(await envOf('account' in req ? req.account : '')), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'claudus', BASH_SILENCE_DEPRECATION_WARNING: '1' }
   const pty = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: cwd ?? process.cwd(), env })
   live.set(key, pty)
   if (windows) threads.add(pty)
@@ -163,7 +182,9 @@ export const anyOpen = (): boolean => live.size > 0 || threadsLeft()
 export async function endAll(): Promise<void> {
   closeAll()
   if (windows) {
-    await until(() => !threadsLeft(), 6000)
+    await until(() => !threadsLeft(), 4000)
+    threads.forEach(force)
+    await until(() => !threadsLeft(), 2000)
     // The last thread has said it, and needs a moment to finish.
     return void (await new Promise((r) => setTimeout(r, 100)))
   }

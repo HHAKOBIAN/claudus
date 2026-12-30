@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isRemote, type Found } from '../shared/paths'
 import { files } from './git'
-import { configDir } from './claude'
+import { dirOf, ids } from './accounts'
 import { checkRoot, isInside } from './roots'
 
 const win = process.platform === 'win32'
@@ -28,8 +28,16 @@ function byName(root: string): Promise<Map<string, string>> {
   return all
 }
 
-let temporary: Promise<string[]> | undefined
-const temp = (): Promise<string[]> => (temporary ??= configDir().then((dir) => Promise.all([tmpdir(), ...(win ? [] : ['/tmp']), join(dir, 'jobs')].map(real))))
+let temporary: { of: string; all: Promise<string[]> } | undefined
+/** Each account has a folder for this, so a new one counts at once. */
+function temp(): Promise<string[]> {
+  const of = ids().join()
+  if (temporary?.of !== of) {
+    const jobs = Promise.all(ids().map(async (id) => join(await dirOf(id), 'jobs')))
+    temporary = { of, all: jobs.then((dirs) => Promise.all([tmpdir(), ...(win ? [] : ['/tmp']), ...dirs].map(real))) }
+  }
+  return temporary.all
+}
 
 async function find(root: string, name: string): Promise<Found | null> {
   if (typeof name !== 'string' || !name || name.length > 1000 || name.includes('\0')) return null

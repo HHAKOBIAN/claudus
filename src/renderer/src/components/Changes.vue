@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { bucketOf, displayName } from '../../../shared/sessions'
 import type { Change } from '../../../shared/types'
 import { account } from '../account'
+import { current } from '../accounts'
 import { active, docs, openFile } from '../docs'
 import { go, nextCommit, push, run } from '../git'
 import { pathMenu } from '../paths'
@@ -52,7 +53,7 @@ async function write(): Promise<void> {
   writing.value = true
   failed.value = ''
   try {
-    const text = await window.api.commitMessage(at, chosen.value)
+    const text = await window.api.commitMessage(at, chosen.value, current.value)
     if (!target.message.trim()) target.message = text
   } catch (e) {
     failed.value = words(e)

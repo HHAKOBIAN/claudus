@@ -1,7 +1,7 @@
 import { open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildChat, parseLines, type ChatUpdate } from '../shared/chat'
-import { projectsDir } from './claude'
+import { projectsDirs } from './claude'
 import { transcriptOf } from './subagents'
 
 /** Long conversations are read from here to the end. */
@@ -9,13 +9,15 @@ const TAIL = 6 * 1024 * 1024
 const SHOWN = 400
 
 async function locate(sessionId: string, cwd: string): Promise<string | undefined> {
-  const base = await projectsDir()
+  const bases = (await projectsDirs()).map((b) => b.dir)
   const name = `${sessionId}.jsonl`
   const exists = (f: string): Promise<boolean> => stat(f).then((s) => s.isFile(), () => false)
-  const likely = join(base, cwd.replace(/[^a-zA-Z0-9]/g, '-'), name)
-  if (await exists(likely)) return likely
+  for (const base of bases) {
+    const likely = join(base, cwd.replace(/[^a-zA-Z0-9]/g, '-'), name)
+    if (await exists(likely)) return likely
+  }
   // An agent that moved to a worktree can keep its file under the first folder.
-  for (const d of await readdir(base).catch(() => [])) if (await exists(join(base, d, name))) return join(base, d, name)
+  for (const base of bases) for (const d of await readdir(base).catch(() => [])) if (await exists(join(base, d, name))) return join(base, d, name)
   return undefined
 }
 

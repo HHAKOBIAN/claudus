@@ -1,13 +1,15 @@
 import { applied, isModel, parseModels, type Models } from '../shared/models'
+import { envOf, profile } from './accounts'
 import { ownDir } from './claude'
-import { claudePath, run, shellEnv } from './env'
+import { claudePath, run } from './env'
 import { inUserData, readJson, writeJson } from './store'
 
-const file = (): string => inUserData('models.json')
+/** Each account has its own models and settings. */
+const file = (account: string): string => inUserData(profile(account).id ? `models-${account}.json` : 'models.json')
 
 /** The last answer, so the names are there from the start. */
-export function known(): Models | null {
-  const m = readJson(file()) as Models | undefined
+export function known(account: string): Models | null {
+  const m = readJson(file(account)) as Models | undefined
   return Array.isArray(m?.list) && m.usual && m.list.every((x) => isModel(x?.value) && Array.isArray(x.efforts)) ? m : null
 }
 
@@ -16,11 +18,11 @@ export function known(): Models | null {
  * this session ends before its first message. It runs no hooks and no MCP servers, and saves nothing.
  * The usual level of earlier versions takes some seconds more, and comes with `later`.
  */
-export async function ask(later: (all: Models) => void): Promise<Models | null> {
+export async function ask(account: string, later: (all: Models) => void): Promise<Models | null> {
   const asked = run(await claudePath(), [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     '--setting-sources', 'user', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'
-  ], { env: await shellEnv(), cwd: ownDir(), timeout: 30000, maxBuffer: 16 * 1024 * 1024 })
+  ], { env: await envOf(account), cwd: ownDir(), timeout: 30000, maxBuffer: 16 * 1024 * 1024 })
   const { stdin, stdout } = asked.child
   const waiting = new Map<string, (answer: unknown) => void>()
   const ended = asked.then(() => undefined, () => undefined)
@@ -51,7 +53,7 @@ export async function ask(later: (all: Models) => void): Promise<Models | null> 
       const now = applied(await request({ subtype: 'get_settings' }))
       if (now.id === m.id) m.effort = now.effort
     }
-    writeJson(file(), all)
+    writeJson(file(account), all)
   }
 
   let more = false

@@ -92,6 +92,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Search in all chats** finds what you or Claude said, in every project, also in chats that ended long ago. You see each match with what was said around it, and one click opens the chat at that message. Put words in quotes to find them exactly like that. It all stays on your computer, and nothing is stored a second time.
 - **What each chat used** shows which chats use up your plan: in these 5 hours, this week or longer, by chat, subagent and model, and whether it went into new text, answers, or reading a long chat again. The dollars are what the same work costs at Anthropic's API prices.
 - **Opus + Sonnet** is one of the models to choose from: Opus writes the plan, and Sonnet does the work once you approve it. That costs less than Opus alone. It is Claude Code's own `opusplan`, which its list does not show.
+- **Several Claude accounts side by side**, such as one for work and one of your own. Choose the account when you start a chat, and see the limits of the one you are using. All chats are in one list, with the account next to them. [More about it](#your-account)
 - **Remote control** is on for new chats, so you can follow and answer them on claude.ai or your phone. One click turns it off. While it is on, the conversation is also stored on Anthropic's servers.
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
@@ -102,7 +103,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 **Yours to change**
 - **Everything has a shortcut**, also each model, the effort and when Claude asks you. Change any of them under **Settings**, **Shortcuts**: click it and press the keys you want. Claudus says when keys are taken or belong to your system. Claude Code's commands and what extensions add can have one too.
 - Shortcuts go by the letters on your keyboard, so they also work on a French or a Russian one.
-- Settings are in tabs: general, look, chat, new chats, shortcuts, videos and updates. The search at the top finds them too.
+- Settings are in tabs: general, look, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
 - Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
@@ -118,6 +119,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Use one model right away | ⌥⌘1, ⌥⌘2… | Alt+1, Alt+2… |
 | More or less effort | ⌥⌘↑, ⌥⌘↓ | Alt+↑, Alt+↓ |
 | Choose when Claude asks you | ⇧⌘M | Ctrl+Shift+M |
+| Choose the account for a new chat | ⌥⌘A | Alt+A |
 | See what each chat used | ⌥⇧⌘U | Alt+Shift+S |
 | Stop the answer | ⌘. or Esc | Ctrl+Shift+. or Esc |
 | Review the changes | ⇧⌘D | Ctrl+Shift+D |
@@ -152,6 +154,19 @@ Hold ⌘ (Ctrl on Linux and Windows) to see the numbers of the chats. In a menu,
 
 Claudus never sees your Claude login. **Sign in**, **Switch account** and **Sign out** run Claude Code's own `claude auth` commands, so they apply to your terminal and other editors too.
 
+### Several accounts
+
+Under **Settings**, **Accounts**, add another account and sign in to it. With one account, nothing in the window changes.
+
+- Each account has its own sign-in, limits, chats, tools and settings, in a folder of its own such as `~/.claude-work`. This is [Claude Code's own way](https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts) to keep accounts apart (`CLAUDE_CONFIG_DIR`). Claudus only says which folder to use, and never reads or copies a sign-in.
+- A new chat uses the account you had last in that project. You can choose another one under the message box. A chat stays with its account.
+- When you add an account, it can follow your own `CLAUDE.md` and rules too, and get the tools and skills you have from Extensions. Your other settings, your own skills and your MCP servers stay with the account they were made for. What is in a project counts for every account.
+- Claude Code asks once per account whether you trust a project.
+- Claudus never changes the account by itself, also not when a limit is reached.
+- Your terminal and other editors keep using the first account. To use another one there, on a Mac or Linux, start `CLAUDE_CONFIG_DIR=~/.claude-work claude`.
+- An account you take off the list keeps its folder, with its chats and its sign-in.
+- On a Mac this needs Claude Code 2.1.326 or newer. Two sign-ins with Anthropic Console, which you pay by use, are not kept apart this way.
+
 ## Build it yourself
 
 You need Node 22.12 or later.
@@ -169,7 +184,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `actions.ts` does what a shortcut or a menu item asks for, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files. `shortcuts.ts` has every shortcut with its usual keys.

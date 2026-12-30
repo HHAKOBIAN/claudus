@@ -1,8 +1,11 @@
 import { ref } from 'vue'
 import { missing, PARTS, type Added, type CatalogItem, type Found, type Part, type PartId } from '../../shared/catalog'
+import { current } from './accounts'
 import { newChat } from './chat'
 import { message, project } from './store'
 
+/** The account whose tools these are. Each one has its own. */
+export const holder = ref('')
 /** Tools and skills that Claude Code has. Empty until it has answered. */
 export const added = ref<Added[]>([])
 /** What it has from elsewhere, such as the claude.ai account. */
@@ -11,14 +14,17 @@ export const parts = ref<Part[]>([])
 /** Why Claude Code didn't say what it has. */
 export const toolsError = ref('')
 
-export async function loadTools(): Promise<void> {
+export async function loadTools(account = current.value): Promise<void> {
+  if (holder.value !== account) added.value = found.value = []
+  holder.value = account
   try {
-    const all = await window.api.tools(project.value ?? '')
+    const all = await window.api.tools(project.value ?? '', account)
+    if (holder.value !== account) return
     added.value = all.added
     found.value = all.found
     toolsError.value = ''
   } catch (e) {
-    toolsError.value = message(e)
+    if (holder.value === account) toolsError.value = message(e)
   }
 }
 export async function loadParts(): Promise<void> {

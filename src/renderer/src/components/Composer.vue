@@ -7,6 +7,7 @@ import { languageName, usualLanguages } from '../../../shared/speech'
 import type { ProjectCommand } from '../../../shared/types'
 import { textTokens, written } from '../../../shared/video'
 import { account, signIn } from '../account'
+import { current, currentName, several } from '../accounts'
 import { addFiles, addRef, asMention, asVideo, composer, draft, dropVideo, interrupt, isRead, items, leaveSpeech, sending, submit, suggestion, working, type Draft, type Video } from '../chat'
 import { active } from '../docs'
 import { currentRef } from '../mention'
@@ -52,7 +53,7 @@ watch(() => state.selected, () => { hide(); composer.focus() })
 interface Hint { value: string; about: string }
 const hints = ref<Hint[]>([])
 const at = ref(0)
-let own: { root: string; list: ProjectCommand[] } | undefined
+let own: { root: string; account: string; list: ProjectCommand[] } | undefined
 let files: { root: string; time: number; list: string[] } | undefined
 let turn = 0
 const hide = (): void => { turn++; hints.value = [] }
@@ -65,7 +66,7 @@ async function suggest(): Promise<void> {
   const mention = /(?:^|\s)@([^\s@]*)$/.exec(before)
   let next: Hint[] = []
   if (slash && cwd) {
-    if (own?.root !== cwd) own = { root: cwd, list: await window.api.projectCommands(cwd).catch(() => []) }
+    if (own?.root !== cwd || own.account !== current.value) own = { root: cwd, account: current.value, list: await window.api.projectCommands(cwd, current.value).catch(() => []) }
     const all = [...COMMANDS.map((c) => ({ value: c.name, about: c.about })), ...own.list.map((c) => ({ value: c.name, about: c.about }))]
     next = rank(slash[1], all, (c) => c.value, 40)
   } else if (mention && cwd) {
@@ -221,7 +222,7 @@ function type(ch: string): void {
 </script>
 
 <template>
-  <div v-if="account && !account.signedIn" class="away"><span class="dim">Sign in to Claude Code to send messages.</span><button class="btn primary" @click="signIn()">Sign in</button></div>
+  <div v-if="account && !account.signedIn" class="away"><span class="dim">{{ several ? `${currentName} is not signed in.` : 'Sign in to Claude Code to send messages.' }}</span><button class="btn primary" @click="signIn()">Sign in</button></div>
   <form v-else ref="form" class="composer" :class="{ dropping }" @submit.prevent="send">
     <p v-if="dropping" class="drop">Drop it here to add it to the message</p>
     <p v-if="elsewhere" class="note dim">Open in a terminal or editor. Your message goes on in a copy here, and the original stays as it is.</p>

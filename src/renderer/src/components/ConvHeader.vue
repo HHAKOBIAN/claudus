@@ -6,6 +6,7 @@ import type { Session } from '../../../shared/types'
 import { REMOTE } from '../words'
 import { contextLimit } from '../../../shared/usage'
 import { account, stats } from '../account'
+import { tagOf } from '../accounts'
 import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
 import { tip } from '../keys'
 import { endChat, removeAgent, reviewChanges, state, stopAgent } from '../store'
@@ -44,7 +45,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 <template>
   <header class="head"><div class="bar">
     <span class="dot" :class="bucket" />
-    <div class="who"><strong class="ellipsis">{{ displayName(s) }}</strong><span class="ellipsis" :class="bucket === 'needs' ? 'why' : 'dim'">{{ statusText(s) }}</span></div>
+    <div class="who"><strong class="ellipsis">{{ displayName(s) }}</strong><span v-if="tagOf(s.account)" class="holder" :title="`This chat runs with your account ${tagOf(s.account)}`">{{ tagOf(s.account) }}</span><span class="ellipsis" :class="bucket === 'needs' ? 'why' : 'dim'">{{ statusText(s) }}</span></div>
 
     <div class="facts">
       <button v-if="stats?.pr" class="fact link" :title="`Open ${stats.pr.kind} ${stats.pr.number} in the browser`" @click="openPr(stats.pr.url)">{{ stats.pr.kind }} {{ stats.pr.kind === 'MR' ? '!' : '#' }}{{ stats.pr.number }}<span v-if="stats.pr.state" class="dim">{{ stats.pr.state }}</span></button>
@@ -95,6 +96,7 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 .who { display: flex; align-items: baseline; gap: 8px; flex: 1 1 90px; min-width: 60px; margin-left: 3px; }
 .who strong { font-weight: 600; color: var(--strong); flex: 0 1 auto; }
 .who span { flex: 0 100 auto; font-size: 12px; }
+.who .holder { flex: none; font-size: 11px; }
 .why { color: var(--needs); }
 .facts { display: flex; align-items: center; flex: none; }
 .link { color: var(--accent); }

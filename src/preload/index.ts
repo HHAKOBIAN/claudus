@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Accounts } from '../shared/accounts'
 import type { Excerpt, Results } from '../shared/archive'
 import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
@@ -23,15 +24,16 @@ const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void): voi
 const api = {
   platform: process.platform,
   refresh: () => call<SessionsUpdate | undefined>('sessions:refresh'),
-  stopAgent: (id: string) => call<void>('sessions:stop', id),
-  removeAgent: (id: string) => call<void>('sessions:remove', id),
+  // account: which of the person's Claude accounts, empty for the one that Claude Code uses by itself.
+  stopAgent: (id: string, account: string) => call<void>('sessions:stop', id, account),
+  removeAgent: (id: string, account: string) => call<void>('sessions:remove', id, account),
   followChat: (sessionId: string, cwd: string, subagent: string) => call<void>('chat:follow', sessionId, cwd, subagent),
   closeChat: () => call<void>('chat:close'),
   pastChats: (root: string) => call<PastChat[]>('chat:past', root),
   /** Finds what was said in any chat. n: a number of its own, for what comes before the answer. Null when something else was asked since. */
   search: (n: number, query: string, project: string) => call<Results | null>('archive:search', n, query, project),
-  /** What each chat used since then. */
-  spend: (n: number, from: number) => call<Spend | null>('archive:spend', n, from),
+  /** What each chat of this account used since then. */
+  spend: (n: number, from: number, account: string) => call<Spend | null>('archive:spend', n, from, account),
   /** The messages around one of them. */
   readChat: (sessionId: string, query: string, id: string, before: number, after: number) => call<Excerpt | null>('archive:read', sessionId, query, id, before, after),
   /** A chat to open. Null when its folder is gone. */
@@ -49,11 +51,20 @@ const api = {
   /** Writes down what is said in 16-bit sound of one channel. Null when it was stopped. job: a name for it, to stop it with. */
   listen: (job: string, data: Uint8Array, id: SpeechModelId, languages: string[]) => call<Heard | null>('speech:listen', job, data, id, languages),
   hush: (job: string) => call<void>('speech:hush', job),
-  account: () => call<Account>('claude:account'),
-  usage: () => call<{ at: number; limits: Limit[] }>('claude:usage'),
-  models: (fresh: boolean) => call<Models | null>('claude:models', fresh),
+  account: (account: string) => call<Account>('claude:account', account),
+  usage: (account: string) => call<{ at: number; limits: Limit[] }>('claude:usage', account),
+  models: (account: string, fresh: boolean) => call<Models | null>('claude:models', account, fresh),
   stats: () => call<SessionStats[]>('claude:stats'),
-  signOut: () => call<Account>('claude:sign-out'),
+  signOut: (account: string) => call<Account>('claude:sign-out', account),
+  accounts: () => call<Accounts>('accounts:list'),
+  /** Accounts that are on this computer and not in the list, and whether the first one has instructions to share. */
+  accountsLook: () => call<{ found: { id: string; dir: string }[]; instructions: boolean }>('accounts:look'),
+  /** Makes the folder for one more account, and says its id. Signing in comes after that. */
+  accountAdd: (name: string, instructions: boolean) => call<string>('accounts:add', name, instructions),
+  accountUse: (id: string) => call<void>('accounts:use', id),
+  accountRename: (id: string, name: string) => call<void>('accounts:rename', id, name),
+  /** Takes it off the list. Its folder stays. */
+  accountForget: (id: string) => call<void>('accounts:forget', id),
   folders: () => call<string[]>('folders:list'),
   pickFolder: () => call<string | null>('folders:pick'),
   forgetFolder: (path: string) => call<void>('folders:forget', path),
@@ -70,11 +81,13 @@ const api = {
   extEdit: (id: string) => call<string>('ext:edit', id),
   extLoad: (id: string) => call<unknown>('ext:load', id),
   extSave: (id: string, value: unknown) => call<void>('ext:save', id, value),
-  tools: (root: string) => call<{ added: Added[]; found: Found[] }>('tools:list', root),
+  tools: (root: string, account: string) => call<{ added: Added[]; found: Found[] }>('tools:list', root, account),
   computer: () => call<Part[]>('tools:computer'),
-  toolAdd: (id: string) => call<void>('tools:add', id),
-  toolEnable: (id: string, on: boolean) => call<void>('tools:enable', id, on),
-  toolRemove: (id: string) => call<void>('tools:remove', id),
+  toolAdd: (id: string, account: string) => call<void>('tools:add', id, account),
+  /** Adds what one account has from the list of Claudus to another one, and says how many. */
+  toolsCopy: (from: string, to: string) => call<number>('tools:copy', from, to),
+  toolEnable: (id: string, on: boolean, account: string) => call<void>('tools:enable', id, on, account),
+  toolRemove: (id: string, account: string) => call<void>('tools:remove', id, account),
   stacks: (root: string, fresh: boolean) => call<Stack[]>('project:stacks', root, fresh),
   list: (root: string, path: string) => call<DirEntry[]>('files:list', root, path),
   read: (root: string, path: string) => call<FileContent>('files:read', root, path),
@@ -87,7 +100,7 @@ const api = {
   viewPage: (use: string) => call<View>('view:page', use),
   /** From now on this page may load from other computers. */
   viewOnline: (id: string) => call<void>('view:online', id),
-  projectCommands: (root: string) => call<ProjectCommand[]>('files:commands', root),
+  projectCommands: (root: string, account: string) => call<ProjectCommand[]>('files:commands', root, account),
   /** Which of these are really there. An empty root is for full paths only. */
   look: (root: string, names: string[]) => call<(Path | null)[]>('paths:look', root, names),
   /** Shows it in Finder, Explorer or the file manager. */
@@ -102,7 +115,7 @@ const api = {
   repoCheck: (root: string) => call<RepoCheck>('git:check', root),
   branches: (root: string) => call<Branch[]>('git:branches', root),
   gitAct: (root: string, what: GitAct) => call<RepoCheck>('git:act', root, what),
-  commitMessage: (root: string, paths: string[]) => call<string>('git:message', root, paths),
+  commitMessage: (root: string, paths: string[], account: string) => call<string>('git:message', root, paths, account),
   ptyOpen: (id: string, req: PtyRequest, cols: number, rows: number) => call<void>('pty:open', id, req, cols, rows),
   ptyInput: (id: string, data: string) => call<void>('pty:input', id, data),
   ptyResize: (id: string, cols: number, rows: number) => call<void>('pty:resize', id, cols, rows),
@@ -128,15 +141,17 @@ const api = {
   onChat: (fn: (u: ChatUpdate) => void) => on('chat', fn),
   onArchive: (fn: (n: number, part: Results | { read: number; of: number }) => void) => on('archive', fn),
   onStats: (fn: (all: SessionStats[]) => void) => on('stats', fn),
-  onModels: (fn: (all: Models) => void) => on('models', fn),
+  onModels: (fn: (account: string, all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
   /** A page of this extension kept something, in another window. */
   onExtSaved: (fn: (id: string, value: unknown) => void) => on('ext:saved', fn),
-  onUsage: (fn: (next: { at: number; limits: Limit[] }) => void) => on('usage', fn),
+  onUsage: (fn: (account: string, next: { at: number; limits: Limit[] }) => void) => on('usage', fn),
   onSpeech: (fn: (s: Speech) => void) => on('speech', fn),
   onHeard: (fn: (job: string, share: number) => void) => on('speech:heard', fn),
   /** Someone signed in or out in another window. */
-  onAccount: (fn: () => void) => on('account', fn),
+  onAccount: (fn: (account: string) => void) => on('account', fn),
+  /** One was added, renamed or taken off the list, or a project was used with another one. */
+  onAccounts: (fn: (all: Accounts) => void) => on('accounts', fn),
   onSettings: (fn: (all: Settings) => void) => on('settings', fn),
   onFolders: (fn: (all: string[]) => void) => on('folders', fn),
   onUpdate: (fn: (u: Update) => void) => on('update', fn),

@@ -4,7 +4,9 @@ import { COMMANDS } from '../../../shared/commands'
 import { rank } from '../../../shared/fuzzy'
 import { bucketOf, displayName, keyOf, projectOf } from '../../../shared/sessions'
 import type { Shortcut } from '../../../shared/shortcuts'
+import { accounts, current as who, several } from '../accounts'
 import { act } from '../actions'
+import { newChat } from '../chat'
 import { canSend, runCommand } from '../commands'
 import { openFile } from '../docs'
 import { openBranches, openCommit, perform, push, run as git } from '../git'
@@ -30,7 +32,7 @@ const own = ref<Item[]>([])
 const KEYS_ONLY = new Set(['chat', 'commands', 'next-part', 'previous-part', 'next-tab', 'previous-tab', 'files'])
 const PAGES: [SettingsTab, string, string][] = [
   ['general', 'General', 'Notifications, browser for links, windows and projects'], ['look', 'Look', 'Theme, text size, where files open'],
-  ['chat', 'Chat', 'What the chat shows, what Enter does'], ['start', 'New chats', 'Model, effort, permissions, questions, subagents, remote control'],
+  ['chat', 'Chat', 'What the chat shows, what Enter does'], ['accounts', 'Accounts', 'Add, rename and sign in to Claude accounts'], ['start', 'New chats', 'Model, effort, permissions, questions, subagents, remote control'],
   ['shortcuts', 'Shortcuts', 'Change the keys of anything'], ['video', 'Videos', 'What is said in your videos'], ['updates', 'Updates', `Claudus ${update.current}`]
 ]
 const app = computed<Item[]>(() => {
@@ -58,6 +60,7 @@ const app = computed<Item[]>(() => {
   return [
     ...list.filter(([, , , show]) => show !== false).map(([id, title, about]) => ({ id, title, about, group: 'Claudus', run: () => (id ? act(id) : openWindow(current.value!)) })),
     ...(typing ? [
+      ...(several.value ? accounts.value.list.map((p) => ({ title: `New chat with ${p.name}`, about: 'One of your Claude accounts', group: 'Claudus', run: () => newChat({ account: p.id }) })) : []),
       ...others(shortcuts.value.filter((s) => !above.includes(s.id) && !KEYS_ONLY.has(s.id) && !/^(claude:|ext:.*:(command|theme):|git-)/.test(s.id))),
       ...PAGES.map(([tab, name, about]) => ({ title: `Settings: ${name}`, about, group: 'Claudus', run: () => openSettings(tab) })),
       ...extensions.value.map((e) => ({ title: `Manage ${e.manifest?.name ?? e.id}`, about: 'Its settings, what it added, and off', group: 'Claudus', run: () => openExtension(e.id) })),
@@ -112,7 +115,7 @@ onMounted(async () => {
   if (!root.value) return
   void window.api.gitFiles(root.value).then((f) => (files.value = f), () => {})
   if (mode === 'commands')
-    own.value = (await window.api.projectCommands(root.value).catch(() => [])).map((c) => ({
+    own.value = (await window.api.projectCommands(root.value, who.value).catch(() => [])).map((c) => ({
       title: c.name, about: c.about, group: c.source === 'project' ? 'This project' : 'Your commands', code: true, run: () => toConversation(`${c.name} `, false)
     }))
 })

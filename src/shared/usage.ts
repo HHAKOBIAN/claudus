@@ -23,6 +23,7 @@ export interface Limit {
 /** What Claude Code reports to a status line. Any field can be missing. */
 export interface SessionStats {
   sessionId: string
+  account?: string
   at: number
   model: string
   modelId: string

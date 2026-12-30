@@ -40,6 +40,8 @@ kbd { font: 11px var(--ui); color: var(--dim); background: var(--soft); border-r
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1.5px solid var(--dim); }
 .dot.needs { background: var(--needs); border-color: var(--needs); }
 .dot.working { background: var(--accent); border-color: var(--accent); animation: pulse 1.8s ease-in-out infinite; }
+/* The account of a chat, for people who have several. */
+.holder { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 17px; height: 17px; padding: 0 5px; border-radius: 4px; color: var(--dim); background: var(--soft); }
 /* One fact in a row, such as the model of a chat. Most of them open a menu. */
 .fact { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
 .fact:hover:not(.still) { background: var(--hover); }

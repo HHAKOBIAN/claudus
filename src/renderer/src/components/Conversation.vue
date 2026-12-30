@@ -7,6 +7,7 @@ import { inFront, sharing } from '../docs'
 import { settings } from '../settings'
 import { activePane, attach, closePane, focusPane, openClaude, reattach, selected, starting, state, subagent } from '../store'
 import { account } from '../account'
+import { several } from '../accounts'
 import AskCard from './AskCard.vue'
 import Chat from './Chat.vue'
 import Composer from './Composer.vue'
@@ -46,8 +47,8 @@ function focusHere(): void {
 const busyWith = computed(() => settings.tasks && chat.todos.some((t) => t.state !== 'completed'))
 /** A screen such as /usage, which only has to be closed. */
 const screenOpen = computed(() => !asks.value || selected.value?.waitingFor === 'dialog open')
-/** What a new chat needs first: Claude Code itself, and someone signed in. */
-const ready = computed(() => blank.value && !state.error && (!account.value || account.value.signedIn))
+/** What a new chat needs first: Claude Code itself, and someone signed in. With several accounts, another one can be chosen there. */
+const ready = computed(() => blank.value && !state.error && (!account.value || account.value.signedIn || several.value))
 const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title : ''))
 </script>
 
@@ -81,7 +82,7 @@ const name = computed(() => (pane.value && !pane.value.agent ? pane.value.title 
         <span>{{ pane.agent ? 'This agent\'s terminal was closed.' : pane.exit === 0 ? 'Finished.' : 'Claude Code closed with an error. The reason is above.' }}</span>
         <template v-if="pane.agent"><button class="btn" @click="reattach(pane)">Open again</button></template>
         <template v-else>
-          <button v-if="pane.exit !== 0 && pane.req.kind === 'dispatch'" class="btn" title="For example to trust this folder" @click="openClaude(pane.root)">Open Claude Code here</button>
+          <button v-if="pane.exit !== 0 && pane.req.kind === 'dispatch'" class="btn" title="For example to trust this folder" @click="openClaude(pane.root, pane.req.account)">Open Claude Code here</button>
           <button v-if="pane.exit !== 0 && pane.req.kind === 'dispatch'" class="btn primary" @click="retry(pane)">Edit and try again</button>
           <button class="btn" @click="closePane(pane.id)">Close</button>
         </template>

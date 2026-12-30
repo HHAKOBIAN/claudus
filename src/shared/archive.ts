@@ -9,6 +9,8 @@ export interface Line { id: string; me: boolean; at: number; pieces: Piece[] }
 /** A chat in which something was found. */
 export interface Hit {
   sessionId: string
+  /** Missing for the account that Claude Code uses by itself. */
+  account?: string
   cwd: string
   title: Piece[]
   at: number

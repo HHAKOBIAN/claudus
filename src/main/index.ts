@@ -10,6 +10,7 @@ import type { GitAct } from '../shared/repo'
 import { accelerator, assigned, SHORTCUTS } from '../shared/shortcuts'
 import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
+import * as accounts from './accounts'
 import * as archive from './archive'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
@@ -83,14 +84,15 @@ function handleIn<A extends unknown[], R>(channel: string, fn: (w: Win, ...args:
 const handle = <A extends unknown[], R>(channel: string, fn: (...args: A) => R): void => handleIn(channel, (_w, ...args: A) => fn(...args))
 
 handle('sessions:refresh', () => watcher?.refresh())
-handle('sessions:stop', (id: string) => sessions.stop(id))
-handle('sessions:remove', (id: string) => sessions.remove(id))
+// account: which of the person's Claude accounts, empty for the one that Claude Code uses by itself.
+handle('sessions:stop', (id: string, account: string) => sessions.stop(id, account))
+handle('sessions:remove', (id: string, account: string) => sessions.remove(id, account))
 handleIn('chat:follow', (w, sessionId: string, cwd: string, subagent: string) => transcript.follow(w.id, sessionId, cwd, subagent, (u) => windows.send(w, 'chat', u)))
 handleIn('chat:close', (w) => transcript.close(w.id))
 handle('chat:past', (root: string) => history.list(root))
 /** n: the number of the question in the window that asked, for what comes before the answer. */
 handleIn('archive:search', (w, n: number, query: string, project: string) => archive.search(w.id, query, project, (p) => windows.send(w, 'archive', n, p)))
-handleIn('archive:spend', (w, n: number, from: number) => archive.spend(w.id, from, (p) => windows.send(w, 'archive', n, p)))
+handleIn('archive:spend', (w, n: number, from: number, account: string) => archive.spend(w.id, from, account, (p) => windows.send(w, 'archive', n, p)))
 handleIn('archive:read', (w, sessionId: string, query: string, id: string, before: number, after: number) => archive.read(w.id, sessionId, query, id, before, after))
 handleIn('archive:open', (w, sessionId: string) => archive.open(w.id, sessionId))
 handleIn('chat:image', async (w) => {
@@ -106,21 +108,45 @@ handle('speech:remove', (id: SpeechModelId) => speech.remove(id))
 handleIn('speech:listen', (w, job: string, data: Uint8Array, id: SpeechModelId, languages: string[]) =>
   speech.listen(`${w.id} ${job}`, data, id, languages, (share) => windows.send(w, 'speech:heard', job, share)))
 handleIn('speech:hush', (w, job: string) => speech.hush((j) => j === `${w.id} ${job}`))
-handle('claude:account', () => claude.account())
+handle('claude:account', (account: string) => claude.account(account))
 /** Asking starts Claude Code for a few seconds, so all windows use one answer. */
-let usage: ReturnType<typeof claude.usage> | undefined
-handleIn('claude:usage', async (w) => {
-  usage ??= claude.usage().finally(() => (usage = undefined))
-  const now = await usage
-  windows.sendOthers(w, 'usage', now)
+const usage = new Map<string, ReturnType<typeof claude.usage>>()
+handleIn('claude:usage', async (w, account: string) => {
+  if (!usage.has(account)) usage.set(account, claude.usage(account).finally(() => usage.delete(account)))
+  const now = await usage.get(account)!
+  windows.sendOthers(w, 'usage', account, now)
   return now
 })
-handle('claude:models', (fresh: boolean) => (fresh ? models.ask((all) => windows.sendAll('models', all)) : models.known()))
+handle('claude:models', (account: string, fresh: boolean) => (fresh ? models.ask(account, (all) => windows.sendAll('models', account, all)) : models.known(account)))
 handle('claude:stats', () => claude.stats())
-handleIn('claude:sign-out', async (w) => {
-  const now = await claude.signOut()
-  windows.sendOthers(w, 'account')
+handleIn('claude:sign-out', async (w, account: string) => {
+  const now = await claude.signOut(account)
+  windows.sendOthers(w, 'account', account)
   return now
+})
+/** Every window has the same accounts, and the list of agents has those of all of them. */
+function accountsChanged(): void {
+  windows.sendAll('accounts', accounts.all())
+  void watcher?.refresh()
+}
+handle('accounts:list', () => accounts.all())
+handle('accounts:look', async () => ({ found: await accounts.found(), instructions: await accounts.shareable() }))
+handle('accounts:add', async (name: string, instructions: boolean) => {
+  const id = await accounts.add(name, instructions)
+  accountsChanged()
+  return id
+})
+handle('accounts:use', async (id: string) => {
+  await accounts.use(id)
+  accountsChanged()
+})
+handle('accounts:rename', (id: string, name: string) => {
+  accounts.rename(id, name)
+  accountsChanged()
+})
+handle('accounts:forget', (id: string) => {
+  accounts.forget(id)
+  accountsChanged()
 })
 handle('folders:list', () => folders())
 handleIn('folders:pick', async (w) => {
@@ -172,11 +198,12 @@ handleIn('ext:save', (w, id: string, value: unknown) => {
   extensions.saveData(id, value)
   windows.sendOthers(w, 'ext:saved', id, value)
 })
-handle('tools:list', (root: string) => catalog.list(root))
+handle('tools:list', (root: string, account: string) => catalog.list(root, account))
 handle('tools:computer', () => catalog.computer())
-handle('tools:add', (id: string) => catalog.add(id))
-handle('tools:enable', (id: string, on: boolean) => catalog.enable(id, on))
-handle('tools:remove', (id: string) => catalog.remove(id))
+handle('tools:add', (id: string, account: string) => catalog.add(id, account))
+handle('tools:copy', (from: string, to: string) => catalog.copy(from, to))
+handle('tools:enable', (id: string, on: boolean, account: string) => catalog.enable(id, on, account))
+handle('tools:remove', (id: string, account: string) => catalog.remove(id, account))
 handle('project:stacks', (root: string, fresh: boolean) => project.stacks(root, fresh))
 handle('files:list', files.list)
 handle('files:read', files.read)
@@ -206,12 +233,14 @@ handle('git:status', (root: string) => git.status(root))
 handle('git:check', (root: string) => git.check(root))
 handle('git:branches', (root: string) => git.branches(root))
 handle('git:act', (root: string, what: GitAct) => git.act(root, what, (file) => shell.trashItem(file)))
-handle('git:message', async (root: string, paths: string[]) => claude.commitMessage(await git.patch(root, paths)))
-handleIn('pty:open', (w, id: string, req: PtyRequest, cols: number, rows: number) =>
-  pty.open(w.id, id, req, cols, rows, (d) => windows.send(w, 'pty:data', id, d), (e) => {
+handle('git:message', async (root: string, paths: string[], account: string) => claude.commitMessage(await git.patch(root, paths), account))
+handleIn('pty:open', async (w, id: string, req: PtyRequest, cols: number, rows: number) => {
+  await pty.open(w.id, id, req, cols, rows, (d) => windows.send(w, 'pty:data', id, d), (e) => {
     windows.send(w, 'pty:exit', e)
-    if (req.kind === 'login') windows.sendOthers(w, 'account')
-  }))
+    if (req.kind === 'login') windows.sendOthers(w, 'account', req.account ?? '')
+  })
+  if (req.kind === 'dispatch' && !req.resume && accounts.remember(projectOf(req.root), req.account ?? '')) windows.sendAll('accounts', accounts.all())
+})
 handleIn('pty:input', (w, id: string, data: string) => pty.input(w.id, id, data))
 handleIn('pty:resize', (w, id: string, cols: number, rows: number) => pty.resize(w.id, id, cols, rows))
 handleIn('pty:close', (w, id: string) => pty.close(w.id, id))

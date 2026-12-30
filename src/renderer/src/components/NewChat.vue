@@ -4,7 +4,8 @@ import type { Template } from '../../../shared/extensions'
 import { byValue, LEVELS } from '../../../shared/models'
 import { projectOf } from '../../../shared/sessions'
 import type { PastChat } from '../../../shared/types'
-import { account } from '../account'
+import { account, accountOf, limitsOf, planOf, refreshOthers } from '../account'
+import { accounts, current, currentName, pickAccount, several, tagOf } from '../accounts'
 import { act } from '../actions'
 import { day } from '../archive'
 import { canRemote, composer, draft, moveChat, options, pick } from '../chat'
@@ -12,7 +13,7 @@ import { models } from '../models'
 import { tip } from '../keys'
 import { running } from '../settings'
 import { MODES, REMOTE } from '../words'
-import { openPast, pickFolder, state } from '../store'
+import { openPast, openSettings, pickFolder, state } from '../store'
 import Composer from './Composer.vue'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -33,6 +34,14 @@ function fill(t: Template): void {
   draft.value.text = t.prompt
   pick(Object.fromEntries((['model', 'effort', 'permissionMode'] as const).filter((k) => t[k]).map((k) => [k, t[k]])))
   composer.focus()
+}
+
+/** Who it is, and how much of its week is left to decide by. */
+function about(id: string): string {
+  const a = accountOf(id)
+  if (!a?.signedIn) return 'Not signed in'
+  const week = limitsOf(id).find((l) => l.key === 'week')
+  return [a.email || planOf(a), week && `${Math.round(week.used)}% of the week used`].filter(Boolean).join(' · ')
 }
 
 // ---- Earlier chats ----
@@ -64,18 +73,25 @@ const shown = computed(() => (more.value || find.value ? found.value : found.val
       <div v-if="!draft.text" class="from" role="group" aria-label="Start from"><button v-for="t in templates" :key="t.from + t.title" type="button" class="btn" :title="[t.about, t.from && `From ${t.from}`].filter(Boolean).join('. ')" @click="fill(t)">{{ t.title }}</button></div>
       <section v-if="earlier.length" aria-label="Earlier chats">
         <header><h3>Earlier chats</h3><button class="btn quiet" :title="tip('Search in what was said, in all chats', 'search')" @click="act('search')"><Icon name="search" />Search in all chats</button><input v-if="earlier.length > 6" v-model="find" type="text" placeholder="Find a chat" aria-label="Find a chat" /></header>
-        <button v-for="p in shown" :key="p.sessionId" class="past" :title="p.cwd" @click="openPast(p)"><span class="ellipsis">{{ p.title }}</span><span class="dim">{{ day(p.at) }}</span></button>
+        <button v-for="p in shown" :key="p.sessionId" class="past" :title="p.cwd" @click="openPast(p)"><span class="ellipsis">{{ p.title }}</span><span v-if="tagOf(p.account)" class="holder">{{ tagOf(p.account) }}</span><span class="dim">{{ day(p.at) }}</span></button>
         <p v-if="find && !found.length" class="dim none">No chat with this name.</p>
         <button v-if="!find && !more && earlier.length > 6" class="dim all" @click="more = true">Show all {{ earlier.length }}</button>
       </section>
     </div></div>
     <Composer />
-    <div v-if="!account || account.signedIn" class="opts">
+    <div v-if="!account || account.signedIn || several" class="opts">
       <Menu label="Folder" up>
         <template #button><span class="fact"><Icon name="files" />{{ base(state.folder ?? '') }}<Icon name="down" /></span></template>
         <template #default="{ close }">
           <div class="places"><button v-for="p in places" :key="p" class="entry" @click="close(), moveChat(p)"><Icon v-if="p === state.folder" name="check" /><span v-else class="none" /><strong>{{ base(p) }}</strong><small class="ellipsis">{{ p }}</small></button></div>
           <hr /><button class="entry" @click="close(), pickFolder()"><Icon name="plus" /><strong>Open another folder…</strong></button>
+        </template>
+      </Menu>
+      <Menu v-if="several" label="Account" :hint="tip('Account for this chat', 'account')" opens="who" up>
+        <template #button><span class="fact"><Icon name="user" />{{ currentName }}<Icon name="down" /></span></template>
+        <template #default="{ close }">
+          <button v-for="p in accounts.list" :key="p.id" class="entry" @vue:mounted="refreshOthers" @click="close(), pickAccount(p.id)"><Icon v-if="p.id === current" name="check" /><span v-else class="none" /><strong>{{ p.name }}</strong><small>{{ about(p.id) }}</small></button>
+          <hr /><button class="entry" @click="close(), openSettings('accounts')"><Icon name="settings" /><strong>Manage accounts…</strong></button>
         </template>
       </Menu>
       <ModelMenu up :name="model?.name || options.model || 'Default model'" :model="model" :usual="!options.model" :effort="options.effort" :levels="model ? model.efforts : LEVELS" :ultracode="!!options.ultracode" :can-ultracode="!!model?.ultracode" note="Only for this chat." @tune="pick" />
@@ -103,6 +119,7 @@ section header { display: flex; align-items: center; gap: 8px; min-height: 30px;
 section input { width: 180px !important; height: 26px; }
 .past { display: flex; justify-content: space-between; gap: 14px; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border-radius: 7px; }
 .past:hover { background: var(--hover); color: var(--strong); }
+.past .holder { margin-left: auto; }
 .past .dim { flex: none; font-size: 12px; line-height: 19px; }
 .none, .all { padding: 5px 0; font-size: 12px; }
 .all:hover { color: var(--text); }

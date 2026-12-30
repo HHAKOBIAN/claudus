@@ -3,7 +3,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CATALOG, parseOthers, serverItems, type Found } from '../shared/catalog'
-import { configDir } from './claude'
+import { dirOf } from './accounts'
 import { shellEnv } from './env'
 
 type Obj = Record<string, unknown>
@@ -22,10 +22,10 @@ const plain = (path: string): string => {
  * in this project alone. Only read, and only the name of the thing and where it is goes on to the window.
  * plugins: the answer of "claude plugin list --json". root: the open project, if there is one.
  */
-export async function elsewhere(plugins: string, root: string): Promise<Found[]> {
-  const config = await configDir()
+export async function elsewhere(plugins: string, root: string, account: string): Promise<Found[]> {
+  const config = await dirOf(account)
   // Claude Code keeps this file next to its folder, or in it when the folder was moved.
-  const own = await json((await shellEnv()).CLAUDE_CONFIG_DIR ? config : homedir(), '.claude.json')
+  const own = await json(account || (await shellEnv()).CLAUDE_CONFIG_DIR ? config : homedir(), '.claude.json')
   const roots = root ? [plain(root), plain(await realpath(root).catch(() => root))] : []
   const isHere = (path: string): boolean => roots.includes(plain(path))
   const here = Object.entries(obj(own.projects)).filter(([path]) => isHere(path)).map(([, p]) => obj(p))

@@ -3,16 +3,20 @@
 import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { changeList, write as replace } from './fake-list.mjs'
 import { questionScreen } from './fake-questions.mjs'
 
-const dir = process.env.FAKE_CLAUDE_DIR
+/** Where everything of one account is, like with the real one. The log is the same for all. */
+const dir = process.env.CLAUDE_CONFIG_DIR ?? process.env.FAKE_CLAUDE_DIR
+const first = dir === process.env.FAKE_CLAUDE_DIR
 const args = process.argv.slice(2)
 const at = (name) => join(dir, name)
-const read = (name) => JSON.parse(readFileSync(at(name), 'utf8'))
+/** What a folder has that nobody has used yet. */
+const EMPTY = { 'sessions.json': [], 'account.json': { loggedIn: false, authMethod: 'none' } }
+const read = (name) => (EMPTY[name] && !existsSync(at(name)) ? EMPTY[name] : JSON.parse(readFileSync(at(name), 'utf8')))
 const write = (name, value) => replace(at(name), value)
-const log = (x) => appendFileSync(at('log.jsonl'), JSON.stringify(x) + '\n')
+const log = (x) => appendFileSync(join(process.env.FAKE_CLAUDE_DIR, 'log.jsonl'), JSON.stringify(first ? x : { ...x, account: basename(dir) }) + '\n')
 process.on('uncaughtException', (e) => {
   log({ crashed: args, why: String(e.stack ?? e) })
   console.error(e)
@@ -323,7 +327,7 @@ else if (command === 'stop') {
   }
   changeList(dir, (all) => all.filter((s) => s.id !== args[1]))
 } else if (command === 'doctor') console.log('Installation looks healthy.')
-else if (command === '--version') console.log('2.1.358 (Claude Code)')
+else if (command === '--version') console.log(`${existsSync(at('version')) ? readFileSync(at('version'), 'utf8') : '2.1.358'} (Claude Code)`)
 else if (command === 'plugin') {
   // Reads the folder with the list like the real one does.
   const [, what, id = ''] = args
@@ -365,7 +369,9 @@ else if (command === 'auth') {
   else {
     console.log('Opening your browser to sign in…')
     setTimeout(() => {
-      write('account.json', { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'grace@example.com', orgName: 'Example', subscriptionType: 'pro' })
+      // Whoever is on claude.ai in the browser. A test can say who that is.
+      const browser = join(process.env.FAKE_CLAUDE_DIR, 'browser.json')
+      write('account.json', { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', orgName: 'Example', ...(existsSync(browser) ? JSON.parse(readFileSync(browser, 'utf8')) : { email: 'grace@example.com', subscriptionType: 'pro' }) })
       console.log('Signed in.')
     }, 600)
   }

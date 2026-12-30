@@ -3,6 +3,8 @@ import type { Snippet } from './snippets'
 
 /** One entry of `claude agents --json`. Fields follow the Claude Code docs. */
 export interface Session {
+  /** The account it runs with. Missing for the one that Claude Code uses by itself. */
+  account?: string
   cwd: string
   /** past: a conversation from before, which no process has open. */
   kind: 'interactive' | 'background' | 'past'
@@ -91,6 +93,7 @@ export type WriteResult = { ok: true; hash: string } | { ok: false; conflict: tr
 /** A conversation Claude Code kept on this computer. */
 export interface PastChat {
   sessionId: string
+  account?: string
   cwd: string
   title: string
   /** Last change, in ms. */
@@ -109,19 +112,20 @@ export interface NewAgent {
   remote?: boolean
 }
 
+/** account: which of the person's Claude accounts. Missing for the one that Claude Code uses by itself. */
 export type PtyRequest =
-  | { kind: 'attach'; agent: string }
+  | { kind: 'attach'; agent: string; account?: string }
   | { kind: 'shell'; root: string }
   /** Runs, builds or tests a project. id is one of its tasks (stacks.ts). */
   | { kind: 'run'; root: string; id: string }
   /** Runs what is in an answer, here in the project or on a server that ssh knows. */
-  | { kind: 'command'; root: string; runs: Snippet['runs']; text: string; server: string }
-  | { kind: 'claude'; root: string; what: 'session' | 'doctor' }
-  | { kind: 'login'; console: boolean }
+  | { kind: 'command'; root: string; runs: Snippet['runs']; text: string; server: string; account?: string }
+  | { kind: 'claude'; root: string; what: 'session' | 'doctor'; account?: string }
+  | { kind: 'login'; console: boolean; account?: string }
   /** Anthropic's own installer for Claude Code. */
   | { kind: 'install' }
   /** resume continues an earlier conversation. copy leaves the original alone, because it is open elsewhere. */
-  | ({ kind: 'dispatch'; root: string; resume?: { sessionId: string; copy: boolean } } & NewAgent)
+  | ({ kind: 'dispatch'; root: string; account?: string; resume?: { sessionId: string; copy: boolean } } & NewAgent)
 
 export interface PtyExit {
   id: string

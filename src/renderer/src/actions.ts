@@ -3,6 +3,7 @@ import { COMMANDS } from '../../shared/commands'
 import { byValue, LEVELS, levelName, PLANNER } from '../../shared/models'
 import { bucketOf, canAttach } from '../../shared/sessions'
 import { account } from './account'
+import { several } from './accounts'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
 import { canSend, runCommand } from './commands'
 import { closeDoc, cycle, editor, editorRef, save, seen, toggleDiff } from './docs'
@@ -134,6 +135,12 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   remote,
   context: chatMenu('context'),
   usage: () => openMenu('account') || toast(account.value ? 'Sign in to Claude Code first.' : 'Claude Code has not answered yet.'),
+  account: () => {
+    if (!several.value) return openSettings('accounts')
+    if (!blank.value) newChat()
+    state.front = 'chat'
+    void nextTick(() => openMenu('who'))
+  },
   spend: () => Object.assign(state, { spendOf: '', overlay: 'spend' }),
   'tune-up': show('tune'),
   detail,

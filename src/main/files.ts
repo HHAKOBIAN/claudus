@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { DirEntry, FileContent, ProjectCommand, WriteResult } from '../shared/types'
+import { dirOf } from './accounts'
 import { checkRoot, resolveIn } from './roots'
 import { inUserData } from './store'
 
@@ -74,10 +74,10 @@ export async function keepText(text: string): Promise<string> {
   return file
 }
 
-/** Reads the name and description of the user's own commands and skills. */
-export async function projectCommands(root: string): Promise<ProjectCommand[]> {
+/** Reads the name and description of the user's own commands and skills: of the project, and of this account. */
+export async function projectCommands(root: string, account: string): Promise<ProjectCommand[]> {
   const found = new Map<string, ProjectCommand>()
-  for (const [base, source] of [[checkRoot(root), 'project'], [homedir(), 'personal']] as const) {
+  for (const [base, source] of [[join(checkRoot(root), '.claude'), 'project'], [await dirOf(account), 'personal']] as const) {
     const names = (dir: string): Promise<string[]> => readdir(dir).catch(() => [])
     const add = async (name: string, file: string): Promise<void> => {
       const head = await readFile(file, 'utf8').then((t) => t.slice(0, 4000), () => null)
@@ -87,8 +87,8 @@ export async function projectCommands(root: string): Promise<ProjectCommand[]> {
       const about = /^description:\s*(.+)$/m.exec(front)?.[1]?.replace(/^["']|["']$/g, '') ?? ''
       if (!found.has(name)) found.set(name, { name: `/${name}`, about: about.slice(0, 160), source })
     }
-    const commands = join(base, '.claude', 'commands')
-    const skills = join(base, '.claude', 'skills')
+    const commands = join(base, 'commands')
+    const skills = join(base, 'skills')
     for (const f of await names(commands)) if (f.endsWith('.md')) await add(f.slice(0, -3), join(commands, f))
     for (const d of await names(skills)) await add(d, join(skills, d, 'SKILL.md'))
   }

@@ -10,7 +10,7 @@ import { refreshModels } from '../models'
 import { change, resizeCode, settings } from '../settings'
 import { chosen, getModel, isThere, speech } from '../speech'
 import { closePane, dispatch, fail, folderName, installClaude, pickFolder, project, state, toast } from '../store'
-import { got, lacks, loadParts, loadTools, onlyHere, partOf, parts } from '../tools'
+import { got, holder, lacks, loadParts, loadTools, onlyHere, partOf, parts } from '../tools'
 import { DETAIL, MODES, REMOTE } from '../words'
 import BrowserPicker from './BrowserPicker.vue'
 import Icon from './Icon.vue'
@@ -86,7 +86,7 @@ const adding = ref('')
 async function add(c: CatalogItem): Promise<void> {
   adding.value = c.id
   try {
-    await window.api.toolAdd(c.id)
+    await window.api.toolAdd(c.id, holder.value)
     await loadTools()
   } catch (e) {
     fail(e)

@@ -1,5 +1,5 @@
 // The files of the stand-in. Its processes and the tests change them at the same time.
-import { mkdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -29,5 +29,5 @@ export function changeList(dir, change) {
       sleep(5)
     }
   }
-  try { write(file, change(JSON.parse(readFileSync(file, 'utf8')))) } finally { rmdirSync(lock) }
+  try { write(file, change(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [])) } finally { rmdirSync(lock) }
 }

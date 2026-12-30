@@ -3,7 +3,7 @@ import { open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseLines, summarize } from '../shared/chat'
 import type { PastChat } from '../shared/types'
-import { ownDir, projectsDir } from './claude'
+import { ownDir, projectsDirs } from './claude'
 import { worktrees } from './git'
 import { allowRoot, checkRoot } from './roots'
 
@@ -36,22 +36,24 @@ async function read(file: string, sessionId: string, at: number, size: number): 
   return chat
 }
 
-/** Earlier conversations of this project and its worktrees, the newest first. */
+/** Earlier conversations of this project and its worktrees with any account, the newest first. */
 export async function list(root: string): Promise<PastChat[]> {
-  const base = await projectsDir()
   const places = [checkRoot(root), ...(await worktrees(root))]
   const real = await Promise.all(places.map((p) => realpath(p).catch(() => p)))
   const folders = [...new Set([...places, ...real].map((p) => p.replace(/[^a-zA-Z0-9]/g, '-')))]
   const own = ownDir()
-  const files = (await Promise.all(folders.map(async (d) => {
-    const names = (await readdir(join(base, d)).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f))
+  const files = (await Promise.all((await projectsDirs()).flatMap(({ account, dir }) => folders.map(async (d) => {
+    const names = (await readdir(join(dir, d)).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f))
     return Promise.all(names.map(async (f) => {
-      const file = join(base, d, f)
+      const file = join(dir, d, f)
       const s = await stat(file).catch(() => null)
-      return s?.isFile() ? { file, sessionId: f.slice(0, -6), at: s.mtimeMs, size: s.size } : null
+      return s?.isFile() ? { file, account, sessionId: f.slice(0, -6), at: s.mtimeMs, size: s.size } : null
     }))
-  }))).flat().filter((f) => !!f).sort((a, b) => b.at - a.at).slice(0, NEWEST)
-  const chats = await Promise.all(files.map((f) => read(f.file, f.sessionId, f.at, f.size).catch(() => null)))
+  })))).flat().filter((f) => !!f).sort((a, b) => b.at - a.at).slice(0, NEWEST)
+  const chats = await Promise.all(files.map(async (f) => {
+    const chat = await read(f.file, f.sessionId, f.at, f.size).catch(() => null)
+    return chat && (f.account ? { ...chat, account: f.account } : chat)
+  }))
   return chats.filter((c) => !!c).filter((c) => c.cwd !== own).map((c) => {
     // The worktree it was in can be gone. It then goes on in the project itself.
     const cwd = existsSync(c.cwd) ? c.cwd : root

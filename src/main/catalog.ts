@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { byName, CATALOG, isPluginId, marketplace, parseAdded, PARTS, type Added, type Found, type Part, type PartId } from '../shared/catalog'
 import { browserPath } from './browsers'
+import { envOf } from './accounts'
 import { ownDir } from './claude'
 import { claudePath, findProgram, forgetEnv, run, shellEnv } from './env'
 import { elsewhere } from './have'
@@ -47,8 +48,9 @@ async function write(): Promise<void> {
 /** A newer Claudus brings newer versions, for people who use the list. */
 export const refresh = (): Promise<void> => (existsSync(folder()) ? write() : Promise.resolve())
 
-async function plugin(...args: string[]): Promise<string> {
-  const asked = run(await claudePath(), ['plugin', ...args, '--json'], { env: await shellEnv(), cwd: ownDir(), timeout: 90000, maxBuffer: 16 * 1024 * 1024 })
+/** Each account has its own. */
+async function plugin(account: string, ...args: string[]): Promise<string> {
+  const asked = run(await claudePath(), ['plugin', ...args, '--json'], { env: await envOf(account), cwd: ownDir(), timeout: 90000, maxBuffer: 16 * 1024 * 1024 })
   asked.child.stdin?.end()
   return asked.then((r) => r.stdout, (e: { stdout?: string; stderr?: string; killed?: boolean }) => {
     let why = e.killed ? 'Claude Code took too long to answer.' : e.stderr?.trim()
@@ -60,29 +62,37 @@ async function plugin(...args: string[]): Promise<string> {
 }
 
 /** What Claude has: added for every project, and from elsewhere. root: the open project, empty without one. */
-export async function list(root: string): Promise<{ added: Added[]; found: Found[] }> {
+export async function list(root: string, account: string): Promise<{ added: Added[]; found: Found[] }> {
   // The folder an agent came from is not always open itself. Then only what every project has is known.
   let at = ''
   try {
     at = root && checkRoot(root)
   } catch { /* Not open. */ }
-  const said = await plugin('list')
-  return { added: parseAdded(said), found: await elsewhere(said, at) }
+  const said = await plugin(account, 'list')
+  return { added: parseAdded(said), found: await elsewhere(said, at, account) }
 }
 
-export async function add(id: string): Promise<void> {
+export async function add(id: string, account: string): Promise<void> {
   const item = byName(id)
   if (!item) throw new Error('Unknown tool')
   await write()
-  await plugin('marketplace', 'add', folder())
-  await plugin('install', `${item.id}@claudus`)
+  await plugin(account, 'marketplace', 'add', folder())
+  await plugin(account, 'install', `${item.id}@claudus`)
+}
+/** What one account has from this window's list, for another one as well. Says how many there were. */
+export async function copy(from: string, to: string): Promise<number> {
+  const has = new Set(parseAdded(await plugin(to, 'list')).map((a) => a.id))
+  const all = parseAdded(await plugin(from, 'list')).filter((a) => a.from === 'claudus' && a.on && byName(a.name) && !has.has(a.id))
+  // One after another, because each of them changes the same file.
+  for (const a of all) await add(a.name, to)
+  return all.length
 }
 const known = (id: unknown): string => {
   if (!isPluginId(id)) throw new Error('Unknown tool')
   return id
 }
-export const enable = async (id: string, on: boolean): Promise<void> => void (await plugin(on ? 'enable' : 'disable', known(id), '--scope', 'user'))
-export const remove = async (id: string): Promise<void> => void (await plugin('uninstall', known(id), '--scope', 'user'))
+export const enable = async (id: string, on: boolean, account: string): Promise<void> => void (await plugin(account, on ? 'enable' : 'disable', known(id), '--scope', 'user'))
+export const remove = async (id: string, account: string): Promise<void> => void (await plugin(account, 'uninstall', known(id), '--scope', 'user'))
 
 // ---- What the tools need on this computer ----
 

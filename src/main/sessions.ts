@@ -2,14 +2,15 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { bucketOf, keyOf, parseSessions } from '../shared/sessions'
 import type { Session, SessionsUpdate } from '../shared/types'
-import { configDir, ownDir } from './claude'
-import { claudePath, run, shellEnv } from './env'
+import { dirOf, envOf, ids } from './accounts'
+import { ownDir } from './claude'
+import { claudePath, run } from './env'
 import { allowRoot } from './roots'
 import * as subagents from './subagents'
 
-async function claude(...args: string[]): Promise<string> {
+async function claude(account: string, ...args: string[]): Promise<string> {
   const { stdout } = await run(await claudePath(), args, {
-    env: await shellEnv(), timeout: 15000, maxBuffer: 16 * 1024 * 1024
+    env: await envOf(account), timeout: 15000, maxBuffer: 16 * 1024 * 1024
   })
   return stdout
 }
@@ -18,8 +19,8 @@ async function claude(...args: string[]): Promise<string> {
  * Where each open conversation can be reached on claude.ai. Claude Code keeps a small file for every one that runs,
  * and its list of agents doesn't have this. An older version may have no such files, and then nothing is known.
  */
-async function remotes(): Promise<Map<string, string>> {
-  const dir = join(await configDir(), 'sessions')
+async function remotes(account: string): Promise<Map<string, string>> {
+  const dir = join(await dirOf(account), 'sessions')
   const all = await Promise.all((await readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json')).map((f) =>
     readFile(join(dir, f), 'utf8').then((t) => JSON.parse(t) as Record<string, unknown>).catch(() => ({}) as Record<string, unknown>)))
   return new Map(all.filter((x) => 'bridgeSessionId' in x).sort((a, b) => Number(a.updatedAt) - Number(b.updatedAt)).map((x) => {
@@ -28,13 +29,29 @@ async function remotes(): Promise<Map<string, string>> {
   }))
 }
 
+/** The agents of one account. Claude Code only lists those of the folder it is told to use. */
+async function listOf(account: string): Promise<Session[]> {
+  const own = ownDir()
+  const sessions = parseSessions(await claude(account, 'agents', '--json', '--all')).filter((s) => s.cwd !== own)
+  const links = await remotes(account)
+  for (const s of sessions) {
+    if (account) s.account = account
+    if (s.sessionId && bucketOf(s) !== 'ended') s.remote = links.get(s.sessionId)
+  }
+  return sessions
+}
+/** The last answer for each further account. One that doesn't answer once must not empty the list, or hide the others. */
+const last = new Map<string, Session[]>()
+
 export async function fetchSessions(): Promise<SessionsUpdate> {
   try {
-    const own = ownDir()
-    const sessions = parseSessions(await claude('agents', '--json', '--all')).filter((s) => s.cwd !== own)
+    const sessions = (await Promise.all(ids().map(async (id) => {
+      if (!id) return listOf(id)
+      const now = await listOf(id).catch(() => last.get(id) ?? [])
+      last.set(id, now)
+      return now
+    }))).flat()
     sessions.forEach((s) => allowRoot(s.cwd))
-    const links = await remotes()
-    for (const s of sessions) if (s.sessionId && bucketOf(s) !== 'ended') s.remote = links.get(s.sessionId)
     const subs = await Promise.all(sessions.map(async (s) => [s.sessionId ?? '', await subagents.list(s).catch(() => [])] as const))
     return { sessions: sessions.sort((a, b) => b.startedAt - a.startedAt), subagents: Object.fromEntries(subs.filter(([id, l]) => id && l.length)) }
   } catch (e) {
@@ -43,15 +60,15 @@ export async function fetchSessions(): Promise<SessionsUpdate> {
   }
 }
 
-export async function stop(id: string): Promise<void> {
+export async function stop(id: string, account: string): Promise<void> {
   if (!/^[0-9a-z-]{4,64}$/i.test(id)) throw new Error('Unknown session')
-  await claude('stop', id)
+  await claude(account, 'stop', id)
 }
 
 /** Takes a finished agent off the list. Claude Code refuses when that would lose work, and says why. */
-export async function remove(id: string): Promise<void> {
+export async function remove(id: string, account: string): Promise<void> {
   if (!/^[0-9a-z-]{4,64}$/i.test(id)) throw new Error('Unknown session')
-  await claude('rm', id).catch((e: Error & { stderr?: string }) => { throw new Error((e.stderr?.trim() || e.message).slice(0, 400)) })
+  await claude(account, 'rm', id).catch((e: Error & { stderr?: string }) => { throw new Error((e.stderr?.trim() || e.message).slice(0, 400)) })
 }
 
 /** Polls without overlapping, and slows down while the window is in the background. */

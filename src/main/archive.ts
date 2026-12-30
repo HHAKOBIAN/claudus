@@ -6,7 +6,7 @@ import type { Spend } from '../shared/spend'
 import type { PastChat } from '../shared/types'
 import type { Answer, Ask, Part } from './archive.worker'
 import createWorker from './archive.worker?nodeWorker'
-import { ownDir, projectsDir } from './claude'
+import { ownDir, projectsDirs } from './claude'
 import { allowRoot } from './roots'
 
 /** After this long without a question, what was read is let go of. */
@@ -38,9 +38,9 @@ function start(): Worker {
   return w
 }
 
-type Question = Ask extends infer A ? (A extends Ask ? Omit<A, 'n' | 'base' | 'own'> : never) : never
+type Question = Ask extends infer A ? (A extends Ask ? Omit<A, 'n' | 'bases' | 'own'> : never) : never
 async function ask<T>(q: Question, part?: (p: Part) => void): Promise<T> {
-  const base = await projectsDir()
+  const bases = await projectsDirs()
   worker ??= start()
   clearTimeout(rest)
   rest = setTimeout(() => { if (!waiting.size) stop() }, REST)
@@ -48,7 +48,7 @@ async function ask<T>(q: Question, part?: (p: Part) => void): Promise<T> {
   const id = ++n
   return new Promise<T>((done, fail) => {
     waiting.set(id, { done: done as (v: unknown) => void, fail, part })
-    worker!.postMessage({ ...q, n: id, base, own: ownDir() } as Ask)
+    worker!.postMessage({ ...q, n: id, bases, own: ownDir() } as Ask)
   })
 }
 
@@ -58,18 +58,19 @@ const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{3
 /** project: only chats of this folder. Null when the same window asked for something else in the meantime. */
 export const search = (owner: number, query: string, project: string, part: (p: Part) => void): Promise<Results | null> =>
   ask({ kind: 'search', owner, query: text(query, 400), project: text(project, 4000) }, part)
-/** What each chat used since then. */
-export const spend = (owner: number, from: number, part: (p: Part) => void): Promise<Spend | null> => ask({ kind: 'spend', owner, from: Number(from) || 0 }, part)
+/** What each chat of this account used since then. */
+export const spend = (owner: number, from: number, account: string, part: (p: Part) => void): Promise<Spend | null> =>
+  ask({ kind: 'spend', owner, from: Number(from) || 0, account: text(account, 80) }, part)
 export async function read(owner: number, sessionId: string, query: string, id: string, before: number, after: number): Promise<Excerpt | null> {
   const some = (v: number): number => Math.max(0, Math.min(400, Math.floor(Number(v)) || 0))
   return isId(sessionId) ? ask({ kind: 'read', owner, sessionId, query: text(query, 400), id: text(id, 80), before: some(before), after: some(after) }) : null
 }
 /** A chat to open, from its id alone. Null when its folder is gone, because Claude Code can only go on in there. */
 export async function open(owner: number, sessionId: string): Promise<PastChat | null> {
-  const t = isId(sessionId) ? await ask<{ cwd: string; at: number; title: string } | null>({ kind: 'where', owner, sessionId }) : null
+  const t = isId(sessionId) ? await ask<{ cwd: string; at: number; title: string; account?: string } | null>({ kind: 'where', owner, sessionId }) : null
   // The worktree it was in can be gone. It then goes on in the project itself.
   const cwd = t?.cwd && [t.cwd, projectOf(t.cwd)].find((d) => existsSync(d))
   if (!t || !cwd) return null
   allowRoot(cwd)
-  return { sessionId, cwd, title: t.title, at: t.at }
+  return { sessionId, cwd, title: t.title, at: t.at, ...(t.account ? { account: t.account } : {}) }
 }

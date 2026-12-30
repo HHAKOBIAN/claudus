@@ -1,49 +1,50 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, realpathSync, watch as watchDir } from 'node:fs'
 import { readFile, readdir, rm, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PLANNER } from '../shared/models'
 import { parseAccount, parseStats, parseUsage, type Account, type Limit, type SessionStats } from '../shared/usage'
-import { claudePath, run, shellEnv } from './env'
+import { dirOf, envOf, ids } from './accounts'
+import { claudePath, run } from './env'
 import type { NewAgent } from '../shared/types'
 import { get as settings } from './settings'
 import { inUserData } from './store'
 
 // ---- Account. Claude Code keeps the login: Claudus only starts its own sign-in and reads who it is. ----
+// id: which of the accounts (accounts.ts). Empty for the one that Claude Code uses by itself.
 
-let projects = ''
+const projects = new Map<string, string>()
 
-async function authStatus(as: '--json' | '--text'): Promise<string> {
+async function authStatus(id: string, as: '--json' | '--text'): Promise<string> {
   const file = await claudePath()
   // It ends with an error code when nobody is signed in, and still prints the answer.
-  return run(file, ['auth', 'status', as], { env: await shellEnv(), timeout: 15000 })
+  return run(file, ['auth', 'status', as], { env: await envOf(id), timeout: 15000 })
     .then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? '')
 }
 
-export async function account(): Promise<Account> {
-  const [out, text] = await Promise.all([authStatus('--json'), authStatus('--text')])
+export async function account(id: string): Promise<Account> {
+  const [out, text] = await Promise.all([authStatus(id, '--json'), authStatus(id, '--text')])
   try {
     const dir: unknown = JSON.parse(out).projectsDirectory
-    if (typeof dir === 'string') projects = dir
+    if (typeof dir === 'string') projects.set(id, dir)
   } catch { /* An older version, or no answer. */ }
   const a = parseAccount(out, text)
   if (!a) throw new Error('Claude Code did not say who is signed in')
   return a
 }
 
-export async function signOut(): Promise<Account> {
-  await run(await claudePath(), ['auth', 'logout'], { env: await shellEnv(), timeout: 20000 })
-  return account()
+export async function signOut(id: string): Promise<Account> {
+  await run(await claudePath(), ['auth', 'logout'], { env: await envOf(id), timeout: 20000 })
+  return account(id)
 }
 
-export const configDir = async (): Promise<string> => (await shellEnv()).CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-
-/** Where Claude Code keeps its conversations. */
-export async function projectsDir(): Promise<string> {
-  if (!projects) await account().catch(() => {})
-  return projects || join(await configDir(), 'projects')
-}
+/** Where Claude Code keeps its conversations, for each account. */
+export interface Base { account: string; dir: string }
+export const projectsDirs = (): Promise<Base[]> => Promise.all(ids().map(async (id) => {
+  // The folder of a further one is known. Asking could take long when something is wrong with it, and every chat would wait.
+  if (!id && !projects.has(id)) await account(id).catch(() => {})
+  return { account: id, dir: projects.get(id) ?? join(await dirOf(id), 'projects') }
+}))
 
 /** Claude Code lists every run by its folder. This one tells our own short runs apart from the user's agents. */
 export function ownDir(): string {
@@ -52,9 +53,9 @@ export function ownDir(): string {
 }
 
 /** Asks for the plan limits. This is a local command: it sends nothing to Claude and runs none of the user's hooks. */
-export async function usage(): Promise<{ at: number; limits: Limit[] }> {
+export async function usage(id: string): Promise<{ at: number; limits: Limit[] }> {
   const asked = run(await claudePath(), ['-p', '/usage', '--setting-sources', '', '--no-session-persistence'], {
-    env: await shellEnv(), cwd: ownDir(), timeout: 40000, maxBuffer: 4 * 1024 * 1024
+    env: await envOf(id), cwd: ownDir(), timeout: 40000, maxBuffer: 4 * 1024 * 1024
   })
   asked.child.stdin?.end()
   const { stdout } = await asked
@@ -62,9 +63,9 @@ export async function usage(): Promise<{ at: number; limits: Limit[] }> {
 }
 
 /** Words a commit message from the changes. Claude gets no tools and no session, so all it can do is answer. */
-export async function commitMessage(changes: string): Promise<string> {
+export async function commitMessage(changes: string, id: string): Promise<string> {
   const asked = run(await claudePath(), ['-p', '--model', 'haiku', '--tools', '', '--setting-sources', '', '--no-session-persistence', COMMIT_PROMPT], {
-    env: await shellEnv(), cwd: ownDir(), timeout: 90000, maxBuffer: 1024 * 1024
+    env: await envOf(id), cwd: ownDir(), timeout: 90000, maxBuffer: 1024 * 1024
   })
   asked.child.stdin?.on('error', () => {})
   asked.child.stdin?.end(changes)
@@ -84,12 +85,14 @@ const quote = (s: string): string => `'${s.replaceAll('\\', '/').replaceAll("'",
 
 /** A status line doesn't say whether these are on, so the name of the file says what the agent started with. */
 const MARKS = { ultracode: '-ultracode', planner: '-planner' }
+/** The account is there too, behind a point: "….work.json". */
+const accountIn = (file: string): string => /\.([a-z0-9-]+)\.json$/.exec(file)?.[1] ?? ''
 
 /** Settings for a new agent. The status line the user already has keeps working after ours. */
-export async function agentSettings({ remote, ultracode, model }: Pick<NewAgent, 'remote' | 'ultracode' | 'model'>): Promise<string> {
+export async function agentSettings({ remote, ultracode, model }: Pick<NewAgent, 'remote' | 'ultracode' | 'model'>, id = ''): Promise<string> {
   mkdirSync(statsDir(), { recursive: true })
-  const file = join(statsDir(), `${randomUUID()}${ultracode ? MARKS.ultracode : ''}${model === PLANNER ? MARKS.planner : ''}.json`)
-  const own: unknown = await readFile(join(await configDir(), 'settings.json'), 'utf8')
+  const file = join(statsDir(), `${randomUUID()}${ultracode ? MARKS.ultracode : ''}${model === PLANNER ? MARKS.planner : ''}${id && `.${id}`}.json`)
+  const own: unknown = await readFile(join(await dirOf(id), 'settings.json'), 'utf8')
     .then((t) => JSON.parse(t).statusLine?.command, () => undefined)
   const save = `cat > ${quote(`${file}.tmp`)} && mv -f ${quote(`${file}.tmp`)} ${quote(file)}`
   const command = typeof own === 'string' && own.trim() ? `${save} && ( ${own} ) < ${quote(file)}` : save
@@ -108,7 +111,10 @@ export async function stats(): Promise<SessionStats[]> {
     const at = await stat(path).then((s) => s.mtimeMs, () => 0)
     if (Date.now() - at > 14 * 86400000) return void (await rm(path, { force: true }))
     const s = parseStats(await readFile(path, 'utf8').catch(() => ''), at)
-    return s && { ...s, ultracode: f.includes(MARKS.ultracode), planner: f.includes(MARKS.planner) }
+    // An account can have a word of a mark in its name.
+    const [before] = f.split('.')
+    const id = accountIn(f)
+    return s && { ...s, ultracode: before.includes(MARKS.ultracode), planner: before.includes(MARKS.planner), ...(id ? { account: id } : {}) }
   }))
   const latest = new Map<string, SessionStats>()
   for (const s of all) if (s && s.at >= (latest.get(s.sessionId)?.at ?? 0)) latest.set(s.sessionId, s)

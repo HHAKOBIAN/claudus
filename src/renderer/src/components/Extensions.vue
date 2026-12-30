@@ -4,7 +4,8 @@ import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/ca
 import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
 import { extensions, running } from '../settings'
 import { dispatch, fail, openFolder, state, toast } from '../store'
-import { added, addedAs, got, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
+import { added, addedAs, got, holder, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
+import AccountPick from './AccountPick.vue'
 import ExtDetail from './ExtDetail.vue'
 import ExtensionPanel from './ExtensionPanel.vue'
 import Icon from './Icon.vue'
@@ -64,13 +65,13 @@ const groups = [
   { title: 'Skills for Claude', about: 'Good ways of working that Claude follows when they fit.', items: CATALOG.filter((c) => !c.server) }
 ]
 async function tool(id: string, run: () => Promise<unknown>, done = ''): Promise<void> {
-  if (await act(id, async () => { await run(); await loadTools() }) && done) toast(done)
+  if (await act(id, async () => { await run(); await loadTools(holder.value) }) && done) toast(done)
 }
-const addTool = (id: string): Promise<void> => tool(id, () => window.api.toolAdd(id))
-const turnTool = (id: string, on: boolean): Promise<void> => tool(id, () => window.api.toolEnable(id, on))
+const addTool = (id: string): Promise<void> => tool(id, () => window.api.toolAdd(id, holder.value))
+const turnTool = (id: string, on: boolean): Promise<void> => tool(id, () => window.api.toolEnable(id, on, holder.value))
 async function removeTool(id: string): Promise<void> {
   const name = nameOf(added.value.find((a) => a.id === id))
-  await tool(id, () => window.api.toolRemove(id), `${name} is removed.`)
+  await tool(id, () => window.api.toolRemove(id, holder.value), `${name} is removed.`)
   if (page.value?.kind === 'tool' && !byName(page.value.id)) show(null)
 }
 const nameOf = (a?: Added): string => (a && (byName(a.name)?.name ?? a.name)) ?? ''
@@ -155,6 +156,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
             <button role="tab" :aria-selected="tab === 'find'" :class="{ on: tab === 'find' }" @click="go('find')">Discover</button>
             <button role="tab" :aria-selected="tab === 'yours'" :class="{ on: tab === 'yours' }" @click="go('yours')">Yours <span class="dim">{{ extensions.length + added.length }}</span></button>
             <button role="tab" :aria-selected="tab === 'make'" :class="{ on: tab === 'make' }" @click="go('make')">Make your own</button>
+            <AccountPick v-if="tab !== 'make'" :model-value="holder" class="whose" title="Tools and skills for Claude belong to one account" @update:model-value="loadTools" />
           </div>
 
           <div v-if="tab === 'find'" class="find">
@@ -237,6 +239,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
 .tabs button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); }
 .tabs button:hover { background: var(--hover); }
 .tabs .on { background: var(--control); color: var(--strong); }
+.whose { margin: 0 8px 0 auto; }
 .find { display: grid; gap: 22px; }
 .first { order: -1; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; margin-top: 8px; }

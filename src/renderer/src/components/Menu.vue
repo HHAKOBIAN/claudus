@@ -102,6 +102,8 @@ onBeforeUnmount(() => forget())
 .menu.numbered .entry:has(kbd) { grid-template-columns: 16px 1fr; }
 .menu .entry:has(kbd) { grid-template-columns: 16px 1fr auto; }
 .menu .entry:has(kbd) small { grid-column: 2 / 4; }
+/* Without the shortcut there is no third column. */
+.menu.numbered .entry:has(kbd) small { grid-column: 2; }
 .menu p { padding: 4px 8px; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 2px; }
 </style>

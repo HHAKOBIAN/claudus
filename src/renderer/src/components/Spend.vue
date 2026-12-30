@@ -3,9 +3,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { tokenText } from '../../../shared/chat'
 import { projectOf } from '../../../shared/sessions'
 import { shareText, usdText, type ChatSpend, type Spend, type Sum } from '../../../shared/spend'
-import { account, limits } from '../account'
+import { accountOf, limitsOf } from '../account'
+import { current } from '../accounts'
 import { ask, day, openFound } from '../archive'
 import { fail, state } from '../store'
+import AccountPick from './AccountPick.vue'
 import Icon from './Icon.vue'
 import Meter from './Meter.vue'
 import Modal from './Modal.vue'
@@ -13,8 +15,11 @@ import Modal from './Modal.vue'
 /** Which chats used how much of Claude, so that it is clear where a plan or the money goes. */
 const HOUR = 3600000
 const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+/** Each account has limits of its own, so they are never added up. */
+const who = ref(current.value)
+const account = computed(() => accountOf(who.value))
 const plan = computed(() => account.value?.method === 'claude.ai')
-const limit = (key: string) => limits.value.find((l) => l.key === key)
+const limit = (key: string) => limitsOf(who.value).find((l) => l.key === key)
 /** With a plan, these start when its limits did. */
 const periods = computed(() => [
   { key: 'session', name: limit('session')?.resetsAt ? 'These 5 hours' : 'Last 5 hours', from: (limit('session')?.resetsAt ?? Date.now()) - 5 * HOUR },
@@ -35,7 +40,7 @@ async function look(): Promise<void> {
   busy.value = true
   part.value = { read: 0, of: 0 }
   try {
-    const got = await ask((n) => window.api.spend(n, periods.value.find((p) => p.key === period.value)!.from), (p) => { if (mine === last) part.value = p })
+    const got = await ask((n) => window.api.spend(n, periods.value.find((p) => p.key === period.value)!.from, who.value), (p) => { if (mine === last) part.value = p })
     if (mine !== last || !got) return
     // The chat that this is about can be older than that.
     if (about && spend.value === null && period.value !== 'all' && !got.chats.some((c) => c.sessionId === about)) return void (period.value = 'all')
@@ -52,7 +57,7 @@ async function look(): Promise<void> {
     if (mine === last) busy.value = false
   }
 }
-watch(period, look)
+watch([period, who], look)
 onMounted(look)
 onBeforeUnmount(() => last++)
 
@@ -83,6 +88,7 @@ function advice(c: ChatSpend): string {
     <div class="spend">
       <div class="when">
         <div class="tabs" role="group" aria-label="Time"><button v-for="p in periods" :key="p.key" :aria-pressed="period === p.key" @click="period = p.key">{{ p.name }}</button></div>
+        <AccountPick v-model="who" />
         <Meter v-if="meter" :label="`Your plan, ${meter.label}`" :used="meter.used" />
       </div>
       <p v-if="busy && !spend" class="dim wait" role="status">Reading your chats{{ part.of ? `: ${part.read} of ${part.of} files` : '…' }}<span class="track"><i :style="{ width: width(part.read, part.of) }" /></span></p>

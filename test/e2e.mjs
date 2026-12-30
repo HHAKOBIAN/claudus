@@ -4,9 +4,9 @@
 import { spawn } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 
-const PARTS = ['conversation', 'ask', 'ask-slow', 'chats', 'archive', 'commands', 'paths', 'files', 'layout', 'viewer', 'markdown', 'videos', 'speech', 'tasks', 'windows', 'setup', 'git', 'agents', 'run', 'models', 'shortcuts', 'extensions', 'tools', 'updates', 'quit']
+const PARTS = ['conversation', 'ask', 'ask-slow', 'chats', 'archive', 'commands', 'paths', 'files', 'layout', 'viewer', 'markdown', 'videos', 'speech', 'tasks', 'windows', 'setup', 'git', 'agents', 'accounts', 'run', 'models', 'shortcuts', 'extensions', 'tools', 'updates', 'quit']
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : PARTS
-const LIMIT = 90000 * Number(process.env.E2E_PATIENCE ?? 1)
+const LIMIT = 1000 * Number(process.env.E2E_LIMIT ?? 90) * Number(process.env.E2E_PATIENCE ?? 1)
 
 const run = (part) => new Promise((done) => {
   const child = spawn(process.execPath, [`test/e2e/${part}.mjs`], { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })

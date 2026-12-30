@@ -50,6 +50,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['remote', 'Remote control on or off', 'Shift+Cmd+R', 'Alt+R'],
     ['context', 'See how full the context is', 'Alt+Cmd+C', 'Alt+C'],
     ['usage', 'See your usage and account', 'Shift+Cmd+U', 'Alt+Shift+U'],
+    ['account', 'Choose the account for a new chat', 'Alt+Cmd+A', 'Alt+A'],
     ['spend', 'See what each chat used', 'Alt+Shift+Cmd+U', 'Alt+Shift+S'],
     ['tune-up', 'Tune up', 'Cmd+U', 'Ctrl+Shift+U'],
     ['detail', 'Final answers, short steps or everything', 'Shift+Cmd+O', 'Alt+O'],

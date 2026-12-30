@@ -5,22 +5,22 @@
  */
 import { createReadStream } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import { excerpt, learn, search, titleOf, wordsIn, type Excerpt, type Hit, type Results, type Talk } from '../shared/archive'
 import { modelName } from '../shared/chat'
 import { inFolder, projectOf } from '../shared/sessions'
 import { add, nothing, usedIn, type ChatSpend, type Spend, type Spent, type Used } from '../shared/spend'
 
-/** base: where the conversations are. own: the folder of Claudus itself, which is none of the person's projects. */
-export type Ask = { n: number; owner: number; base: string; own: string } & (
+/** bases: where the conversations of each account are. own: the folder of Claudus itself, which is none of the person's projects. */
+export type Ask = { n: number; owner: number; bases: { account: string; dir: string }[]; own: string } & (
   | { kind: 'search'; query: string; project: string }
-  | { kind: 'spend'; from: number }
+  | { kind: 'spend'; from: number; account: string }
   | { kind: 'read'; sessionId: string; query: string; id: string; before: number; after: number }
   | { kind: 'where'; sessionId: string }
 )
 export type Part = Results | { read: number; of: number }
-export type Answer = { n: number } & ({ part: Part } | { done: Results | Spend | Excerpt | Pick<Talk, 'cwd' | 'at'> & { title: string } | null } | { error: string })
+export type Answer = { n: number } & ({ part: Part } | { done: Results | Spend | Excerpt | Pick<Talk, 'cwd' | 'at'> & { title: string; account?: string } | null } | { error: string })
 
 /** At the most this many chats in one list. */
 const HITS = 100
@@ -34,7 +34,7 @@ const OTHERS = ['"queued_command"', '"type":"ai-title"', '"type":"custom-title"'
 
 /** size and at: what the file was like when it was read. talk: only for a conversation, not for the work of a subagent. */
 interface File { size: number; at: number; born: number; rest: Buffer; talk: Talk; used: Map<string, Used> }
-interface Place { path: string; sessionId: string; sub: boolean; at: number; size: number; born: number }
+interface Place { path: string; account: string; sessionId: string; sub: boolean; at: number; size: number; born: number }
 const files = new Map<string, File>()
 const reading = new Map<string, Promise<File>>()
 
@@ -82,9 +82,9 @@ async function read(p: Place, before?: File): Promise<File> {
   return f
 }
 
-async function look(path: string, sessionId: string, sub: boolean): Promise<Place | null> {
+async function look(path: string, account: string, sessionId: string, sub: boolean): Promise<Place | null> {
   const s = await stat(path).catch(() => null)
-  return s?.isFile() ? { path, sessionId, sub, at: s.mtimeMs, size: s.size, born: s.birthtimeMs || s.ctimeMs } : null
+  return s?.isFile() ? { path, account, sessionId, sub, at: s.mtimeMs, size: s.size, born: s.birthtimeMs || s.ctimeMs } : null
 }
 async function under(dir: string, depth = 0): Promise<string[]> {
   const out: string[] = []
@@ -96,17 +96,17 @@ async function under(dir: string, depth = 0): Promise<string[]> {
   return out
 }
 /** Every conversation, the newest first. subs: with what their subagents did. */
-async function places({ base, own }: Ask, subs = false): Promise<Place[]> {
+async function places({ bases, own }: Ask, subs = false): Promise<Place[]> {
   const mine = own.replace(/[^a-zA-Z0-9]/g, '-')
-  const all = await Promise.all((await readdir(base).catch(() => [])).filter((d) => d !== mine).map(async (d) => {
-    const names = (await readdir(join(base, d)).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f))
+  const all = await Promise.all(bases.map(async ({ account, dir }) => Promise.all((await readdir(dir).catch(() => [])).filter((d) => d !== mine).map(async (d) => {
+    const names = (await readdir(join(dir, d)).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f))
     return Promise.all(names.map(async (f) => {
       const id = f.slice(0, -6)
-      const more = subs ? await under(join(base, d, id, 'subagents')) : []
-      return Promise.all([look(join(base, d, f), id, false), ...more.map((m) => look(m, id, true))])
+      const more = subs ? await under(join(dir, d, id, 'subagents')) : []
+      return Promise.all([look(join(dir, d, f), account, id, false), ...more.map((m) => look(m, account, id, true))])
     }))
-  }))
-  return all.flat(2).filter((p) => !!p).sort((a, b) => b.at - a.at)
+  }))))
+  return all.flat(3).filter((p) => !!p).sort((a, b) => b.at - a.at)
 }
 
 /** Only the last question of each window counts. */
@@ -139,11 +139,11 @@ async function find(ask: Ask & { kind: 'search' }): Promise<Results | null> {
   const hits: Hit[] = []
   const win = process.platform === 'win32'
   const results = (read: number): Results => ({ hits: hits.sort((a, b) => b.at - a.at).slice(0, HITS), more: Math.max(0, hits.length - HITS), read, of: list.length })
-  const all = await through(ask, list, (_p, { talk }) => {
+  const all = await through(ask, list, ({ account }, { talk }) => {
     // Without a message from a person there is nothing to go back to.
     if (!words.length || !titleOf(talk) || (ask.project && !inFolder(projectOf(talk.cwd), ask.project, win))) return
     const hit = search(talk, words)
-    if (hit) hits.push(hit)
+    if (hit) hits.push(account ? { ...hit, account } : hit)
   }, results)
   return all ? results(list.length) : null
 }
@@ -154,7 +154,8 @@ async function nameOf(path: string): Promise<string> {
 }
 
 async function spend(ask: Ask & { kind: 'spend' }): Promise<Spend | null> {
-  const every = await places(ask, true)
+  // Each account has limits of its own, so what the others used is another matter.
+  const every = await places({ ...ask, bases: ask.bases.filter((b) => b.account === ask.account) }, true)
   // What was not touched since then has nothing from that time in it.
   const list = every.filter((p) => p.at >= ask.from)
   const found: { p: Place; f: File }[] = []
@@ -190,12 +191,15 @@ async function spend(ask: Ask & { kind: 'spend' }): Promise<Spend | null> {
 }
 
 /** One conversation, by its id. It is most likely known already. */
-async function one(ask: Ask & { sessionId: string }): Promise<Talk | null> {
+async function one(ask: Ask & { sessionId: string }): Promise<{ talk: Talk; account: string } | null> {
   const known = [...files.keys()].find((path) => basename(path) === `${ask.sessionId}.jsonl`)
-  const dirs = known ? [dirname(known)] : (await readdir(ask.base).catch(() => [])).map((d) => join(ask.base, d))
-  for (const d of dirs) {
-    const p = await look(join(d, `${ask.sessionId}.jsonl`), ask.sessionId, false)
-    if (p) return (await bring(p)).talk
+  for (const { account, dir } of ask.bases) {
+    if (known && !known.startsWith(dir + sep)) continue
+    const dirs = known ? [dirname(known)] : (await readdir(dir).catch(() => [])).map((d) => join(dir, d))
+    for (const d of dirs) {
+      const p = await look(join(d, `${ask.sessionId}.jsonl`), account, ask.sessionId, false)
+      if (p) return { talk: (await bring(p)).talk, account }
+    }
   }
   return null
 }
@@ -205,9 +209,10 @@ parentPort!.on('message', async (ask: Ask) => {
   try {
     if (ask.kind === 'search') return post({ n: ask.n, done: await find(ask) })
     if (ask.kind === 'spend') return post({ n: ask.n, done: await spend(ask) })
-    const talk = await one(ask)
-    if (!talk) return post({ n: ask.n, done: null })
-    post({ n: ask.n, done: ask.kind === 'read' ? excerpt(talk, wordsIn(ask.query), ask.id, ask.before, ask.after) : { cwd: talk.cwd, at: talk.at, title: titleOf(talk) } })
+    const found = await one(ask)
+    if (!found) return post({ n: ask.n, done: null })
+    const { talk, account } = found
+    post({ n: ask.n, done: ask.kind === 'read' ? excerpt(talk, wordsIn(ask.query), ask.id, ask.before, ask.after) : { cwd: talk.cwd, at: talk.at, title: titleOf(talk), ...(account ? { account } : {}) } })
   } catch (e) {
     post({ n: ask.n, error: e instanceof Error ? e.message : String(e) })
   }

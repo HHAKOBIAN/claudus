@@ -1,6 +1,7 @@
 import { ref, shallowRef } from 'vue'
 import { gap, hidden, type Snippet } from '../../shared/snippets'
 import type { Task } from '../../shared/stacks'
+import { current } from './accounts'
 import { saved } from './paths'
 import { addShell, fail, root, toast } from './store'
 
@@ -16,13 +17,13 @@ export const copy = (text: string): void => void navigator.clipboard.writeText(t
 export const save = (s: Snippet): void => void window.api.saveSnippet(s.file, s.text).then(saved, fail)
 
 let n = 0
-/** Runs it in a terminal underneath, which stays open with what it printed. */
+/** Runs it in a terminal underneath, which stays open with what it printed. A "claude" in it means the account of this chat. */
 export function run(s: Snippet, server = ''): void {
   const at = root.value
   if (!at) return toast('Open an agent or a folder first.')
   const line = s.kind === 'script' ? s.file : s.text.split('\n').find((l) => l.trim() && !l.trim().startsWith('#'))?.trim() ?? s.file
   const task: Task = { id: `command:${++n}`, role: 'more', name: line, command: s.text }
-  addShell({ kind: 'command', root: at, runs: s.runs, text: s.text, server }, server ? `${server}: ${line}` : line, at, task)
+  addShell({ kind: 'command', root: at, runs: s.runs, text: s.text, server, account: current.value }, server ? `${server}: ${line}` : line, at, task)
 }
 
 /** The button on a block of commands: at once when there is nothing to ask. */

@@ -38,6 +38,7 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>Search in all chats finds what you or Claude said, in any project, also in chats that ended long ago. It is next to New chat.</li>
       <li>What each chat used is in the menu of your account and in the Context menu of a chat. It shows which chats use up your plan, with their subagents.</li>
       <li>Opus + Sonnet, in the list of models, has Opus write the plan and Sonnet do the work. That costs less than Opus alone.</li>
+      <li>Do you have two Claude accounts, such as one for work? Add the other one in the <button class="link" @click="openSettings('accounts')">settings</button>, and choose the account when you start a chat.</li>
       <li>With Remote on, you can follow and answer a chat from claude.ai or your phone.</li>
       <li>Hold {{ keyText('chat').replace('1–9', '') || 'the keys for a chat' }} to see the numbers of the chats. In an open menu, press the number of what you want.</li>
       <li>The terminal button on a conversation shows Claude Code's own screen, with everything it can do.</li>

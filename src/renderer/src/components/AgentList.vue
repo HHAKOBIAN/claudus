@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { bucketOf, displayName, keyOf, projectOf, waitingText } from '../../../shared/sessions'
 import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
+import { profileOf, several, tagOf } from '../accounts'
 import { act } from '../actions'
 import { chordOf, holding, keyText, tip } from '../keys'
 import { roam } from '../menus'
@@ -124,14 +125,14 @@ const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
             <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: isShown(s) }">
-              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}${shortcut(s)}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
+              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}${several ? `\nAccount: ${profileOf(s.account)?.name}` : ''}${shortcut(s)}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
                   <span class="ellipsis name">{{ displayName(s) }}</span>
                   <span v-if="g.bucket === 'needs'" class="ellipsis why">{{ waitingText(s) }}</span>
                   <span v-if="where(s, part.id) && (g.bucket !== 'needs' || part.id === 'others')" class="ellipsis dim">{{ where(s, part.id) }}</span>
                 </span>
-                <kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else class="age dim">{{ age(s.startedAt) }}</span>
+                <span v-if="tagOf(s.account)" class="holder">{{ tagOf(s.account) }}</span><kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else class="age dim">{{ age(s.startedAt) }}</span>
               </button>
               <button v-if="g.bucket === 'ready'" class="icon-btn act high" title="Mark as ended. The conversation is kept." :aria-label="`Mark ${displayName(s)} as ended`" @click="endChat(s)"><Icon name="check" /></button>
               <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>

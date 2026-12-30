@@ -8,6 +8,7 @@ import { openExtension, state, type SettingsTab } from '../store'
 import { checkUpdates, nextStep, releases, update } from '../updates'
 import { now } from '../account'
 import { REMOTE } from '../words'
+import Accounts from './Accounts.vue'
 import BrowserPicker from './BrowserPicker.vue'
 import Icon, { type IconName } from './Icon.vue'
 import Modal from './Modal.vue'
@@ -22,6 +23,7 @@ const TABS: { key: SettingsTab; name: string; icon: IconName }[] = [
   { key: 'look', name: 'Look', icon: 'layout' },
   { key: 'chat', name: 'Chat', icon: 'mention' },
   { key: 'start', name: 'New chats', icon: 'plus' },
+  { key: 'accounts', name: 'Accounts', icon: 'user' },
   { key: 'shortcuts', name: 'Shortcuts', icon: 'keyboard' },
   { key: 'video', name: 'Videos', icon: 'video' },
   { key: 'updates', name: 'Updates', icon: 'refresh' }
@@ -137,6 +139,7 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
           </label>
           </template>
 
+          <Accounts v-else-if="tab === 'accounts'" @done="close" />
           <Shortcuts v-else-if="tab === 'shortcuts'" />
           <SpeechPicker v-else-if="tab === 'video'" />
 

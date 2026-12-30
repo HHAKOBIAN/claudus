@@ -6,7 +6,7 @@ import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subage
 
 export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | 'search' | 'spend' | null
 
-export type SettingsTab = 'general' | 'look' | 'chat' | 'start' | 'shortcuts' | 'video' | 'updates'
+export type SettingsTab = 'general' | 'look' | 'chat' | 'start' | 'accounts' | 'shortcuts' | 'video' | 'updates'
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {
@@ -197,7 +197,7 @@ export function attach(s: Session): Pane {
   const open = state.panes.find((p) => p.agent === key)
   if (open && open.exit === undefined) return open
   if (open) closePane(open.id)
-  return addPane({ kind: 'attach', agent: s.id! }, displayName(s), s.cwd, key)
+  return addPane({ kind: 'attach', agent: s.id!, account: s.account }, displayName(s), s.cwd, key)
 }
 
 export function reattach(pane: Pane): void {
@@ -252,7 +252,7 @@ export function openFolder(path: string): void {
 
 /** Opens an earlier conversation. Nothing runs until a message is sent. */
 export function openPast(c: PastChat): void {
-  state.past = { kind: 'past', sessionId: c.sessionId, cwd: c.cwd, name: c.title, startedAt: c.at, state: 'stopped' }
+  state.past = { kind: 'past', sessionId: c.sessionId, cwd: c.cwd, name: c.title, startedAt: c.at, state: 'stopped', account: c.account }
   state.front = 'chat'
   state.selected = c.sessionId
   state.subagent = ''
@@ -264,9 +264,9 @@ function showExtra(pane: Pane): void {
   state.activeExtra = pane.id
 }
 
-/** Starts an agent, or continues an earlier conversation as one. */
-export function dispatch(at: string, agent: NewAgent, resume?: { sessionId: string; copy: boolean }): void {
-  const pane = addPane({ kind: 'dispatch', root: at, ...agent, resume }, agent.name || 'Starting', at)
+/** Starts an agent with this account, or continues an earlier conversation as one. */
+export function dispatch(at: string, agent: NewAgent, account = '', resume?: { sessionId: string; copy: boolean }): void {
+  const pane = addPane({ kind: 'dispatch', root: at, account, ...agent, resume }, agent.name || 'Starting', at)
   if (state.loaded) pane.known = new Set(state.sessions.map(keyOf))
   showExtra(pane)
   void watchStart(pane)
@@ -287,16 +287,16 @@ async function watchStart(pane: Pane): Promise<void> {
 /** Set by the chat, which then shows the first message until it is in the conversation. */
 export const hooks = { started: (_key: string, _text: string): void => {} }
 
-export function runDoctor(at: string): void {
-  showExtra(addPane({ kind: 'claude', root: at, what: 'doctor' }, 'Installation check', at))
+export function runDoctor(at: string, account: string): void {
+  showExtra(addPane({ kind: 'claude', root: at, what: 'doctor', account }, 'Installation check', at))
 }
 
 let signedIn: { id: string; done: (ok: boolean, id: string) => void } | undefined
 /** Runs Claude Code's own sign-in. Everything happens there and in the browser. */
-export function login(console: boolean, done: (ok: boolean, id: string) => void, guide = false): void {
+export function login(console: boolean, done: (ok: boolean, id: string) => void, guide = false, account = ''): void {
   const old = state.panes.find((p) => p.req.kind === 'login' && p.exit === undefined)
   if (old) closePane(old.id)
-  const pane = addPane({ kind: 'login', console }, 'Sign in', '')
+  const pane = addPane({ kind: 'login', console, account }, 'Sign in', '')
   signedIn = { id: pane.id, done }
   if (guide) pane.guide = true
   else showExtra(pane)
@@ -306,8 +306,8 @@ export function installClaude(): void {
   addPane({ kind: 'install' }, 'Install Claude Code', '').guide = true
 }
 
-export function openClaude(at: string): void {
-  showExtra(addPane({ kind: 'claude', root: at, what: 'session' }, 'Claude Code', at))
+export function openClaude(at: string, account = ''): void {
+  showExtra(addPane({ kind: 'claude', root: at, what: 'session', account }, 'Claude Code', at))
 }
 
 export async function paneExited(pane: Pane, code: number, agent?: string): Promise<void> {
@@ -340,7 +340,7 @@ export async function removeAgent(s: Session): Promise<void> {
     // Its project stays open. Its own worktree can be gone afterwards.
     const stay = project.value ?? projectOf(s.cwd)
     state.panes.filter((p) => p.agent === key).forEach((p) => closePane(p.id))
-    await window.api.removeAgent(s.id)
+    await window.api.removeAgent(s.id, s.account ?? '')
     if (state.selected === key) openFolder(stay)
     toast(`Removed ${displayName(s)} from the list.`)
     await window.api.refresh()
@@ -352,7 +352,7 @@ export async function removeAgent(s: Session): Promise<void> {
 export async function stopAgent(s: Session, ended = false): Promise<void> {
   if (!s.id) return
   try {
-    await window.api.stopAgent(s.id)
+    await window.api.stopAgent(s.id, s.account ?? '')
     if (ended) {
       put.add(keyOf(s))
       keepPut()

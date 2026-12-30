@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { TUNE_UP, type Command } from '../../../shared/commands'
 import { canAttach } from '../../../shared/sessions'
+import { current } from '../accounts'
 import { chatting } from '../chat'
 import { toConversation } from '../mention'
 import { activePane, dispatch, root, runDoctor, selected, state } from '../store'
@@ -24,7 +25,7 @@ const TITLES: Record<string, string> = {
 const here = (c: Command): void => void toConversation(c.name, true)
 function apart(c: Command): void {
   if (!root.value) return
-  dispatch(root.value, { prompt: c.name, name: TITLES[c.name], model: '', effort: '', permissionMode: '' })
+  dispatch(root.value, { prompt: c.name, name: TITLES[c.name], model: '', effort: '', permissionMode: '' }, current.value)
 }
 /** These act on the machine or project, not on the open conversation, so they can run on their own. */
 const standalone = (c: Command): boolean => c.name.startsWith('/doctor') || c.name === '/fewer-permission-prompts'
@@ -40,7 +41,7 @@ const standalone = (c: Command): boolean => c.name.startsWith('/doctor') || c.na
           <button v-if="standalone(c)" class="btn" :disabled="!root" @click="close(), apart(c)">New chat</button>
           <button class="btn" :disabled="!canRunHere" :title="canRunHere ? 'Runs in the conversation on screen' : 'Open an agent first'" @click="close(), here(c)">Run here</button>
         </li>
-        <li><div><strong>Installation check</strong> <span class="mono dim cmd">claude doctor</span><p class="dim">Works without an agent</p></div><button class="btn" :disabled="!root" @click="close(), runDoctor(root!)">Run</button></li>
+        <li><div><strong>Installation check</strong> <span class="mono dim cmd">claude doctor</span><p class="dim">Works without an agent</p></div><button class="btn" :disabled="!root" @click="close(), runDoctor(root!, current)">Run</button></li>
       </ul>
       <p v-if="!canRunHere" class="dim foot">To use “Run here”, open an agent first.</p>
     </template>

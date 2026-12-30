@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Session, Subagent } from '../shared/types'
-import { projectsDir } from './claude'
+import { projectsDirs } from './claude'
 
 /** A finished subagent never changes, so it is read once. */
 const finished = new Map<string, Subagent>()
@@ -11,14 +11,17 @@ const SILENT = 15 * 60000
 
 const isDir = (d: string): Promise<boolean> => stat(d).then((s) => s.isDirectory(), () => false)
 
-/** Claude Code keeps them next to the conversation, in a folder with the same name. */
-export async function folderOf(sessionId: string, cwd: string): Promise<string | undefined> {
+/** Claude Code keeps them next to the conversation, in a folder with the same name. account: when it is known whose it is. */
+export async function folderOf(sessionId: string, cwd: string, account?: string): Promise<string | undefined> {
   const before = folders.get(sessionId)
   if (before) return before
-  const base = await projectsDir()
-  const places = [cwd.replace(/[^a-zA-Z0-9]/g, '-'), ...(await readdir(base).catch(() => []))]
+  const bases = (await projectsDirs()).filter((b) => account === undefined || b.account === account).map((b) => b.dir)
+  const places = [
+    ...bases.map((b) => join(b, cwd.replace(/[^a-zA-Z0-9]/g, '-'))),
+    ...(await Promise.all(bases.map(async (b) => (await readdir(b).catch(() => [])).map((d) => join(b, d))))).flat()
+  ]
   for (const p of places) {
-    const dir = join(base, p, sessionId, 'subagents')
+    const dir = join(p, sessionId, 'subagents')
     if (await isDir(dir)) {
       folders.set(sessionId, dir)
       return dir
@@ -55,7 +58,7 @@ async function readOne(file: string, alive: boolean): Promise<Subagent | null> {
 /** The subagents of one conversation, the newest first. */
 export async function list(s: Session): Promise<Subagent[]> {
   if (!s.sessionId || !/^[0-9a-f-]{36}$/i.test(s.sessionId)) return []
-  const dir = await folderOf(s.sessionId, s.cwd)
+  const dir = await folderOf(s.sessionId, s.cwd, s.account ?? '')
   if (!dir) return []
   const all = await Promise.all((await filesIn(dir)).map((f) => readOne(f, !!s.status).catch(() => null)))
   return all.filter((a) => !!a).sort((a, b) => b.at - a.at).slice(0, 300)
