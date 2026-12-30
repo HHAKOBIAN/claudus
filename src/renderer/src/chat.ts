@@ -5,12 +5,13 @@ import type { Todo } from '../../shared/progress'
 import { byId, byValue, LEVELS } from '../../shared/models'
 import { bucketOf, canAttach, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import type { NewAgent, Session } from '../../shared/types'
-import { clipsIn, describe, isVideo, type Clip } from '../../shared/video'
+import { clipsIn, describe, isVideo, type Clip, type Said } from '../../shared/video'
 import { account, stats } from './account'
 import { models, refreshModels } from './models'
 import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
-import { readVideo, type Read } from './video'
+import { ready, hear } from './speech'
+import { readVideo, type Seen } from './video'
 
 export const items = shallowRef<ChatItem[]>([])
 export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[], at: 0, tokens: 0, model: '', mode: '', ultracode: undefined as Chat['ultracode'], ask: undefined as Chat['ask'], cut: false, missing: false, loaded: false })
@@ -19,8 +20,12 @@ export const chat = reactive({ sessionId: '', subagent: '', todos: [] as Todo[],
 export const pages = computed(() => new Map(items.value.flatMap((i) => (i.kind === 'tool' && i.tool.page ? [[i.tool.page.url, i.tool.page] as [string, PageRef]] : []))))
 export const pageAt = (link: string): PageRef | undefined => pages.value.get(pageAddress(link))
 
-/** share: how much of it was read so far, 0 to 1. It can be sent once there is a result. */
-export interface Video { id: number; name: string; path: string; share: number; read: Read | null; stopped: boolean }
+/**
+ * share: how much of the current step is done, 0 to 1: first looking at it, then listening. It can be sent once there is a
+ * result of both. alone: the person wants only the pictures of this one to go along.
+ */
+export interface Video { id: number; name: string; path: string; file: File; share: number; seen: Seen | null; said: Said | null; stopped: boolean; alone: boolean }
+export const isRead = (v: Video): boolean => !!v.seen && !!v.said
 export interface Draft { text: string; refs: string[]; images: string[]; videos: Video[] }
 const nothing = (): Draft => ({ text: '', refs: [], images: [], videos: [] })
 const drafts = reactive({} as Record<string, Draft>)
@@ -128,26 +133,47 @@ let reading: Promise<unknown> = Promise.resolve()
 function addVideo(d: Draft, file: File, path: string): void {
   if (path && d.videos.some((v) => v.path === path)) return
   const id = ++videos
-  d.videos.push({ id, name: file.name, path, share: 0, read: null, stopped: false })
+  d.videos.push({ id, name: file.name, path, file, share: 0, seen: null, said: null, stopped: false, alone: false })
   // Read again, because only the one in the list is followed by the window.
   const v = d.videos.find((x) => x.id === id)!
   reading = reading.then(async () => {
     try {
-      v.read = v.stopped ? null : await readVideo(file, (share) => (v.share = share), () => v.stopped)
+      v.seen = v.stopped ? null : await readVideo(file, (share) => (v.share = share), () => v.stopped)
+      if (v.seen) await listen(v)
     } catch (e) {
       dropVideo(v)
       fail(e)
     }
   })
 }
+async function listen(v: Video): Promise<void> {
+  v.share = 0
+  v.said = v.stopped ? null : await hear(`${v.id}`, v.file, (share) => (v.share = share), () => v.stopped || v.alone)
+}
+/** Only the pictures go along, also when it is still being listened to. */
+export function leaveSpeech(v: Video): void {
+  v.alone = true
+  if (v.said) v.said = 'off'
+  else if (v.seen) void window.api.hush(`${v.id}`)
+}
+// Whoever sets this up because of a video wants to have it for that video.
+watch(ready, (yes) => {
+  if (!yes) return
+  for (const v of Object.values(drafts).flatMap((d) => d.videos)) {
+    if (v.said !== 'off' || v.alone) continue
+    v.said = null
+    reading = reading.then(() => listen(v))
+  }
+})
 export function dropVideo(v: Video): void {
   v.stopped = true
+  if (v.seen && !v.said) void window.api.hush(`${v.id}`)
   for (const d of Object.values(drafts)) d.videos = d.videos.filter((x) => x.id !== v.id)
 }
 /** What went to Claude, to get the videos back from it when a chat could not start. */
 const told = new Map<string, Video>()
 export const asVideo = (v: Video): string => {
-  const text = describe({ ...v.read!, name: v.name, path: v.path }, asMention)
+  const text = describe({ ...v.seen!, said: v.said!, name: v.name, path: v.path }, asMention)
   told.set(text, v)
   return text
 }

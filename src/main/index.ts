@@ -7,6 +7,7 @@ import { displayName, keyOf, projectOf, waitingText } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
+import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
@@ -23,6 +24,7 @@ import { allowRoot, checkRoot, isInside } from './roots'
 import * as sessions from './sessions'
 import * as settings from './settings'
 import * as snippets from './snippets'
+import * as speech from './speech'
 import * as transcript from './transcript'
 import * as updates from './updates'
 import * as view from './view'
@@ -89,6 +91,14 @@ handleIn('chat:image', async (w) => {
   return r.canceled ? [] : r.filePaths
 })
 handle('chat:paste-image', (data: Uint8Array, type: string) => files.keepImage(data, type))
+handle('chat:keep-text', (text: string) => files.keepText(text))
+handle('speech:status', () => speech.status())
+handle('speech:get', (id: SpeechModelId) => speech.get(id))
+handle('speech:cancel', () => speech.cancel())
+handle('speech:remove', (id: SpeechModelId) => speech.remove(id))
+handleIn('speech:listen', (w, job: string, data: Uint8Array, id: SpeechModelId, languages: string[]) =>
+  speech.listen(`${w.id} ${job}`, data, id, languages, (share) => windows.send(w, 'speech:heard', job, share)))
+handleIn('speech:hush', (w, job: string) => speech.hush((j) => j === `${w.id} ${job}`))
 handle('claude:account', () => claude.account())
 /** Asking starts Claude Code for a few seconds, so all windows use one answer. */
 let usage: ReturnType<typeof claude.usage> | undefined
@@ -352,6 +362,7 @@ function createWindow(start: windows.Start = {}): void {
     mayClose: (w) => mayClose([w]),
     loaded: (w) => {
       pty.closeAll(w.id)
+      speech.hush((job) => job.startsWith(`${w.id} `))
       if (latest) windows.send(w, 'sessions', latest)
       if (watcher) return void watcher.refresh()
       watcher = sessions.watch(
@@ -362,6 +373,7 @@ function createWindow(start: windows.Start = {}): void {
     },
     closed: (w) => {
       pty.closeAll(w.id)
+      speech.hush((job) => job.startsWith(`${w.id} `))
       transcript.close(w.id)
       if (windows.all().length) return
       watcher?.stop()
@@ -383,6 +395,7 @@ if (first) void app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'], types: ['subFrame'] }, (_d, done) => done({ cancel: true }))
   claude.watchStats((all) => windows.sendAll('stats', all))
   extensions.start((all) => windows.sendAll('extensions', all))
+  speech.start((s) => windows.sendAll('speech', s))
   void catalog.refresh().catch(() => {})
   updates.start((u) => {
     if (leaving && u.phase !== 'restarting') {
@@ -414,6 +427,7 @@ let hurry = false
 app.on('will-quit', (e) => {
   // Whoever starts it again now gets a new one, and not this one that ends.
   app.releaseSingleInstanceLock()
+  speech.hush(() => true)
   if (hurry || !pty.anyOpen()) return
   e.preventDefault()
   void pty.endAll().then(() => {

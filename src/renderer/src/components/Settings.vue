@@ -11,6 +11,7 @@ import { REMOTE } from '../words'
 import BrowserPicker from './BrowserPicker.vue'
 import Modal from './Modal.vue'
 import PlacePicker from './PlacePicker.vue'
+import SpeechPicker from './SpeechPicker.vue'
 import ThemePicker from './ThemePicker.vue'
 import ViewOptions from './ViewOptions.vue'
 
@@ -66,6 +67,9 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
 
       <h3 class="part">What the chat shows</h3>
       <ViewOptions about />
+
+      <h3 class="part">Videos for Claude</h3>
+      <SpeechPicker />
 
       <h3 class="part">New chats start with</h3>
       <div class="three">

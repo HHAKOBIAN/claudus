@@ -19,7 +19,7 @@ const look = (path, points = []) => app.evaluate(({ nativeImage }, [path, points
 }, [path, points])
 const sheets = (text) => [...text.matchAll(/@"?([^\n"@]+?\.jpg)"?(?=\s)/g)].map((m) => m[1])
 
-// 13 seconds in which a cart is filled and a coupon breaks its total. The sound of a video needs no test, because it is left out.
+// 13 seconds in which a cart is filled and a coupon breaks its total. It has no sound. The part "speech" tests one that has.
 const cart = resolve('test/e2e/cart.mp4')
 
 await step('turns a video into pictures', async () => {
@@ -33,7 +33,7 @@ await step('turns a video into pictures', async () => {
   await (await chooser).setFiles(cart)
   await tag('0:13').waitFor()
   assert.match(await tag('cart.mp4').innerText(), /cart\.mp4\s*0:13, \d+ pictures/)
-  assert.match(await tag('cart.mp4').getAttribute('title'), /^cart\.mp4, 0:13 long\. Claude gets \d+ pictures from it, without the sound\. That is about [\d.,\s]+ tokens\.$/)
+  assert.match(await tag('cart.mp4').getAttribute('title'), /^cart\.mp4, 0:13 long\. Claude gets \d+ pictures from it\. It has no sound\. That is about [\d.,\s]+ tokens\.$/)
   await shot('video-tag')
 })
 let first = ''

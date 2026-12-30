@@ -3,12 +3,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { COMMANDS } from '../../../shared/commands'
 import { rank } from '../../../shared/fuzzy'
 import { canAttach } from '../../../shared/sessions'
+import { languageName, usualLanguages } from '../../../shared/speech'
 import type { ProjectCommand } from '../../../shared/types'
+import { textTokens, written } from '../../../shared/video'
 import { account, signIn } from '../account'
-import { addFiles, addRef, asMention, asVideo, composer, draft, dropVideo, interrupt, items, sending, submit, suggestion, working, type Draft, type Video } from '../chat'
+import { addFiles, addRef, asMention, asVideo, composer, draft, dropVideo, interrupt, isRead, items, leaveSpeech, sending, submit, suggestion, working, type Draft, type Video } from '../chat'
 import { active } from '../docs'
 import { currentRef } from '../mention'
-import { settings } from '../settings'
+import { change, settings } from '../settings'
+import { ready, speech } from '../speech'
 import { fail, selected, state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -22,7 +25,7 @@ const sendKey = window.api.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter'
 const hint = computed(() => working.value && !elsewhere.value ? 'Add a message. Claude reads it as soon as it can.' : !s.value ? 'What should Claude do?' : elsewhere.value ? 'Continue in a copy' : 'Message Claude')
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 const empty = computed(() => !draft.value.text.trim() && !draft.value.refs.length && !draft.value.images.length && !draft.value.videos.length)
-const reading = computed(() => draft.value.videos.some((v) => !v.read))
+const reading = computed(() => draft.value.videos.some((v) => !isRead(v)))
 /** Sent before its videos were read, so it goes by itself once they are. */
 const soon = shallowRef<{ draft: Draft; videos: number } | null>(null)
 
@@ -151,7 +154,22 @@ function pickedVideos(): void {
   // So that the same one can be picked again.
   videoFile.value!.value = ''
 }
-const about = (v: Video): string => !v.read ? `Reading ${v.name}` : `${v.name}, ${v.read.length} long. Claude gets ${v.read.pictures} pictures from it, without the sound. That is about ${v.read.tokens.toLocaleString()} tokens.`
+const spoken = (v: Video): string => (v.said && typeof v.said === 'object' ? written(v.said.lines) : '')
+const step = (v: Video): string => (soon.value ? 'Sends once it is read' : v.seen ? 'Listening…' : 'Reading…')
+function about(v: Video): string {
+  if (!v.seen || !v.said) return `${v.seen ? 'Listening to' : 'Reading'} ${v.name}`
+  const sound = typeof v.said === 'object' ? ', and what is said in it' : { none: '. It has no sound', quiet: '. Nobody speaks in it', off: ', without the sound' }[v.said]
+  return `${v.name}, ${v.seen.length} long. Claude gets ${v.seen.pictures} pictures from it${sound}. That is about ${(v.seen.tokens + textTokens(spoken(v))).toLocaleString()} tokens.`
+}
+/** The text of this video is open, to read it before it goes to Claude. */
+const shown = ref(0)
+const text = computed(() => draft.value.videos.find((v) => v.id === shown.value && spoken(v)))
+/** Its sound could go along too, but nobody has set that up yet. */
+const unheard = computed(() => speech.value.able && !ready.value && settings.speech !== 'off' && draft.value.videos.some((v) => v.said === 'off' && !v.alone))
+function setUp(): void {
+  if (settings.speech !== 'on') void change({ speech: 'on', languages: settings.languages.length ? settings.languages : usualLanguages(navigator.languages) })
+  state.overlay = 'speech'
+}
 function pasted(e: ClipboardEvent): void {
   const files = [...(e.clipboardData?.files ?? [])]
   if (!files.length) return
@@ -210,8 +228,14 @@ function type(ch: string): void {
     <div v-if="draft.refs.length || draft.images.length || draft.videos.length" class="tags">
       <span v-for="r in draft.refs" :key="r" class="tag" :title="r"><Icon name="file" />{{ base(r).replace('#', ' lines ') }}<button type="button" :aria-label="`Remove ${base(r)}`" @click="draft.refs = draft.refs.filter((x) => x !== r)"><Icon name="close" /></button></span>
       <span v-for="p in draft.images" :key="p" class="tag" :title="p"><Icon name="image" />Image<button type="button" aria-label="Remove image" @click="draft.images = draft.images.filter((x) => x !== p)"><Icon name="close" /></button></span>
-      <span v-for="v in draft.videos" :key="v.id" class="tag" :class="{ reading: !v.read }" :style="{ '--share': v.share }" :title="about(v)"><Icon name="video" /><span class="ellipsis">{{ v.name }}</span><span class="dim">{{ v.read ? `${v.read.length}, ${v.read.pictures} pictures` : soon ? 'Sends once it is read' : 'Reading…' }}</span><button type="button" :aria-label="`Remove ${v.name}`" @click="dropVideo(v)"><Icon name="close" /></button></span>
+      <span v-for="v in draft.videos" :key="v.id" class="tag" :class="{ reading: !isRead(v) }" :style="{ '--share': v.share }" :title="about(v)"><Icon name="video" /><span class="ellipsis">{{ v.name }}</span><span class="dim">{{ isRead(v) ? `${v.seen!.length}, ${v.seen!.pictures} pictures${v.said === 'quiet' ? ', nobody speaks' : ''}` : step(v) }}</span><button v-if="spoken(v)" type="button" class="said" :aria-expanded="shown === v.id" title="Read it before you send it" @click="shown = shown === v.id ? 0 : v.id">What is said</button><button v-else-if="v.seen && !v.said" type="button" class="said" @click="leaveSpeech(v)">Skip the sound</button><button type="button" :aria-label="`Remove ${v.name}`" @click="dropVideo(v)"><Icon name="close" /></button></span>
     </div>
+    <section v-if="text && typeof text.said === 'object' && text.said" class="speech" aria-label="What is said in the video">
+      <p class="dim">{{ languageName(text.said.language) }}, written down by Whisper. Claude gets this with the pictures, and is told that words can be wrong.{{ text.said.cut ? ' It is only the first hour.' : '' }}</p>
+      <p class="lines" tabindex="0">{{ spoken(text) }}</p>
+      <div><button type="button" class="btn" @click="leaveSpeech(text), composer.focus()">Send only the pictures</button><button type="button" class="btn" @click="shown = 0, composer.focus()">Close</button></div>
+    </section>
+    <p v-if="unheard" class="offer"><Icon name="sound" /><span v-if="speech.loading" class="grow">The language model is on its way, {{ Math.floor(speech.loading.share * 100) }}%. Then Claude also gets what is said. You can send the pictures now.</span><template v-else><span class="grow">{{ settings.speech === 'on' ? 'Claude only gets the pictures, because the language model for the sound is missing.' : 'This video has sound. Claude only gets the pictures so far. Claudus can also write down what is said.' }}</span><button type="button" class="btn primary" @click="setUp">Set it up</button><button v-if="settings.speech === 'ask'" type="button" class="btn quiet" title="You can change this in the settings" @click="change({ speech: 'off' })">Only pictures</button></template></p>
     <div class="line">
       <Menu label="Add to the message" up>
         <template #button><span class="icon-btn"><Icon name="plus" /></span></template>
@@ -219,7 +243,7 @@ function type(ch: string): void {
           <button type="button" class="entry" @click="close(), type('@')"><Icon name="file" /><strong>A file</strong><small>Or type @ and its name</small></button>
           <button v-if="lines" type="button" class="entry" @click="close(), addRef(lines)"><Icon name="mention" /><strong>{{ lines.includes('#') ? 'The selected lines' : 'The open file' }}</strong><small>{{ base(lines).replace('#', ' lines ') }}</small></button>
           <button type="button" class="entry" @click="close(), pickImages()"><Icon name="image" /><strong>An image</strong><small>Or drop it here</small></button>
-          <button type="button" class="entry" title="Claude can't watch videos. It gets pictures of what happens, with the time on each, and no sound." @click="close(), videoFile!.click()"><Icon name="video" /><strong>A video</strong><small>As pictures, no sound</small></button>
+          <button type="button" class="entry" :title="`Claude can't watch videos. It gets pictures of what happens, with the time on each, and ${ready ? 'what is said as text' : 'no sound'}.`" @click="close(), videoFile!.click()"><Icon name="video" /><strong>A video</strong><small>{{ ready ? 'As pictures, with what is said' : 'As pictures, no sound' }}</small></button>
           <button type="button" class="entry" @click="close(), type('/')"><Icon name="command" /><strong>A command</strong><small>Or type /</small></button>
         </template>
       </Menu>
@@ -246,7 +270,17 @@ textarea { flex: 1; min-width: 0; min-height: 28px; height: 28px; padding: 4px 2
 .tag.reading { background: linear-gradient(90deg, var(--active) calc(var(--share) * 100%), var(--control) 0); }
 .composer.dropping { border-color: var(--accent); }
 .drop { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; border-radius: 11px; background: var(--raised); color: var(--strong); pointer-events: none; }
-.tag button { display: inline-grid; place-items: center; width: 20px; height: 22px; }
+.tag button:not(.said) { display: inline-grid; place-items: center; width: 20px; height: 22px; }
+.said { padding: 0 4px; color: var(--accent); }
+.said:hover { text-decoration: underline; }
+.speech { display: grid; gap: 7px; margin: 6px 6px 0; padding: 9px 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); }
+.speech .dim { font-size: 12px; }
+.lines { max-height: 190px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.55; }
+.speech div { display: flex; gap: 6px; }
+.offer { display: flex; align-items: center; gap: 8px; margin: 6px 6px 0; padding: 6px 7px 6px 9px; border-radius: 9px; font-size: 12.5px; background: var(--control); }
+.offer svg { flex: none; color: var(--accent); }
+.offer .grow { flex: 1; min-width: 0; }
+.offer .btn { flex: none; }
 .tag button:hover svg { color: var(--strong); }
 .hints { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); max-height: 252px; overflow-y: auto; padding: 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 34px #0005; z-index: 5; }
 .hints button { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 12px; width: 100%; padding: 4px 9px; border-radius: 6px; }

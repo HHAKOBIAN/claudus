@@ -204,7 +204,7 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
         let seen = await texts('.toast, .card')
         // A question in the chat hides the screen it comes from.
         await page.getByRole('button', { name: "Show Claude Code's screen" }).click({ timeout: 1000 }).catch(() => {})
-        await page.waitForTimeout(600)
+        await page.waitForTimeout(600).catch(() => {})
         seen += `\n--- screen\n${(await texts('.terms.dock .xterm-rows')).slice(-3000)}\n--- last keys\n${log().filter((l) => l.to).slice(-20).map((l) => JSON.stringify(l.data)).join(' ')}`
         console.error('FAIL ', name, `\n${e.stack ?? e}\n`, problems, `\nScreenshot: ${join(shots, `failure-${part}.png`)}\nOn screen: ${seen}\nApp: ${stderr}\nStand-in: ${log().filter((l) => l.crashed).map((l) => l.why).join('\n') || 'no crash'}`)
         // Closing it the normal way could wait forever on a question about unsaved changes.

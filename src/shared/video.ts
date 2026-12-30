@@ -1,4 +1,6 @@
-/** Claude reads pictures and no videos. So a video goes along as sheets of pictures, with the time on each. */
+import { isHard, languageName, type Line } from './speech'
+
+/** Claude reads pictures and no videos. So a video goes along as sheets of pictures, with the time on each, and what is said as text. */
 
 const ENDINGS = /\.(?:mp4|m4v|mov|webm|mkv|ogv|avi|wmv|mpe?g|3gp)$/i
 export const isVideo = (name: string, type = ''): boolean => type.startsWith('video/') || ENDINGS.test(name)
@@ -76,8 +78,27 @@ export const tokensOf = (width: number, height: number): number => Math.ceil(wid
 
 // ---- In the message ----
 
-export interface Clip { name: string; length: string }
-export interface SentClip extends Clip { width: number; height: number; pictures: number; sheets: string[]; /** Empty when it came from the clipboard. */ path: string }
+/** What is said in it. none: it has no sound. quiet: nobody speaks. off: Claude does not get it. cut: only the first hour. */
+export type Said = 'none' | 'quiet' | 'off' | { language: string; lines: Line[]; cut: boolean; /** Where a long text is, because a message has no room for it. */ file?: string }
+/** language: its name. text: one line for each sentence, with its time. Empty when it went along as a file. */
+export interface Clip { name: string; length: string; said?: { language: string; text: string } }
+export interface SentClip { name: string; length: string; width: number; height: number; pictures: number; sheets: string[]; said: Said; /** Empty when it came from the clipboard. */ path: string }
+
+export const written = (lines: readonly Line[]): string => lines.map((l) => `[${clock(l.at)}] ${l.text.replace(/\s+/g, ' ')}`).join('\n')
+/** About as many as Claude counts. Letters outside of the Latin ones take more. */
+export const textTokens = (text: string): number => Math.ceil([...text].reduce((n, c) => n + (c < '\u0250' ? 0.28 : 0.55), 0))
+/** A new chat gets its first message as part of a command, and on Windows that can't be longer than 32767 characters. */
+export const ROOM = 8000
+function sound(said: Said, mention: (path: string) => string): string {
+  if (said === 'none') return 'It has no sound.'
+  if (said === 'quiet') return 'It has sound, but nobody speaks in it.'
+  if (said === 'off') return 'The sound is not included.'
+  const language = languageName(said.language)
+  return [
+    `This is what is said in ${said.cut ? 'the first hour of it' : 'it'}, with the time of each sentence. A program (Whisper) wrote it down, so words can be wrong, above all names and technical terms.${isHard(said.language) ? ` It often gets ${language} wrong. If something makes no sense, ask instead of guessing.` : ''}`,
+    `<speech language="${quoted(language)}">`, said.file ? mention(said.file) : written(said.lines), '</speech>'
+  ].join('\n')
+}
 
 const quoted = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/[\r\n\t]/g, ' ')
 const plain = (s: string): string => s.replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
@@ -86,14 +107,21 @@ export function describe(c: SentClip, mention: (path: string) => string): string
   return [
     `<video name="${quoted(c.name)}" length="${c.length}">`,
     c.sheets.map(mention).join(' '),
-    `These pictures show ${c.pictures} moments of this video (${c.length} long, ${c.width} × ${c.height}), in order from left to right and top to bottom, with the time above each. There are more of them where more happens. The sound is not included.${c.path ? ` If you need to look at a moment more closely, take more pictures from the video with ffmpeg, if that is installed. The video is this file:\n${c.path.replace(/[\r\n]/g, ' ')}` : ''}`,
+    `These pictures show ${c.pictures} moments of this video (${c.length} long, ${c.width} × ${c.height}), in order from left to right and top to bottom, with the time above each. There are more of them where more happens.`,
+    sound(c.said, mention),
+    ...(c.path ? [`If you need to look at a moment more closely, take more pictures from the video with ffmpeg, if that is installed. The video is this file:\n${c.path.replace(/[\r\n]/g, ' ')}`] : []),
     '</video>'
   ].join('\n')
 }
-const SENT = /\s*<video name="([^"\n]*)" length="([\d:]+)">\n[\s\S]*?\n<\/video>/g
+const SENT = /\s*<video name="([^"\n]*)" length="([\d:]+)">\n([\s\S]*?)\n<\/video>/g
+const SPOKEN = /\n<speech language="([^"\n]*)">\n([\s\S]*?)\n<\/speech>/
 /** A message without what is only for Claude, and the videos that went with it. */
 export function clipsIn(text: string): { text: string; clips: Clip[] } {
   const clips: Clip[] = []
-  const rest = text.replace(SENT, (_, name: string, length: string) => { clips.push({ name: plain(name), length }); return '' })
+  const rest = text.replace(SENT, (_, name: string, length: string, body: string) => {
+    const said = SPOKEN.exec(body)
+    clips.push({ name: plain(name), length, ...(said ? { said: { language: plain(said[1]), text: said[2].startsWith('@') ? '' : said[2] } } : {}) })
+    return ''
+  })
   return { text: clips.length ? rest.trim() : text, clips }
 }

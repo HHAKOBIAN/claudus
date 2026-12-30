@@ -3,23 +3,26 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { CATALOG, PARTS, type CatalogItem, type PartId } from '../../../shared/catalog'
 import { CODE_SIZES } from '../../../shared/settings'
 import { installCommand } from '../../../shared/setup'
+import { megabytes, speechModel } from '../../../shared/speech'
 import logo from '../../../../build/icon.svg'
 import { account, external, planName, refreshAccount, signIn } from '../account'
 import { refreshModels } from '../models'
 import { change, resizeCode, settings } from '../settings'
+import { chosen, getModel, isThere, speech } from '../speech'
 import { closePane, dispatch, fail, folderName, installClaude, pickFolder, project, state, toast } from '../store'
 import { got, lacks, loadParts, loadTools, onlyHere, partOf, parts } from '../tools'
 import { DETAIL, MODES, REMOTE } from '../words'
 import BrowserPicker from './BrowserPicker.vue'
 import Icon from './Icon.vue'
 import PlacePicker from './PlacePicker.vue'
+import SpeechPicker from './SpeechPicker.vue'
 import TerminalView from './TerminalView.vue'
 import ThemePicker from './ThemePicker.vue'
 
 /** Shown on a new install, and again from Settings. Every step has a choice already, so nothing has to be answered. */
 const STEPS = [
   { id: 'claude', name: 'Claude Code' }, { id: 'look', name: 'Look' }, { id: 'files', name: 'Files' }, { id: 'browser', name: 'Browser' },
-  { id: 'chats', name: 'Chats' }, { id: 'tools', name: 'Tools and skills' }, { id: 'start', name: 'Your project' }
+  { id: 'chats', name: 'Chats' }, { id: 'videos', name: 'Videos' }, { id: 'tools', name: 'Tools and skills' }, { id: 'start', name: 'Your project' }
 ] as const
 const first = !settings.guided
 const mac = window.api.platform === 'darwin'
@@ -175,6 +178,12 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
             <label class="row"><span class="grow"><strong>Remote control</strong><span class="dim">{{ REMOTE }}</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" /></label>
           </template>
 
+          <template v-else-if="step === 'videos'">
+            <h2 ref="title" tabindex="-1">Will you show Claude videos?</h2>
+            <p class="dim">For example a recording of a bug, in which you explain what is wrong. Claude can't watch videos, so Claudus sends it pictures of the moments where something changes. It can also write down what is said.</p>
+            <SpeechPicker />
+          </template>
+
           <template v-else-if="step === 'tools'">
             <h2 ref="title" tabindex="-1">Give Claude more to work with</h2>
             <p class="dim">All of them were looked at before they got in this list. They work in every chat you start from now on, and you can remove them under Extensions.</p>
@@ -212,7 +221,8 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 
         <footer>
           <button v-if="at" class="btn quiet" @click="go(at - 1)">Back</button>
-          <span class="grow" />
+          <!-- In a small window, the list of models ends below what can be seen. -->
+          <span class="grow dim model"><template v-if="speech.loading">Getting the language model, {{ Math.floor(speech.loading.share * 100) }}%</template><template v-else-if="step === 'videos' && settings.speech === 'on' && speech.able && !isThere(chosen)">The language model is not here yet. <button class="link" @click="getModel(chosen)">Download {{ megabytes(speechModel(chosen).size) }}</button></template></span>
           <button v-if="at < STEPS.length - 1" class="btn" :class="{ primary: step !== 'claude' || signedIn }" @click="go(at + 1)">{{ step === 'claude' && !signedIn && !looking ? 'Do this later' : 'Next' }}</button>
           <template v-else><button class="btn" @click="leave">{{ first ? 'Start without the check' : 'Done' }}</button><button class="btn primary" :disabled="!signedIn || !folder" @click="check">Check my setup</button></template>
         </footer>
@@ -272,4 +282,5 @@ h3 { margin-top: 6px; }
 .check h3 { margin: 0; font-size: 15px; }
 footer { display: flex; align-items: center; gap: 8px; flex: none; padding: 14px 20px 16px; border-top: 1px solid var(--line); }
 footer .btn { height: 32px; padding: 0 16px; }
+.model { text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; }
 </style>

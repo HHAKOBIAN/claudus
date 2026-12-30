@@ -1,5 +1,6 @@
 import { BROWSERS, type BrowserId } from './browsers'
 import { isModel } from './models'
+import { isLanguage, SPEECH_MODELS, type SpeechModelId, type SpeechUse } from './speech'
 import { EFFORTS, PERMISSION_MODES } from './types'
 
 /** final: only the answer. steps: also what Claude did, in short groups. all: every step by itself. */
@@ -62,6 +63,12 @@ export interface Settings {
   remote: boolean
   /** New chats are told to ask with answers to choose from. */
   choices: boolean
+  /** What is said in a video goes to Claude as text. */
+  speech: SpeechUse
+  /** Spoken in the person's videos. Empty means that Whisper finds out. */
+  languages: string[]
+  /** Empty means the one that suits the languages. */
+  speechModel: SpeechModelId | ''
   /** Before a big task, new chats ask whether subagents should share the work. */
   subagents: boolean
   /** Ask GitHub now and then whether there is a newer version. */
@@ -74,7 +81,7 @@ export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
   theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
-  model: '', effort: '', permissionMode: '', remote: true, choices: true, subagents: true, updates: true, guided: false
+  model: '', effort: '', permissionMode: '', remote: true, speech: 'ask', languages: [], speechModel: '', choices: true, subagents: true, updates: true, guided: false
 }
 
 /** The file can be edited by hand, so anything unusable falls back to the default. */
@@ -92,6 +99,9 @@ export function cleanSettings(value: unknown): Settings {
     markdown: one(v.markdown, ['formatted', 'text'], DEFAULTS.markdown),
     openIn: one(v.openIn, Object.keys(OPEN_IN) as OpenIn[], DEFAULTS.openIn),
     browser: one(v.browser, ['', ...BROWSERS.map((b) => b.id)], ''),
+    speech: one(v.speech, ['ask', 'on', 'off'], DEFAULTS.speech),
+    languages: Array.isArray(v.languages) ? [...new Set(v.languages.filter(isLanguage))].slice(0, 8) : [],
+    speechModel: one(v.speechModel, SPEECH_MODELS.map((m) => m.id), ''),
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     only: yes('only'), notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), subagents: yes('subagents'), updates: yes('updates'), guided: yes('guided'),

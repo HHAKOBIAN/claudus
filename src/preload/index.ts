@@ -7,6 +7,7 @@ import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
 import type { Found as Path } from '../shared/paths'
 import type { Settings } from '../shared/settings'
+import type { Heard, Speech, SpeechModelId } from '../shared/speech'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
@@ -27,8 +28,17 @@ const api = {
   pastChats: (root: string) => call<PastChat[]>('chat:past', root),
   pickImages: () => call<string[]>('chat:image'),
   pasteImage: (data: Uint8Array, type: string) => call<string>('chat:paste-image', data, type),
+  /** Puts text in a file of its own, and says where. */
+  keepText: (text: string) => call<string>('chat:keep-text', text),
   /** Where a file is that the person picked, dropped or pasted. Empty when it has no place of its own. */
   pathOf: (file: File) => webUtils.getPathForFile(file),
+  speech: () => call<Speech>('speech:status'),
+  speechGet: (id: SpeechModelId) => call<void>('speech:get', id),
+  speechCancel: () => call<void>('speech:cancel'),
+  speechRemove: (id: SpeechModelId) => call<void>('speech:remove', id),
+  /** Writes down what is said in 16-bit sound of one channel. Null when it was stopped. job: a name for it, to stop it with. */
+  listen: (job: string, data: Uint8Array, id: SpeechModelId, languages: string[]) => call<Heard | null>('speech:listen', job, data, id, languages),
+  hush: (job: string) => call<void>('speech:hush', job),
   account: () => call<Account>('claude:account'),
   usage: () => call<{ at: number; limits: Limit[] }>('claude:usage'),
   models: (fresh: boolean) => call<Models | null>('claude:models', fresh),
@@ -110,6 +120,8 @@ const api = {
   onModels: (fn: (all: Models) => void) => on('models', fn),
   onExtensions: (fn: (all: ExtensionInfo[]) => void) => on('extensions', fn),
   onUsage: (fn: (next: { at: number; limits: Limit[] }) => void) => on('usage', fn),
+  onSpeech: (fn: (s: Speech) => void) => on('speech', fn),
+  onHeard: (fn: (job: string, share: number) => void) => on('speech:heard', fn),
   /** Someone signed in or out in another window. */
   onAccount: (fn: () => void) => on('account', fn),
   onSettings: (fn: (all: Settings) => void) => on('settings', fn),

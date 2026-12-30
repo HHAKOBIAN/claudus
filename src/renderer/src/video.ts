@@ -1,6 +1,7 @@
 import { choose, clock, GAP, moments, most, sheet, tokensOf, type Sample } from '../../shared/video'
 
-export interface Read { length: string; width: number; height: number; pictures: number; sheets: string[]; tokens: number }
+/** What was seen in a video. tokens: about as many as the pictures take. */
+export interface Seen { length: string; width: number; height: number; pictures: number; sheets: string[]; tokens: number }
 
 /** Looking for the moments that matter stops after this long. The pictures that go along are taken afterwards. */
 const PATIENCE = 8000
@@ -23,7 +24,7 @@ const jump = async (v: HTMLVideoElement, to: number): Promise<void> => {
 }
 
 /** Turns a video into sheets of pictures, on this computer. progress: from 0 to 1. */
-export async function readVideo(file: File, progress: (share: number) => void, stopped: () => boolean): Promise<Read | null> {
+export async function readVideo(file: File, progress: (share: number) => void, stopped: () => boolean): Promise<Seen | null> {
   const v = document.createElement('video')
   const url = URL.createObjectURL(file)
   v.muted = true

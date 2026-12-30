@@ -9,6 +9,7 @@ import type { PageRef } from '../../../shared/pages'
 import { isDocument, isForPerson, namesIn, type Found } from '../../../shared/paths'
 import { offered, pathOf } from '../paths'
 import { showTerminal } from '../chat'
+import ClipTag from './ClipTag.vue'
 import ContextCard from './ContextCard.vue'
 import FilesForYou from './FilesForYou.vue'
 import Icon from './Icon.vue'
@@ -161,7 +162,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 
         <template v-for="(r, i) in rows" :key="r.id">
           <time v-if="settings.times && (r.kind === 'user' || r.kind === 'claude') && r.at" class="time" :class="{ mine: r.kind === 'user' }">{{ time(r.at) }}</time>
-          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text || r.clips ? '\n' : '' }}</span><span v-for="(c, n) in r.clips" :key="n" class="clip" title="Claude got pictures from this video"><Icon name="video" />{{ c.name }}<span class="dim">{{ c.length }}</span></span><Plain :text="r.text" /></div>
+          <div v-if="r.kind === 'user'" class="user"><span v-if="r.images" class="dim">{{ r.images === 1 ? '1 image' : `${r.images} images` }}{{ r.text || r.clips ? '\n' : '' }}</span><ClipTag v-for="(c, n) in r.clips" :key="n" :clip="c" /><Plain :text="r.text" /></div>
           <template v-else-if="r.kind === 'claude'">
             <div class="claude"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
             <FilesForYou v-if="forYou.has(r.id)" v-bind="forYou.get(r.id)!" />
@@ -181,7 +182,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
         </template>
 
         <p v-if="unsaved && !chat.subagent" class="claude unsaved">{{ unsaved }}</p>
-        <div v-for="p in waitingHere" :key="p.at" class="user wait" title="Claude reads this when it is ready"><span v-for="(c, n) in p.clips" :key="n" class="clip"><Icon name="video" />{{ c.name }}<span class="dim">{{ c.length }}</span></span>{{ p.text }}</div>
+        <div v-for="p in waitingHere" :key="p.at" class="user wait" title="Claude reads this when it is ready"><ClipTag v-for="(c, n) in p.clips" :key="n" :clip="c" />{{ p.text }}</div>
         <p v-if="working" class="busy" role="status"><span class="dot working" /><span class="ellipsis">Claude is working{{ doing && `: ${doing}` }}</span></p>
       </div>
     </div>
@@ -196,8 +197,6 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .inner > * { flex: none; }
 .user { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 10px; background: var(--selected); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .user :deep(a) { color: var(--accent); }
-.clip { display: flex; align-items: center; gap: 6px; }
-.clip svg { flex: none; width: 14px; color: var(--dim); }
 .wait { opacity: .6; }
 .claude { position: relative; user-select: text; }
 .unsaved { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }

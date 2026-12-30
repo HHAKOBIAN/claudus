@@ -31,7 +31,7 @@ The first time you open it:
 
 ### Setup guide
 
-A new install starts with a short guide: get Claude Code and sign in, pick the look, choose where files open, which browser links open in and how chats work, add tools and skills, and open your project. Every step has a choice already, so you can skip any of them.
+A new install starts with a short guide: get Claude Code and sign in, pick the look, choose where files open, which browser links open in, how chats work and whether Claude should know what is said in your videos, add tools and skills, and open your project. Every step has a choice already, so you can skip any of them.
 
 At the end it offers to let Claude check how you use it. That runs Claude Code's `/doctor` in a new chat, which looks at your setup, says what you could do better, and asks before it changes anything. The guide can be opened again from **Settings** or **Help**, and everything in it can be changed there too.
 
@@ -84,7 +84,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
 - **A window for each project.** When you open a folder, choose whether it gets its own window, and whether its list shows only the agents and subagents of that project or those of all. Windows share your settings, and open again at the next start.
 - **New chat** opens an empty chat. Type `/` for commands and `@` for files. Drop files, images and videos anywhere on the chat, or paste them. Only what you add goes with a message, never the file that happens to be open.
-- **Show Claude a video**, for example a recording of a bug. Claude can't watch videos, so Claudus reads it on your computer and sends up to 24 pictures of the moments where something changes, each with its time. Claude doesn't get the sound. The tag in the message says how many tokens the pictures take. MP4, MOV and WebM usually work.
+- **Show Claude a video**, for example a recording of a bug. Claude can't watch videos, so Claudus reads it on your computer and sends up to 24 pictures of the moments where something changes, each with its time. The tag in the message says how many tokens that takes. MP4, MOV and WebM usually work.
+- **Explain it in the video.** Claudus can also write down what is said, so Claude knows what you mean while you show it. Choose the languages you speak, and Claudus suggests a language model that fits them. [Whisper](https://github.com/ggml-org/whisper.cpp) is included and runs on your computer: the sound stays there, and only the text goes to Claude. The language model (190 MB to 1.1 GB) comes from huggingface.co, once, when you click **Download**. You can read it before you send it, or leave it out.
 - When a chat is ready and you are done with it, **Mark as ended** takes it out of the way. The conversation is kept, and your next message starts it again. A chat that is open in a terminal or another editor is only moved in the list.
 - Before a big task that splits into independent parts, Claude asks whether subagents should share the work. That is faster and uses more of your plan, so you see how much of it is used already. Small tasks start right away.
 - Earlier chats can be opened and continued. A chat that is open in a terminal or another editor continues in a copy.
@@ -122,6 +123,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - While an agent waits for a decision, the question takes the place of the message box. A click or a number key answers it. If Claudus can't read a question, it shows Claude Code's own screen instead.
 - New chats are told to ask with answers to choose from, to offer subagents for big tasks, to count the steps of their tasks, and to write down where a file for you is. You can turn off the first two in the settings, and the counting with the task list, under the eye button. Whether a task is big enough for subagents is Claude's own judgment.
 - A progress bar shows what Claude counted, not when it will be finished. It can go back when there turns out to be more to do. Chats that were not started in Claudus don't count, so their bar only shows that work is going on, with the time and the number of steps.
+- Whisper writes words down wrong now and then, above all names and technical terms, and in some languages, such as Armenian or Persian, often. Claude is told so. One video should have one language. Of videos longer than an hour, the first hour is written down. On a Mac with an M chip it takes a few seconds for a short video. Other computers need longer, with the two larger language models sometimes longer than the video lasts.
 - A published page opens here as long as its file is on this computer. After that, a button opens it on claude.ai.
 - A path in an answer can be clicked when it exists on this computer. Paths on network shares are left alone, because looking at one would contact that server.
 - Agent view is a research preview, and the format of Claude Code's conversation files is not a stable interface. If an update breaks the message view, the terminal button still works.
@@ -144,20 +146,20 @@ npm install
 npm run dev
 ```
 
-On Linux, `npm install` compiles the terminal module, so it also needs Python, make and a C++ compiler. `npm run dist` builds the installers for the system you run it on.
+On Linux, `npm install` compiles the terminal module, so it also needs Python, make and a C++ compiler. `npm run speech` builds Whisper, which needs CMake and a C++ compiler. Without it, Claudus works and only leaves out the sound of videos. `npm run dist` builds the installers for the system you run it on.
 
 ## How it is built
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
-- `src/renderer`: the interface. `chat.ts` sends messages, `bridge.ts` answers extension panels.
+- `src/renderer`: the interface. `chat.ts` sends messages, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files.
 - `examples/extensions`: the extensions included with the app.
 - `catalog`: unchanged copies of the skills offered for Claude. `src/shared/catalog.ts` lists them and the tools.
 
-`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. The part `claude` installs the real Claude Code from the setup guide, so it only runs on build machines. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
+`npm test` runs the unit tests. `npm run e2e` drives the real app with a stand-in for Claude Code, on macOS, Linux and Windows. On a Linux machine without a screen, use `xvfb-run -a npm run e2e`. To run one part: `npm run e2e -- files`. The part `speech` listens to a video with the real Whisper, once `npm run speech` and `node scripts/speech.mjs model` have been run. The part `claude` installs the real Claude Code from the setup guide, so it only runs on build machines. `test/update.mjs` lets an installed app replace itself with a newer one. Each release has to pass that before it is published.
 
 ## Contributing
 
@@ -165,4 +167,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in
 
 ## License
 
-MIT. Bundled fonts (JetBrains Mono and Inter) use the SIL Open Font License. See `licenses/`.
+MIT. Bundled fonts (JetBrains Mono and Inter) use the SIL Open Font License. [Mediabunny](https://github.com/Vanilagy/mediabunny), which reads the sound of videos, is used unchanged under the MPL 2.0. See `licenses/`.

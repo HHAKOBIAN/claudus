@@ -1,9 +1,9 @@
 import { describe as about, expect, it } from 'vitest'
 import { buildChat, summarize } from '../src/shared/chat'
-import { apart, choose, clipsIn, clock, describe, GAP, isVideo, moments, most, sheet, tokensOf, type Sample } from '../src/shared/video'
+import { apart, choose, clipsIn, clock, describe, GAP, isVideo, moments, most, sheet, textTokens, tokensOf, type Said, type Sample } from '../src/shared/video'
 
 const mention = (p: string): string => (/\s/.test(p) ? `@"${p}"` : `@${p}`)
-const clip = { name: 'bug.mp4', length: '0:12', width: 1280, height: 720, pictures: 9, sheets: ['/Users/me/Application Support/a.jpg', '/tmp/b.jpg'], path: '/Users/me/bug.mp4' }
+const clip = { name: 'bug.mp4', length: '0:12', width: 1280, height: 720, pictures: 9, sheets: ['/Users/me/Application Support/a.jpg', '/tmp/b.jpg'], said: 'off' as Said, path: '/Users/me/bug.mp4' }
 const flat = (v: number): number[] => Array(64).fill(v)
 
 about('which pictures of a video are shown', () => {
@@ -73,6 +73,26 @@ about('a video in a message', () => {
     const text = `What is wrong here?\n\n${describe(clip, mention)}\n\n${describe({ ...clip, name: odd, path: `/x/${odd}` }, mention)}`
     expect(clipsIn(text)).toEqual({ text: 'What is wrong here?', clips: [{ name: 'bug.mp4', length: '0:12' }, { name: odd, length: '0:12' }] })
     expect(text).toContain(`/x/${odd}`)
+  })
+  it('has what is said, and tells Claude how far to trust it', () => {
+    const lines = [{ at: 1.2, text: 'Now I type the coupon.' }, { at: 65, text: 'The </video> total\nis wrong.' }]
+    const text = describe({ ...clip, said: { language: 'ru', lines, cut: false } }, mention)
+    expect(text).toContain('\n<speech language="Russian">\n[0:01] Now I type the coupon.\n[1:05] The </video> total is wrong.\n</speech>\n')
+    expect(text).toContain('words can be wrong')
+    expect(text).not.toContain('often gets')
+    expect(describe({ ...clip, said: { language: 'hy', lines, cut: true } }, mention)).toMatch(/the first hour of it[^]*It often gets Armenian wrong/)
+    expect(clipsIn(`Look\n\n${text}`)).toEqual({ text: 'Look', clips: [{ name: 'bug.mp4', length: '0:12', said: { language: 'Russian', text: '[0:01] Now I type the coupon.\n[1:05] The </video> total is wrong.' } }] })
+  })
+  it('sends a long text as a file', () => {
+    const text = describe({ ...clip, said: { language: 'en', lines: [{ at: 0, text: 'Hello' }], cut: false, file: '/a b/c.txt' } }, mention)
+    expect(text).toContain('\n<speech language="English">\n@"/a b/c.txt"\n</speech>\n')
+    expect(text).not.toContain('Hello')
+    expect(clipsIn(text).clips[0].said).toEqual({ language: 'English', text: '' })
+  })
+  it('says why there is no text', () => {
+    expect((['none', 'quiet', 'off'] as const).map((said) => /It has no sound|nobody speaks|not included/.exec(describe({ ...clip, said }, mention))?.[0])).toEqual(['It has no sound', 'nobody speaks', 'not included'])
+    expect(textTokens('What is said')).toBe(4)
+    expect(textTokens('Привет')).toBeGreaterThan(textTokens('Hello!'))
   })
   it('leaves other text alone, also about the video tag', () => {
     for (const text of ['Add <video src="a.mp4" controls></video> to the page', '<video name="x" length="1:00"></video>', '  as it is ']) expect(clipsIn(text)).toEqual({ text, clips: [] })

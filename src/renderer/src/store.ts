@@ -4,7 +4,7 @@ import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
 import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
-export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | null
+export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | null
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {

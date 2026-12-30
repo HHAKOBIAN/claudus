@@ -66,6 +66,14 @@ export async function keepImage(data: Uint8Array, type: string): Promise<string>
   return file
 }
 
+/** Text that is too long for a message goes along as a file, just as a pasted picture does. */
+export async function keepText(text: string): Promise<string> {
+  await mkdir(inUserData('pasted'), { recursive: true })
+  const file = inUserData('pasted', `${randomUUID()}.txt`)
+  await writeFile(file, text)
+  return file
+}
+
 /** Reads the name and description of the user's own commands and skills. */
 export async function projectCommands(root: string): Promise<ProjectCommand[]> {
   const found = new Map<string, ProjectCommand>()

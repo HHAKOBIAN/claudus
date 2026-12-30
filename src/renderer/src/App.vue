@@ -8,6 +8,7 @@ import Conversation from './components/Conversation.vue'
 import Extensions from './components/Extensions.vue'
 import FilesPanel from './components/FilesPanel.vue'
 import Help from './components/Help.vue'
+import Modal from './components/Modal.vue'
 import Icon from './components/Icon.vue'
 import OpenFolder from './components/OpenFolder.vue'
 import Palette from './components/Palette.vue'
@@ -17,6 +18,7 @@ import RunPanel from './components/RunPanel.vue'
 import Settings from './components/Settings.vue'
 import Setup from './components/Setup.vue'
 import Shells from './components/Shells.vue'
+import SpeechPicker from './components/SpeechPicker.vue'
 import TuneUp from './components/TuneUp.vue'
 import UpdateButton from './components/UpdateButton.vue'
 import { closeDoc, cycle, inFront, save, seen, sharing, tabs } from './docs'
@@ -25,6 +27,7 @@ import { openBranches, openCommit, perform, push } from './git'
 import { mention } from './mention'
 import { act as runTask, stopUsual } from './run'
 import { settings } from './settings'
+import { startSpeech } from './speech'
 import { checkRepo, endChat, needsYou, nextWaiting, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates, startUpdates } from './updates'
 import { openProject } from './windows'
@@ -32,6 +35,7 @@ import { openProject } from './windows'
 if (!settings.guided && state.alone) state.overlay = 'setup'
 startAccount()
 startUpdates()
+startSpeech()
 
 const EditorPane = defineAsyncComponent(() => import('./components/EditorPane.vue'))
 const mac = window.api.platform === 'darwin'
@@ -166,6 +170,7 @@ function act(): void {
     <Settings v-if="state.overlay === 'settings'" />
     <Extensions v-if="state.overlay === 'extensions'" />
     <Help v-if="state.overlay === 'help'" />
+    <Modal v-if="state.overlay === 'speech'" title="What is said in your videos" @close="state.overlay === 'speech' && (state.overlay = null)"><SpeechPicker /></Modal>
     <Setup v-if="state.overlay === 'setup'" />
     <OpenFolder v-if="state.opening" />
     <RunPanel />

@@ -20,6 +20,15 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      # Building Whisper takes a few minutes, and it only changes with this script.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            speech
+            node_modules/.speech/*.done
+            node_modules/.speech/*.bin
+          key: speech-${{ matrix.os }}-${{ hashFiles('scripts/speech.mjs') }}
+      - run: node scripts/speech.mjs && node scripts/speech.mjs model
       - run: npm run typecheck
       - run: npm test
       - if: runner.os == 'Linux'

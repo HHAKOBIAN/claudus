@@ -30,7 +30,7 @@ const keys: [string, string][] = [
       <li>The line above the message box shows how far Claude is, with a bar for each task that is running. A click shows the whole list. In chats started here, Claude counts its steps for it.</li>
       <li>Pictures, PDFs and pages that Claude made open in a tab too. A page gets nothing from the internet until you allow it.</li>
       <li>Markdown files open formatted. Switch to Text at the top to edit them.</li>
-      <li>Drop files, images and videos on the chat, or paste them. Claude can't watch videos, so it gets pictures of the moments where something changes, without the sound.</li>
+      <li>Drop files, images and videos on the chat, or paste them. Claude can't watch videos, so it gets pictures of the moments where something changes, and what is said as text once you set that up in the settings.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>

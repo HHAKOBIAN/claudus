@@ -100,6 +100,36 @@ await step('sets the look, where files open and how chats work', async () => {
   await until('saved', () => { const s = saved(); return s.files === 'over' && s.browser === 'brave' && s.detail === 'all' && s.permissionMode === 'acceptEdits' && s.notify === false && s.guided === false })
   await next.click()
 })
+await step('asks about videos, and which languages are spoken in them', async () => {
+  await heading('Will you show Claude videos?')
+  assert.equal(await guide.getByRole('radio', { name: /^Not now/ }).getAttribute('aria-checked'), 'true')
+  await shot('setup-videos')
+  const yes = guide.getByRole('radio', { name: /^Yes, with what is said/ })
+  // A copy without the program says so. The part "speech" tests the rest.
+  if (await yes.isDisabled()) await guide.getByText('This copy of Claudus was built without').waitFor()
+  else {
+    await yes.click()
+    await guide.getByText('Which languages are spoken in your videos?').waitFor()
+    await guide.getByLabel('Add a language').selectOption('Armenian')
+    await guide.getByText('It has to be downloaded once').waitFor()
+    await guide.getByRole('button', { name: 'Remove Armenian' }).waitFor()
+    await shot('setup-speech')
+    await until('saved', () => saved().speech === 'on' && saved().languages.includes('hy'))
+    // The bottom bar says that it is missing, and how far it is while the guide goes on.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('speech:get')
+      ipcMain.handle('speech:get', (e, id) => { globalThis.asked = id; e.sender.send('speech', { able: true, quick: true, there: [], loading: { id, share: 0.42 }, error: '' }) })
+    })
+    await guide.getByText('The language model is not here yet.').waitFor()
+    await guide.getByRole('button', { name: 'Download 1.1 GB' }).click()
+    await next.click()
+    await heading('Give Claude more to work with')
+    await guide.getByText('Getting the language model, 42%').waitFor()
+    assert.equal(await app.evaluate(() => globalThis.asked), 'large')
+    return
+  }
+  await next.click()
+})
 await step('adds a skill', async () => {
   await heading('Give Claude more to work with')
   await guide.getByRole('button', { name: 'Add Frontend design' }).click()
