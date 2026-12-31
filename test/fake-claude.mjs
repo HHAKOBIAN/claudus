@@ -342,7 +342,11 @@ else if (command === 'plugin') {
     console.error(`✘ ${message}`)
     process.exit(1)
   }
-  if (what === 'list') console.log(JSON.stringify(has.all))
+  if (what === 'list') {
+    // A slow computer needs a while for this. A test says how long.
+    if (existsSync(at('late'))) await new Promise((r) => setTimeout(r, Number(readFileSync(at('late'), 'utf8'))))
+    console.log(JSON.stringify(has.all))
+  }
   else if (what === 'marketplace') {
     JSON.parse(readFileSync(join(args[3], '.claude-plugin/marketplace.json'), 'utf8'))
     done(has.all, { from: args[3] })

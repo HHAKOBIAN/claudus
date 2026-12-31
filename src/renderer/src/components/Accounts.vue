@@ -11,8 +11,8 @@ import Menu from './Menu.vue'
 const emit = defineEmits<{ done: [] }>()
 
 const look = ref<{ found: { id: string; dir: string }[]; instructions: boolean }>({ found: [], instructions: false })
-/** What the first account got from the list of Claudus. */
-const has = ref(0)
+/** What the first account got from the list of Claudus. undefined: Claude Code has not answered yet. */
+const has = ref<number>()
 onMounted(async () => {
   refreshOthers()
   look.value = await window.api.accountsLook().catch(() => look.value)
@@ -46,7 +46,8 @@ const wanted = ref('')
 const instructions = ref(true)
 const tools = ref(true)
 const busy = ref('')
-const ready = computed(() => !!wanted.value.trim() && !busy.value)
+/** Not before it is known what can be shared. Otherwise the tools would be left out, and nobody would notice. */
+const ready = computed(() => !!wanted.value.trim() && !busy.value && has.value !== undefined)
 async function add(): Promise<void> {
   if (!ready.value) return
   busy.value = 'Adding…'
@@ -104,7 +105,8 @@ async function take(id: string): Promise<void> {
   <form @submit.prevent="add">
     <input v-model="wanted" type="text" spellcheck="false" :maxlength="NAME_LENGTH" placeholder="A name for it, such as Work" aria-label="Name of the new account" />
     <label v-if="look.instructions"><input v-model="instructions" type="checkbox" /><span>Follow my instructions there too <span class="dim">Your CLAUDE.md and rules for all projects. A change counts for both accounts.</span></span></label>
-    <label v-if="has"><input v-model="tools" type="checkbox" /><span>Add the same tools and skills <span class="dim">{{ has === 1 ? 'The one' : `The ${has}` }} you have from Extensions.</span></span></label>
+    <p v-if="has === undefined" class="dim" role="status">Looking at the tools you have…</p>
+    <label v-else-if="has"><input v-model="tools" type="checkbox" /><span>Add the same tools and skills <span class="dim">{{ has === 1 ? 'The one' : `The ${has}` }} you have from Extensions.</span></span></label>
     <p class="dim">Claude Code then opens the sign-in in your browser. It takes the account that is open on claude.ai, so switch to the other one there first.</p>
     <button type="submit" class="btn primary" :disabled="!ready">{{ busy || 'Add and sign in' }}</button>
   </form>
