@@ -1,6 +1,6 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { buildChat, parseLines, type ChatUpdate } from '../shared/chat'
+import { buildChat, parseLines, type Before, type ChatUpdate } from '../shared/chat'
 import { projectsDirs } from './claude'
 import { reader } from './lines'
 import { transcriptOf } from './subagents'
@@ -40,6 +40,7 @@ export function follow(owner: number, sessionId: string, cwd: string, subagent: 
   let read: ReturnType<typeof reader> | undefined
   let cut = false
   let entries: ReturnType<typeof parseLines> = []
+  let past: Before | undefined
   let sent: string[] | undefined
 
   async function look(): Promise<void> {
@@ -49,21 +50,25 @@ export function follow(owner: number, sessionId: string, cwd: string, subagent: 
         if (!sent) publish(true)
         return
       }
-      read = reader(file)
+      read = reader(file, !!subagent)
       entries = []
+      past = undefined
     }
     const more = await read()
     if (!more) return
-    if (more.anew) entries = []
+    if (more.anew) { entries = []; past = undefined }
     cut = more.cut
+    if (more.earlier) {
+      entries = more.lines.concat(entries)
+      past = more.earlier.past
     // Not all at once: a long conversation has more lines than a call may have arguments.
-    for (const e of more.lines) entries.push(e)
+    } else for (const e of more.lines) entries.push(e)
     publish(false)
   }
 
   function publish(missing: boolean): void {
     if (stopped) return
-    const { items, ...more } = buildChat(entries, !!subagent)
+    const { items, ...more } = buildChat(entries, !!subagent, past)
     const shown = items.slice(-SHOWN)
     const now = shown.map((i) => JSON.stringify(i))
     // Send only what changed: almost always the last few items.

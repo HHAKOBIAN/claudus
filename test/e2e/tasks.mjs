@@ -1,5 +1,7 @@
 // The list of tasks that Claude keeps, with a bar for each one it works on.
 import assert from 'node:assert/strict'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { changeList } from '../fake-list.mjs'
 import { open } from './world.mjs'
 
@@ -63,9 +65,34 @@ await step('rests while Claude does not work', async () => {
   const moves = () => bar(TASKS[3]).locator('b').evaluate((e) => getComputedStyle(e).animationName !== 'none')
   await until('moves', moves)
   works(false)
+  // Claude has answered, and its subagents go on with these tasks.
+  await page.locator('.head').getByText('2 subagents working').waitFor()
+  await page.waitForTimeout(300)
+  assert.ok(await moves())
+  const folder = join(w.transcript.replace(/\.jsonl$/, ''), 'subagents')
+  for (const sub of ['a1a1a1a1', 'b2b2b2b2']) appendFileSync(join(folder, `agent-${sub}.jsonl`), JSON.stringify({ type: 'assistant', uuid: `${sub}-9`, parentUuid: `${sub}-1`, isSidechain: true, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] } }) + '\n')
   await until('rests', async () => !(await moves()))
   assert.equal(await bar(TASKS[3]).locator('b').isVisible(), false, 'an unknown share does not look like one')
   assert.ok(await bar(TASKS[1]).locator('b').isVisible())
+})
+await step('still knows the tasks when they were made long before the end of the conversation', async () => {
+  // Pictures make a conversation long, and then Claudus opens it from its end.
+  const text = readFileSync(w.transcript, 'utf8')
+  for (const n of [1, 2]) did(`big${n}`, 'Read', { file_path: `/shots/${n}.png` }, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(4 * 1024 * 1024) } }])
+  told('How far are you?')
+  w.say('Half of it is done.')
+  await page.getByText('Half of it is done.').waitFor()
+  await head.getByText('1 of 6 done').waitFor()
+  await agent('Fix flaky checkout test').click()
+  await box.waitFor({ state: 'detached' })
+  await agent('Price currency').click()
+  await head.getByText('1 of 6 done').waitFor()
+  await row('Join every branch').getByText(/^6 of 12 branches/).waitFor()
+  await page.getByText('Add a currency argument to formatPrice').waitFor()
+  assert.equal(await page.getByText('Earlier messages are not shown here').count(), 0)
+  await shot('tasks-long')
+  // The next steps read it often.
+  writeFileSync(w.transcript, text)
 })
 await step('names the next task between two, and goes away at the end', async () => {
   for (const n of [2, 3, 4]) did(`e${n}`, 'TaskUpdate', { taskId: String(n), status: 'completed' }, 'Updated')

@@ -27,6 +27,8 @@ export interface ToolUse {
   files?: string[]
   /** The page on claude.ai that this made or changed. */
   page?: PageRef
+  /** The subagent that got this message. */
+  to?: string
 }
 export type ChatItem =
   /** answer: what the person chose when Claude asked. */
@@ -101,6 +103,7 @@ function describe(name: string, input: Obj): Pick<ToolUse, 'verb' | 'target' | '
     case 'Bash': case 'PowerShell': return { verb: 'Command', target: str(input.description) || str(input.command).split('\n')[0], detail: str(input.command) }
     case 'Grep': case 'Glob': return { verb: 'Searched for', target: str(input.pattern), detail: str(input.path) }
     case 'Task': case 'Agent': return { verb: 'Subagent', target: str(input.description), detail: str(input.prompt) }
+    case 'SendMessage': return { verb: 'Message', target: str(input.summary) || str(input.message).split('\n')[0], detail: str(input.message) }
     case 'WebFetch': return { verb: 'Opened', target: str(input.url) }
     case 'WebSearch': return { verb: 'Searched the web for', target: str(input.query) }
     case 'Skill': return { verb: 'Used skill', target: str(input.skill) }
@@ -224,20 +227,29 @@ export function summarize(entries: Obj[]): { title: string; cwd: string } {
 /** A task while the conversation is read. from: where the clock stood when Claude took it up. */
 type Work = Todo & { meta?: Obj; from?: number }
 
+/** What has to be known of the lines before the first one that is kept: the list of tasks, and the time they took. */
+export interface Before { tasks: Map<string, Work>; creating: Map<string, Work>; todos: Work[]; clock: number; at: number }
+
 /** side: these are the lines of a subagent, which are marked as a side branch. */
-export function buildChat(entries: Obj[], side = false): Chat {
+export const buildChat = (entries: Obj[], side = false, before?: Before): Chat => read(entries, side, before).chat
+/** Goes on with what is known already, so that these lines can be let go. */
+export const pastOf = (entries: Obj[], side = false, before?: Before): Before => read(entries, side, before).past
+
+function read(entries: Obj[], side: boolean, before?: Before): { chat: Chat; past: Before } {
+  // It is changed below, and the next one starts from the same point.
+  const past = structuredClone(before)
   const keep = current(entries, side)
   const items: ChatItem[] = []
   const tools = new Map<string, ToolUse>()
-  const tasks = new Map<string, Work>()
-  const creating = new Map<string, Work>()
+  const tasks = past?.tasks ?? new Map<string, Work>()
+  const creating = past?.creating ?? new Map<string, Work>()
   const titles = new Map<string, string>()
   const plans = new Map<string, ChatItem & { kind: 'claude' }>()
   let edits: { answer: string; path: string; from: string; to: string }[] = []
-  let todos: Work[] = []
+  let todos: Work[] = past?.todos ?? []
   /** Time that Claude worked, in ms, without the time it waited for the person. */
-  let clock = 0
-  let at = 0
+  let clock = past?.clock ?? 0
+  let at = past?.at ?? 0
   let tokens = 0
   let model = ''
   let mode = ''
@@ -351,6 +363,7 @@ export function buildChat(entries: Obj[], side = false): Chat {
           if (tool.detail === tool.target) delete tool.detail
           tools.set(str(b.id), tool)
           if (name === 'SendUserFile') tool.files = filesIn(input)
+          if (name === 'SendMessage') tool.to = str(input.to)
           const busy = list().filter((t) => t.state === 'in_progress')
           if (busy.length === 1) busy[0].uses = (busy[0].uses ?? 0) + 1
           if (name === 'AskUserQuestion') asks.push({ id: str(b.id), questions: questionsIn(input), tool })
@@ -376,7 +389,26 @@ export function buildChat(entries: Obj[], side = false): Chat {
   }
   const ask = asks.find((a) => a.tool.state === 'running' && a.questions.length)
   const all = list().map(({ meta, from, ...t }): Todo => ({ ...t, ...stepsIn(meta), ...(from !== undefined ? { ms: (t.ms ?? 0) + clock - from } : {}) }))
-  return { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, at, tokens, model, mode, ultracode, ...(ask ? { ask: { id: ask.id, questions: ask.questions } } : {}) }
+  return {
+    chat: { items: items.map((i) => (i.kind === 'tool' ? { ...i, tool: { ...i.tool } } : i)), todos: all, at, tokens, model, mode, ultracode, ...(ask ? { ask: { id: ask.id, questions: ask.questions } } : {}) },
+    past: { tasks, creating, todos, clock, at }
+  }
+}
+
+/**
+ * A line without what the chat never shows. Pictures are most of a long conversation, and they are written down as text.
+ * Nothing for what is not a part of the conversation, such as the copies of requests that Claude Code keeps in the same file.
+ */
+export function light(e: Obj): Obj | undefined {
+  if (!e.uuid) return undefined
+  const link = { type: e.type, uuid: e.uuid, parentUuid: e.parentUuid, logicalParentUuid: e.logicalParentUuid, isSidechain: e.isSidechain }
+  if (e.type === 'attachment') return obj(e.attachment).type === 'queued_command' ? e : link
+  if (e.type === 'system' || e.type === 'assistant') return e
+  if (e.type !== 'user') return link
+  const message = obj(e.message)
+  const bare = (b: Obj): Obj => (b.type === 'image' || b.type === 'document' ? { type: b.type } : b.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: b.content.map(obj).map(bare) } : b)
+  const { structuredPatch, content, answers, plan } = obj(e.toolUseResult)
+  return { ...e, message: { ...message, content: Array.isArray(message.content) ? message.content.map(obj).map(bare) : message.content }, toolUseResult: { structuredPatch, content: typeof content === 'string' ? content : undefined, answers, plan } }
 }
 
 /** "claude-opus-5-6-20261101" reads "Opus 5.6". */

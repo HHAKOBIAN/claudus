@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { countText, share, timeText, worked, type Todo } from '../../../shared/progress'
+import { atWork } from '../../../shared/sessions'
 import { now } from '../account'
 import { chat, working } from '../chat'
+import { selected, state, subsOf } from '../store'
 import Icon from './Icon.vue'
 
 /** Claude's own list, with a bar for each task it works on. The others are one click away. */
@@ -14,6 +16,8 @@ function toggle(): void {
   if (all.value) void nextTick(() => list.value?.querySelector('.in_progress')?.scrollIntoView({ block: 'nearest' }))
 }
 
+/** Claude can answer the person while its subagents go on with these tasks. */
+const busy = computed(() => working.value || (!state.subagent && !!selected.value && atWork(subsOf(selected.value)) > 0))
 const FEW = 3
 const running = computed(() => chat.todos.filter((t) => t.state === 'in_progress'))
 const done = computed(() => chat.todos.filter((t) => t.state === 'completed').length)
@@ -26,12 +30,12 @@ const whole = computed(() => chat.todos.reduce((sum, t) => sum + share(t), 0) / 
 
 const percent = (n: number): string => `${Math.round(n * 1000) / 10}%`
 /** What is written down goes up to the last step. While Claude works, the time since then counts too. */
-const time = (t: Todo): string => (t.ms === undefined ? '' : timeText(t.ms + (t.state === 'in_progress' && working.value ? worked(chat.at, now.value) : 0)))
+const time = (t: Todo): string => (t.ms === undefined ? '' : timeText(t.ms + (t.state === 'in_progress' && busy.value ? worked(chat.at, now.value) : 0)))
 const facts = (t: Todo): string => [t.state === 'in_progress' ? countText(t) : '', time(t)].filter(Boolean).join(' · ')
 </script>
 
 <template>
-  <section class="tasks" :class="{ live: working }" aria-label="Tasks">
+  <section class="tasks" :class="{ live: busy }" aria-label="Tasks">
     <button class="head" :aria-expanded="all" :title="all ? 'Show only what Claude works on' : 'Show all tasks'" @click="toggle">
       <Icon name="chevron" class="chev" :class="{ down: all }" />
       <span class="count">{{ done }} of {{ chat.todos.length }} done</span>
@@ -40,11 +44,11 @@ const facts = (t: Todo): string => [t.state === 'in_progress' ? countText(t) : '
     <p v-if="!shown.length && next" class="next ellipsis">Next: {{ next.text }}</p>
     <ul v-else ref="list">
       <li v-for="(t, i) in shown" :key="i" :class="t.state">
-        <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+        <span class="mark" :class="{ turns: t.state === 'in_progress' && !t.steps }"><svg viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="6" />
           <path v-if="t.state === 'completed'" d="M5.2 8.3l2 2 3.7-4.4" />
-          <circle v-else-if="t.state === 'in_progress'" class="arc" :class="{ turns: !t.steps }" cx="8" cy="8" r="6" pathLength="100" :stroke-dasharray="`${t.steps ? Math.max(2, share(t) * 100) : 25} 100`" />
-        </svg>
+          <circle v-else-if="t.state === 'in_progress'" class="arc" cx="8" cy="8" r="6" pathLength="100" :stroke-dasharray="`${t.steps ? Math.max(2, share(t) * 100) : 25} 100`" />
+        </svg></span>
         <span class="name" :class="{ ellipsis: t.state !== 'in_progress' }" :title="t.text">{{ t.text }}</span>
         <span class="facts">{{ facts(t) }}</span>
         <template v-if="t.state === 'in_progress'">
@@ -75,10 +79,12 @@ const facts = (t: Todo): string => [t.state === 'in_progress' ? countText(t) : '
 ul { display: grid; gap: 9px; min-height: 0; max-height: min(36vh, 250px); overflow-y: auto; padding: 2px 13px 11px 9px; }
 li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; color: var(--dim); }
 .next { padding: 0 13px 10px 33px; color: var(--dim); }
-.mark { width: 15px; height: 15px; fill: none; stroke: var(--control-hover); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; align-self: start; margin-top: 1px; }
+.mark, .mark svg { display: block; width: 15px; height: 15px; }
+.mark { fill: none; stroke: var(--control-hover); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; align-self: start; margin-top: 1px; }
 .completed .mark { stroke: var(--green); stroke-width: 1.6; }
 .completed .mark circle { fill: color-mix(in srgb, transparent 84%, var(--green)); stroke: none; }
 .arc { stroke: var(--accent); transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dasharray .6s cubic-bezier(.2, .8, .2, 1); }
+/* What is around the picture turns, and nothing in it: the graphics card does that alone, without drawing the window again each time. */
 .live .turns { animation: turn 1.4s linear infinite; }
 .in_progress .name { color: var(--strong); font-weight: 500; overflow-wrap: anywhere; }
 .facts { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -88,7 +94,7 @@ li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items
 .live .bar:not(.open) b::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff5, transparent); animation: shine 2.2s ease-in-out infinite; }
 /* Nobody can say how much there is, so it only shows that something happens. At rest it is empty, or it would look like a share. */
 .bar.open b { width: 28%; }
-.tasks:not(.live) .bar.open b, .tasks:not(.live) .turns { visibility: hidden; }
+.tasks:not(.live) .bar.open b, .tasks:not(.live) .turns .arc { visibility: hidden; }
 .live .bar.open b { animation: slide 1.9s ease-in-out infinite alternate; }
 .now { grid-column: 2 / 4; margin-top: 4px; color: var(--dim); }
 .rest { display: block; padding-left: 24px; }
@@ -96,7 +102,7 @@ li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items
 @container (max-width: 420px) {
   .in_progress .facts { grid-column: 2 / 4; }
 }
-@keyframes turn { to { transform: rotate(270deg); } }
+@keyframes turn { to { transform: rotate(1turn); } }
 @keyframes shine { from { transform: translateX(-100%); } 60%, to { transform: translateX(100%); } }
 @keyframes slide { from { transform: translateX(0); } to { transform: translateX(257%); } }
 @media (prefers-reduced-motion: reduce) {

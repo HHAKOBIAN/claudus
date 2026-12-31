@@ -1,4 +1,4 @@
-import { buildChat, type Chat } from '../shared/chat'
+import { buildChat, type Before, type Chat } from '../shared/chat'
 import { doingIn, outcomeOf, slim, type Doing, type Outcome } from '../shared/doing'
 import { isAsking, keyOf } from '../shared/sessions'
 import type { Session } from '../shared/types'
@@ -11,6 +11,7 @@ interface Reading {
   /** Looking for a file that isn't there goes through every project, so not each time. */
   next: number
   entries: Line[]
+  past?: Before
   chat?: Chat
 }
 const readings = new Map<string, Reading>()
@@ -30,9 +31,12 @@ async function chatOf(s: Session): Promise<Chat | undefined> {
   try {
     const more = await r.read()
     if (more) {
-      if (more.anew) r.entries = []
-      for (const e of more.lines) r.entries.push(slim(e))
-      r.chat = buildChat(r.entries)
+      if (more.anew) { r.entries = []; r.past = undefined }
+      if (more.earlier) {
+        r.entries = more.lines.map(slim).concat(r.entries)
+        r.past = more.earlier.past
+      } else for (const e of more.lines) r.entries.push(slim(e))
+      r.chat = buildChat(r.entries, false, r.past)
     }
   } catch {
     // The file moved or is gone. The next look finds out.
