@@ -37,8 +37,8 @@ const LONG = 500_000
 
 // ---- What the project has for a file ----
 
-async function look(doc: Doc): Promise<Helpers | undefined> {
-  const now = await window.api.codeHelpers(doc.root, doc.path).catch(() => undefined)
+async function look(doc: Doc, fresh = false): Promise<Helpers | undefined> {
+  const now = await window.api.codeHelpers(doc.root, doc.path, fresh).catch(() => undefined)
   if (!docs.includes(doc)) return now
   const before = aboutOf(doc).helpers
   aboutOf(doc).helpers = now
@@ -60,7 +60,7 @@ export async function allow(yes: boolean, at = root.value): Promise<void> {
 export const answered = ref(0)
 async function everywhere(): Promise<void> {
   answered.value++
-  await Promise.all(docs.filter(isCode).map(look))
+  await Promise.all(docs.filter(isCode).map((d) => look(d)))
   for (const d of docs) if (!aboutOf(d).helpers?.allowed) forget(d)
   if (isCode(active.value)) lintSoon(active.value, 0)
 }
@@ -303,7 +303,7 @@ const add = (name: string): string => `Add ${name} to this project. Install it, 
 
 /** The text in the shape the project wants. Nothing when there is nothing to do, and then it says why. */
 async function shape(doc: Doc, m: Model): Promise<string | monaco.languages.TextEdit[] | null> {
-  const h = await look(doc)
+  const h = await look(doc, true)
   const f = h?.format
   if (f?.missing === 'packages') {
     const task = installer.value

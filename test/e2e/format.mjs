@@ -92,12 +92,14 @@ await step('says what is missing, and offers to install it', async () => {
   assert.equal(await page.locator('.toast').getByRole('button', { name: 'Install them' }).count(), 1)
 })
 await step('formats the way of the editor in a project without a formatter, and lets Claude add one', async () => {
-  for (const f of ['.prettierrc', 'eslint.config.mjs']) for (const dir of [repo, tree]) rmSync(join(dir, f))
-  for (const dir of [repo, tree]) writeFileSync(join(dir, 'package.json'), '{ "name": "shop-api" }\n')
   writeFileSync(join(tree, 'src/tax.js'), 'export function tax(cents){\nreturn cents*0.2\n}\n')
   await w.refresh()
   await change('tax.js').click()
   await until('open', async () => (await lines()).some((l) => l.includes('return cents*0.2')))
+  // What Claudus knew a moment ago does not count once someone clicks.
+  await page.evaluate((at) => window.api.codeHelpers(at, 'src/tax.js'), tree)
+  for (const f of ['.prettierrc', 'eslint.config.mjs']) for (const dir of [repo, tree]) rmSync(join(dir, f))
+  for (const dir of [repo, tree]) writeFileSync(join(dir, 'package.json'), '{ "name": "shop-api" }\n')
   await format.click()
   await toast('Formatted the way of this editor, because the project has no formatter.')
   await until('formatted', async () => (await lines()).some((l) => /^ +return cents \* 0\.2$/.test(l)))
@@ -116,5 +118,9 @@ await step('formats the way of the editor in a project without a formatter, and 
 // Closing would ask about the text that is not saved.
 await tab('tax.js').click()
 await page.keyboard.press(keys.save)
-await w.step('saves the rest', () => until('saved', () => /^ +return cents \* 0\.2$/m.test(readFileSync(join(tree, 'src/tax.js'), 'utf8'))))
+await w.step('saves the rest', async () => {
+  await until('saved', () => /^ +return cents \* 0\.2$/m.test(readFileSync(join(tree, 'src/tax.js'), 'utf8')))
+  // It is on the disk a moment before the window knows, and until then closing would ask.
+  await until('clean', async () => (await page.getByRole('button', { name: 'Save', exact: true }).count()) === 0)
+})
 await w.close()

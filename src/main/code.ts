@@ -112,8 +112,9 @@ async function helper(f: Found, up: Seen[]): Promise<Helper> {
   return typeof p === 'object' ? { id, name, version: p.version, get } : { id, name, version: '', missing: p, get }
 }
 
-/** What there is for one file. Nothing of the project runs for this. */
-export async function helpers(root: string, path: string): Promise<Helpers> {
+/** What there is for one file. Nothing of the project runs for this. fresh: someone waits for the answer, so it has to be true right now. */
+export async function helpers(root: string, path: string, fresh = false): Promise<Helpers> {
+  if (fresh) seen.clear()
   const s = await spotOf(root, path)
   const [format, lint, stamps] = await Promise.all([s.format && helper(s.format, s.up), Promise.all(s.lint.map((f) => helper(f, s.up))), Promise.all(s.lint.map(async (f) => {
     const p = await program(f.use.id, s.up)

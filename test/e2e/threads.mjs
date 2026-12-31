@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const CDB = 'C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe'
 const run = (file, args, ms) => {
@@ -9,10 +11,19 @@ const run = (file, args, ms) => {
 }
 
 /**
- * What each thread of a hanging app is doing, and which programs are left. Only on Windows, where a hang can be inside a
- * call into the system. THREADS=full also gets the names inside Electron, which are a download of some hundred megabytes.
+ * What each thread of a hanging app is doing, and on Windows also which programs are left. A hang can be inside a call
+ * into the system. THREADS=full also gets the names inside Electron on Windows, a download of some hundred megabytes.
  */
 export function threads(pid) {
+  if (process.platform === 'darwin') {
+    const dir = mkdtempSync(join(tmpdir(), 'threads-'))
+    const file = join(dir, 'sample.txt')
+    const said = run('/usr/bin/sample', [String(pid), '1', '-mayDie', '-file', file], 20000)
+    // Its first thread is the one that hangs. Electron's own functions have the wrong names here, so only those of macOS help.
+    const first = existsSync(file) ? readFileSync(file, 'utf8').split('Call graph:')[1]?.split(/\n {4}\d+ Thread_|\n\nTotal number/)[1] : ''
+    rmSync(dir, { recursive: true, force: true })
+    return first ? `--- the first thread\n${first.split('\n').filter((l) => !/Electron Framework|unknown binary/.test(l)).map((l) => l.replace(/^[\s+!:|]*\d+ /, '')).join('\n')}` : said
+  }
   if (process.platform !== 'win32') return ''
   const left = run('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'claudus|conhost|openconsole|claude|powershell|cmd|electron' } | ForEach-Object { '{0} from {1} {2} {3}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, ('' + $_.CommandLine).Substring(0, [Math]::Min(160, ('' + $_.CommandLine).Length)) }"], 20000)
   // The test tool starts the app through cmd.exe.

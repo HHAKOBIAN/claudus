@@ -31,9 +31,13 @@ export default [{ files: ['**/*.js'], rules: { 'no-unused-vars': 'warn', 'prefer
   }
   const cart = join(tree, 'src/cart.js')
   writeFileSync(cart, CART)
-  /** The editor does not keep them in order in the page. */
+  /** The text of the file, without what is said behind a line. The editor does not keep them in order in the page. */
   const lines = () => page.locator('.editor .monaco-editor:visible .view-line').evaluateAll((all) =>
-    all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((l) => l.textContent.replaceAll('\u00a0', ' ')))
+    all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((l) => {
+      const own = l.cloneNode(true)
+      for (const x of own.querySelectorAll('.beside')) x.remove()
+      return own.textContent.replaceAll('\u00a0', ' ')
+    }))
   return {
     ran, cart, lines,
     /** The menu with what is wrong, in the bar above the file. */

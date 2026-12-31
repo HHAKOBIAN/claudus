@@ -98,7 +98,7 @@ const api = {
   write: (root: string, path: string, text: string, expected: string | null) =>
     call<WriteResult>('files:write', root, path, text, expected),
   /** What formats this file and what looks for problems in it. */
-  codeHelpers: (root: string, path: string) => call<Helpers>('code:helpers', root, path),
+  codeHelpers: (root: string, path: string, fresh = false) => call<Helpers>('code:helpers', root, path, fresh),
   codeProject: (root: string) => call<{ allowed?: boolean; tools: ProjectTool[] }>('code:project', root),
   /** Whether the tools of this project may run. */
   codeAllow: (root: string, yes: boolean) => call<void>('code:allow', root, yes),
