@@ -1,6 +1,7 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Session, Subagent } from '../shared/types'
+import { parseLines } from '../shared/chat'
 import { projectsDirs } from './claude'
 
 /** A finished subagent never changes, so it is read once. */
@@ -40,16 +41,53 @@ async function filesIn(dir: string, depth = 0): Promise<string[]> {
   return out
 }
 
+/** What the end of their files said, by when they last changed. */
+const ends = new Map<string, { at: number; over: boolean }>()
+/**
+ * Those of a workflow, and those that were stopped, are not marked as finished. Their last line tells: an answer that is
+ * complete, one that was handed over in a given form, or that the person stopped it.
+ */
+async function isOver(file: string, at: number): Promise<boolean> {
+  const known = ends.get(file)
+  if (known?.at === at) return known.over
+  const handle = await open(file)
+  try {
+    const { size } = await handle.stat()
+    const chunk = Buffer.alloc(Math.min(size, 128 * 1024))
+    await handle.read(chunk, 0, chunk.length, size - chunk.length)
+    const over = endsIn(chunk.toString('utf8'))
+    ends.set(file, { at, over })
+    return over
+  } finally {
+    await handle.close()
+  }
+}
+export function endsIn(text: string): boolean {
+  const lines = parseLines(text).filter((e) => e.type === 'user' || e.type === 'assistant')
+  const last = lines.at(-1)
+  const message = (last?.message ?? {}) as { stop_reason?: unknown; content?: unknown }
+  const content = (typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : Array.isArray(message.content) ? message.content : []) as { type?: string; text?: string; tool_use_id?: string; is_error?: boolean }[]
+  if (last?.type === 'assistant') return ['end_turn', 'stop_sequence', 'refusal'].includes(String(message.stop_reason))
+  if (content.some((b) => b?.type === 'text' && b.text?.startsWith('[Request interrupted'))) return true
+  const uses = content.flatMap((b) => (b?.type === 'tool_result' && !b.is_error ? [b.tool_use_id] : []))
+  return uses.length > 0 && lines.some((e) => {
+    const all = (e.message as { content?: unknown } | undefined)?.content
+    return Array.isArray(all) && all.some((b: { type?: string; name?: string; id?: string }) => b?.type === 'tool_use' && b.name === 'StructuredOutput' && uses.includes(b.id))
+  })
+}
+
 async function readOne(file: string, alive: boolean): Promise<Subagent | null> {
   const known = finished.get(file)
   if (known) return known
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
   const m = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
   const id = /agent-([\w-]+)\.meta\.json$/.exec(file)![1]
-  const at = await stat(file.replace(/\.meta\.json$/, '.jsonl')).then((s) => s.mtimeMs, () => 0)
+  const work = file.replace(/\.meta\.json$/, '.jsonl')
+  const at = await stat(work).then((s) => s.mtimeMs, () => 0)
+  const working = alive && m.finished !== true && Date.now() - at < SILENT && !(await isOver(work, at).catch(() => false))
   const one: Subagent = {
     id, parent: text(m.parentAgentId), name: (text(m.description) || text(m.workflowPhase) || text(m.agentType) || 'Subagent').slice(0, 160), type: text(m.agentType),
-    model: text(m.model), working: alive && m.finished !== true && Date.now() - at < SILENT, at
+    model: text(m.model), working, at
   }
   if (m.finished === true) finished.set(file, one)
   return one

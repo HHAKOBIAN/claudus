@@ -16,8 +16,11 @@ async function git(root: string, ...args: string[]): Promise<string> {
 }
 const quiet = (root: string, ...args: string[]): Promise<string> => git(root, ...args).then((s) => s.trim(), () => '')
 
-async function baseOf(root: string, mode: DiffMode): Promise<{ ref: string; label: string }> {
-  if (mode === 'branch') {
+/** from: when the chat began, in ms. */
+async function baseOf(root: string, mode: DiffMode, from: number): Promise<{ ref: string; label: string }> {
+  // Without a commit before the chat, everything is new since then.
+  if (mode === 'chat' && from > 0) return { ref: await quiet(root, 'rev-list', '-1', `--min-age=${Math.floor(from / 1000)}`, 'HEAD'), label: 'this chat began' }
+  if (mode !== 'uncommitted') {
     const remote = await quiet(root, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')
     for (const name of [remote, 'main', 'master']) {
       const ref = name && (await quiet(root, 'merge-base', 'HEAD', name))
@@ -41,28 +44,50 @@ export function parseChanges(nameStatus: string, numstat: string, untracked: str
     const s = parts[i][0]
     out.push({ path, status: s === 'A' || s === 'D' ? s : 'M', added, removed })
   }
+  // Both lists have a file that was only taken out of git, or that is committed right between the two questions.
+  const known = new Set(out.map((c) => c.path))
   // git lists a nested repository, such as another agent's worktree, as a folder with a trailing slash.
-  for (const path of untracked.split('\0')) if (path && !path.endsWith('/')) out.push({ path, status: '?', added: 0, removed: 0 })
+  for (const path of untracked.split('\0')) if (path && !path.endsWith('/') && !known.has(path)) out.push({ path, status: '?', added: 0, removed: 0 })
   return out.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-export async function info(root: string, mode: DiffMode): Promise<GitInfo> {
+const counted = new Map<string, { at: number; value: GitInfo['committed'] }>()
+/** The window asks every few seconds, and the answer only changes with a commit. The main branch can move too, but rarely. */
+async function committed(root: string, from: number): Promise<GitInfo['committed']> {
+  const head = await quiet(root, 'rev-parse', '--verify', '-q', 'HEAD')
+  if (!head) return undefined
+  const key = `${root}\0${head}\0${from}`
+  const known = counted.get(key)
+  if (known && Date.now() - known.at < 20000) return known.value
+  const { ref } = await baseOf(root, from ? 'chat' : 'branch', from)
+  const [commits, names] = ref === head ? ['0', ''] : await Promise.all([
+    quiet(root, 'rev-list', '--count', ref ? `${ref}..HEAD` : 'HEAD'),
+    ref ? git(root, 'diff', '--name-only', '--no-renames', '--no-ext-diff', '--relative', '-z', ref, 'HEAD') : git(root, 'ls-tree', '-r', '--name-only', '-z', 'HEAD')
+  ])
+  const files = names.split('\0').filter(Boolean).length
+  const value = files ? { commits: Number(commits), files } : undefined
+  if (counted.size > 200) counted.clear()
+  counted.set(key, { at: Date.now(), value })
+  return value
+}
+
+export async function info(root: string, mode: DiffMode, from = 0): Promise<GitInfo> {
   if ((await quiet(root, 'rev-parse', '--is-inside-work-tree')) !== 'true')
     return { isRepo: false, branch: '', base: '', changes: [] }
-  const [branch, base] = await Promise.all([quiet(root, 'branch', '--show-current'), baseOf(root, mode)])
+  const [branch, base, before] = await Promise.all([quiet(root, 'branch', '--show-current'), baseOf(root, mode, from), committed(root, from).catch(() => undefined)])
   const flags = ['--no-renames', '--no-ext-diff', '--relative', '-z']
   const [names, nums, untracked] = await Promise.all([
     base.ref ? git(root, 'diff', '--name-status', ...flags, base.ref) : '',
     base.ref ? git(root, 'diff', '--numstat', ...flags, base.ref) : '',
     git(root, 'ls-files', '-z', '--exclude-standard', ...(base.ref ? ['-o'] : ['-c', '-o']))
   ])
-  return { isRepo: true, branch: branch || 'detached', base: base.label, changes: parseChanges(names, nums, untracked) }
+  return { isRepo: true, branch: branch || 'detached', base: base.label, changes: parseChanges(names, nums, untracked), ...(before ? { committed: before } : {}) }
 }
 
 /** The file as it was at the comparison point, or empty if it did not exist. */
-export async function original(root: string, path: string, mode: DiffMode): Promise<string> {
+export async function original(root: string, path: string, mode: DiffMode, from = 0): Promise<string> {
   await resolveIn(root, path)
-  const { ref } = await baseOf(root, mode)
+  const { ref } = await baseOf(root, mode, from)
   if (!ref) return ''
   return git(root, 'show', '--no-textconv', `${ref}:./${path}`).catch(() => '')
 }

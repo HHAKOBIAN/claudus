@@ -23,10 +23,11 @@ const group = (name: string, rows: Row[]): Shortcut[] => rows.map(([id, what, ma
 export const SHORTCUTS: Shortcut[] = [
   ...group('Chats', [
     ['new-chat', 'New chat', 'Cmd+N', 'Ctrl+Shift+N'],
-    ['next', 'Next agent that needs you', 'Cmd+J', 'Ctrl+Shift+J'],
+    ['next', 'Next agent that needs you, or new answer', 'Cmd+J', 'Ctrl+Shift+J'],
     ['chat', 'Chat 1 to 9 of the list', 'Cmd+1-9', 'Ctrl+1-9'],
     ['next-chat', 'Next chat', 'Alt+Cmd+Right', 'Ctrl+PageDown'],
     ['previous-chat', 'Previous chat', 'Alt+Cmd+Left', 'Ctrl+PageUp'],
+    ['find', 'Find in this chat', 'Cmd+F', 'Ctrl+F', true],
     ['search', 'Search in all chats', 'Shift+Cmd+F', 'Ctrl+Shift+F'],
     ['stop', 'Stop the answer', 'Cmd+.', 'Ctrl+Shift+.'],
     ['end-chat', 'Mark the chat as ended', 'Shift+Cmd+Backspace', 'Ctrl+Shift+Backspace'],

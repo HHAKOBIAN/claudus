@@ -13,7 +13,7 @@ import { watch } from '../src/main/sessions'
 const until = (n: number): Promise<void> => vi.waitFor(() => expect(asked).toHaveLength(n))
 
 it('never answers a refresh with a list that was asked for earlier', async () => {
-  const w = watch(() => true, () => {}, () => {})
+  const w = watch(() => true, { onUpdate: () => {}, onNeeds: () => {}, onOver: () => {} })
   await until(1)
   // An agent starts while the first list is on its way. Two callers want to see it, and one question is enough.
   const both = [w.refresh(), w.refresh()]

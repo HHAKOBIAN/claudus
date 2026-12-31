@@ -8,6 +8,7 @@ import type { NewAgent, Session } from '../../shared/types'
 import { clipsIn, describe, isVideo, type Clip, type Said } from '../../shared/video'
 import { account, stats } from './account'
 import { current, pickAccount } from './accounts'
+import { keepAll, strings } from './keep'
 import { models, refreshModels } from './models'
 import { settings } from './settings'
 import { attach, closePane, dispatch, fail, focusPane, hooks, openFolder, pickFolder, root, screens, selected, state, subagent, toast, type Pane } from './store'
@@ -30,6 +31,15 @@ export const isRead = (v: Video): boolean => !!v.seen && !!v.said
 export interface Draft { text: string; refs: string[]; images: string[]; videos: Video[] }
 const nothing = (): Draft => ({ text: '', refs: [], images: [], videos: [] })
 const drafts = reactive({} as Record<string, Draft>)
+keepAll<Draft>('draft:', drafts, ({ text, refs, images, videos }) => (text.trim() || refs.length || images.length || videos.length ? { text, refs, images, videos: videos.map((v) => v.name) } : undefined), (kept, now) => {
+  // The window only has a video for as long as it is open.
+  const lost = now ? [] : strings(kept.videos)
+  if (lost.length) toast(`Your unsent message is still here. Please add ${lost.join(', ')} to it again.`)
+  return Object.assign(now ?? nothing(), { text: typeof kept.text === 'string' ? kept.text : '', refs: strings(kept.refs), images: strings(kept.images) })
+})
+/** There is something in its message box that was not sent. */
+export const unsent = (key: string): boolean => { const d = drafts[key]; return !!d && !!(d.text.trim() || d.refs.length || d.images.length || d.videos.length) }
+hooks.gone = (key) => { if (drafts[key]) drafts[key] = nothing() }
 /** What is written for the agent on screen. Nothing gets in here unless the person adds it. */
 const draftFor = (key: string): Draft => {
   drafts[key] ??= nothing()

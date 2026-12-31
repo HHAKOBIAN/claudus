@@ -1,14 +1,13 @@
-import { open, readdir, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildChat, parseLines, type ChatUpdate } from '../shared/chat'
 import { projectsDirs } from './claude'
+import { reader } from './lines'
 import { transcriptOf } from './subagents'
 
-/** Long conversations are read from here to the end. */
-const TAIL = 6 * 1024 * 1024
 const SHOWN = 400
 
-async function locate(sessionId: string, cwd: string): Promise<string | undefined> {
+export async function locate(sessionId: string, cwd: string): Promise<string | undefined> {
   const bases = (await projectsDirs()).map((b) => b.dir)
   const name = `${sessionId}.jsonl`
   const exists = (f: string): Promise<boolean> => stat(f).then((s) => s.isFile(), () => false)
@@ -38,39 +37,27 @@ export function follow(owner: number, sessionId: string, cwd: string, subagent: 
   let timer: NodeJS.Timeout | undefined
   following.set(owner, { stop: () => { stopped = true; clearTimeout(timer) }, entries: () => entries })
 
-  let file: string | undefined
-  let at = 0
+  let read: ReturnType<typeof reader> | undefined
   let cut = false
-  let rest = Buffer.alloc(0)
   let entries: ReturnType<typeof parseLines> = []
   let sent: string[] | undefined
 
   async function look(): Promise<void> {
-    file ??= await (subagent ? transcriptOf(sessionId, cwd, subagent) : locate(sessionId, cwd))
-    if (!file) {
-      if (!sent) publish(true)
-      return
-    }
-    const { size } = await stat(file)
-    if (size < at) { at = 0; entries = []; rest = Buffer.alloc(0) }
-    if (size === at && sent) return
-    const start = at || Math.max(0, size - TAIL)
-    const handle = await open(file)
-    try {
-      const chunk = Buffer.alloc(size - start)
-      const { bytesRead } = await handle.read(chunk, 0, chunk.length, start)
-      let data = Buffer.concat([rest, chunk.subarray(0, bytesRead)])
-      if (!at && start) {
-        cut = true
-        data = data.subarray(data.indexOf(10) + 1)
+    if (!read) {
+      const file = await (subagent ? transcriptOf(sessionId, cwd, subagent) : locate(sessionId, cwd))
+      if (!file) {
+        if (!sent) publish(true)
+        return
       }
-      at = start + bytesRead
-      const end = data.lastIndexOf(10) + 1
-      rest = Buffer.from(data.subarray(end))
-      entries.push(...parseLines(data.subarray(0, end).toString('utf8')))
-    } finally {
-      await handle.close()
+      read = reader(file)
+      entries = []
     }
+    const more = await read()
+    if (!more) return
+    if (more.anew) entries = []
+    cut = more.cut
+    // Not all at once: a long conversation has more lines than a call may have arguments.
+    for (const e of more.lines) entries.push(e)
     publish(false)
   }
 
@@ -87,7 +74,7 @@ export function follow(owner: number, sessionId: string, cwd: string, subagent: 
   }
 
   const loop = async (): Promise<void> => {
-    await look().catch(() => { file = undefined })
+    await look().catch(() => { read = undefined })
     if (!stopped) timer = setTimeout(loop, 400)
   }
   void loop()

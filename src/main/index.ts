@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserId } from '../shared/browsers'
-import { displayName, keyOf, projectOf, waitingText } from '../shared/sessions'
+import type { Outcome } from '../shared/doing'
+import { displayName, keyOf, needText, projectOf } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
@@ -29,6 +30,7 @@ import * as settings from './settings'
 import * as snippets from './snippets'
 import * as speech from './speech'
 import * as transcript from './transcript'
+import * as unread from './unread'
 import * as updates from './updates'
 import * as view from './view'
 import * as windows from './windows'
@@ -87,6 +89,12 @@ handle('sessions:refresh', () => watcher?.refresh())
 // account: which of the person's Claude accounts, empty for the one that Claude Code uses by itself.
 handle('sessions:stop', (id: string, account: string) => sessions.stop(id, account))
 handle('sessions:remove', (id: string, account: string) => sessions.remove(id, account))
+/** The person has this chat on screen, so its answer is not new any more. In no window. */
+handle('sessions:read', (key: string) => {
+  if (!unread.read(key) || !latest) return
+  latest = { ...latest, sessions: latest.sessions.map((s) => (keyOf(s) === key ? { ...s, unread: undefined } : s)) }
+  windows.sendAll('sessions', latest)
+})
 handleIn('chat:follow', (w, sessionId: string, cwd: string, subagent: string) => transcript.follow(w.id, sessionId, cwd, subagent, (u) => windows.send(w, 'chat', u)))
 handleIn('chat:close', (w) => transcript.close(w.id))
 handle('chat:past', (root: string) => history.list(root))
@@ -225,8 +233,8 @@ handleIn('paths:save', async (w, path: string) => {
   copies = dirname(r.filePath)
   return r.filePath
 })
-handle('git:info', (root: string, mode: DiffMode) => git.info(root, mode))
-handle('git:original', (root: string, path: string, mode: DiffMode) => git.original(root, path, mode))
+handle('git:info', (root: string, mode: DiffMode, from: number) => git.info(root, mode, from))
+handle('git:original', (root: string, path: string, mode: DiffMode, from: number) => git.original(root, path, mode, from))
 handle('git:files', git.files)
 handle('git:worktrees', git.worktrees)
 handle('git:status', (root: string) => git.status(root))
@@ -334,13 +342,17 @@ function menu(): void {
         line,
         item('Choose the Model…', 'model'),
         item('Choose the Effort…', 'effort'),
+        item('More Effort', 'effort-up'),
+        item('Less Effort', 'effort-down'),
+        item('Ultracode On or Off', 'ultracode'),
         item('When Claude Asks You…', 'mode'),
         item('Stop the Answer', 'stop'),
         line,
+        item('Find in This Chat…', 'find'),
         item('Search in All Chats…', 'search'),
         item('What Each Chat Used…', 'spend'),
         line,
-        item('Next Agent That Needs You', 'next'),
+        item('Next Agent That Needs You, or New Answer', 'next'),
         item('Next Chat', 'next-chat'),
         item('Previous Chat', 'previous-chat'),
         item('Mark Chat as Ended', 'end-chat')
@@ -391,11 +403,11 @@ function menu(): void {
 
 const inFront = (focused?: BaseWindow): Win | undefined => windows.all().find((w) => w.win === (focused as BrowserWindow | undefined)) ?? windows.last()
 
-/** Says that an agent needs you, unless a window in front of you already does. */
-function notify(s: Session): void {
+/** Says something about an agent, unless a window in front of you already shows it. */
+function notify(s: Session, title: string, body: string): void {
   const at = projectOf(s.cwd)
-  if (!settings.get().notify || !Notification.isSupported() || windows.all().some((w) => w.win.isFocused() && windows.lists(w, at))) return
-  const n = new Notification({ title: `${displayName(s)} needs you`, body: waitingText(s) })
+  if (!Notification.isSupported() || windows.all().some((w) => w.win.isFocused() && windows.lists(w, at))) return
+  const n = new Notification({ title, body })
   n.on('click', () => {
     const w = windows.homeOf(at)
     if (!w) return void createWindow({ folder: at, agent: keyOf(s) })
@@ -403,6 +415,15 @@ function notify(s: Session): void {
     windows.send(w, 'select', keyOf(s))
   })
   n.show()
+}
+function needs(s: Session): void {
+  if (settings.get().notify) notify(s, `${displayName(s)} needs you`, s.doing ? `${needText(s)}: ${s.doing.text}` : needText(s))
+}
+/** Whoever waited a few seconds is still there. One that failed is worth a word at any time. */
+function over(s: Session, { how, text }: Outcome, long: boolean): void {
+  if (!settings.get().finished || (how === 'answered' && !long)) return
+  if (how === 'failed') notify(s, `${displayName(s)} stopped because of an error`, text || 'Open it to see what happened.')
+  else notify(s, `${displayName(s)} has finished`, text || 'Its answer is in the chat.')
 }
 
 function createWindow(start: windows.Start = {}): void {
@@ -417,8 +438,7 @@ function createWindow(start: windows.Start = {}): void {
       if (watcher) return void watcher.refresh()
       watcher = sessions.watch(
         () => windows.all().some((x) => x.win.isFocused()),
-        (u) => windows.sendAll('sessions', (latest = u)),
-        notify
+        { onUpdate: (u) => windows.sendAll('sessions', (latest = u)), onNeeds: needs, onOver: over }
       )
     },
     closed: (w) => {

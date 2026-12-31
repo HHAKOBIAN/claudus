@@ -1,12 +1,15 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { bucketOf, keyOf, parseSessions } from '../shared/sessions'
+import type { Outcome } from '../shared/doing'
+import { bucketOf, canAttach, groupOf, keyOf, parseSessions } from '../shared/sessions'
 import type { Session, SessionsUpdate } from '../shared/types'
 import { dirOf, envOf, ids } from './accounts'
 import { ownDir } from './claude'
 import { claudePath, run } from './env'
+import * as live from './live'
 import { allowRoot } from './roots'
 import * as subagents from './subagents'
+import * as unread from './unread'
 
 async function claude(account: string, ...args: string[]): Promise<string> {
   const { stdout } = await run(await claudePath(), args, {
@@ -53,6 +56,12 @@ export async function fetchSessions(): Promise<SessionsUpdate> {
     }))).flat()
     sessions.forEach((s) => allowRoot(s.cwd))
     const subs = await Promise.all(sessions.map(async (s) => [s.sessionId ?? '', await subagents.list(s).catch(() => [])] as const))
+    live.keepOnly(sessions)
+    // One after the other: the first look at a long conversation takes a moment, and the window has to stay quick.
+    for (const s of sessions) {
+      const bucket = bucketOf(s)
+      if (bucket === 'needs' || bucket === 'working') s.doing = await live.doing(s, bucket === 'needs').catch(() => undefined)
+    }
     return { sessions: sessions.sort((a, b) => b.startedAt - a.startedAt), subagents: Object.fromEntries(subs.filter(([id, l]) => id && l.length)) }
   } catch (e) {
     const err = e as Error & { stderr?: string }
@@ -71,28 +80,59 @@ export async function remove(id: string, account: string): Promise<void> {
   await claude(account, 'rm', id).catch((e: Error & { stderr?: string }) => { throw new Error((e.stderr?.trim() || e.message).slice(0, 400)) })
 }
 
+/** A turn that took less than this is over before anyone has gone to do something else. In ms. */
+const LONG = Number(process.env.CLAUDUS_LONG_TURN ?? 60000)
+
+export interface Listeners {
+  onUpdate: (u: SessionsUpdate) => void
+  onNeeds: (s: Session) => void
+  /** Its turn is over. long: it took so long that the person has probably gone on to something else. */
+  onOver: (s: Session, how: Outcome, long: boolean) => void
+}
 /** Polls without overlapping, and slows down while the window is in the background. */
-export function watch(
-  isFocused: () => boolean, onUpdate: (u: SessionsUpdate) => void, onNeeds: (s: Session) => void
-): { refresh: () => Promise<SessionsUpdate>; stop: () => void } {
+export function watch(isFocused: () => boolean, { onUpdate, onNeeds, onOver }: Listeners): { refresh: () => Promise<SessionsUpdate>; stop: () => void } {
   let before: Map<string, string> | undefined
+  /** When each agent took up its work. Those that were at it before the first look have done so for long. */
+  const since = new Map<string, number>()
   let timer: NodeJS.Timeout | undefined
   let running: Promise<SessionsUpdate> | undefined
   let next: Promise<SessionsUpdate> | undefined
   let stopped = false
 
+  async function compare({ sessions, subagents: subs }: SessionsUpdate): Promise<void> {
+    // Between two rounds of a loop, or while it waits for a build, an agent is at rest and still not done.
+    const phase = (s: Session): string => (bucketOf(s) === 'ready' && s.state === 'working' ? 'working' : groupOf(s, subs?.[s.sessionId ?? '']))
+    const now = new Map(sessions.map((s) => [keyOf(s), phase(s)]))
+    const known = before
+    const was = (key: string): string | undefined => (known ? known.get(key) : unread.wasBusy().includes(key) ? 'working' : undefined)
+    for (const s of sessions) {
+      const key = keyOf(s)
+      if (now.get(key) === 'needs' && known && was(key) !== 'needs') onNeeds(s)
+      if (now.get(key) === 'working' && !since.has(key)) since.set(key, known ? Date.now() : 0)
+      // A terminal or an editor shows its own answers.
+      if (!canAttach(s) || !['ready', 'ended'].includes(now.get(key)!)) continue
+      const failed = s.state === 'failed'
+      if (was(key) === 'working' && (failed || now.get(key) === 'ready')) {
+        let how = await live.outcome(s)
+        // What it said last is not what went wrong.
+        if (failed && how.how !== 'failed') how = { how: 'failed', text: '' }
+        if (how.how !== 'stopped') {
+          unread.add(key, { at: Date.now(), text: how.text, ...(how.how === 'failed' ? { failed: true } : {}) })
+          onOver(s, how, Date.now() - (since.get(key) ?? 0) >= LONG)
+        }
+      }
+      since.delete(key)
+    }
+    before = now
+    unread.apply(sessions, [...now].flatMap(([key, p]) => (p === 'working' ? [key] : [])), (s) => ['ready', 'ended'].includes(now.get(keyOf(s))!) && s.state !== 'stopped')
+  }
+
   const ask = (): Promise<SessionsUpdate> =>
     (running = (async () => {
       const update = await fetchSessions().finally(() => (running = undefined))
       if (!stopped) {
-        if (!update.error) {
-          const now = new Map(update.sessions.map((s) => [keyOf(s), bucketOf(s)]))
-          if (before)
-            for (const s of update.sessions)
-              if (now.get(keyOf(s)) === 'needs' && before.get(keyOf(s)) !== 'needs') onNeeds(s)
-          before = now
-        }
-        onUpdate(update)
+        if (!update.error) await compare(update)
+        if (!stopped) onUpdate(update)
       }
       return update
     })())

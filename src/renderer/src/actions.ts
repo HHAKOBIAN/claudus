@@ -6,7 +6,8 @@ import { account } from './account'
 import { several } from './accounts'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
 import { canSend, runCommand } from './commands'
-import { closeDoc, cycle, editor, editorRef, save, seen, toggleDiff } from './docs'
+import { closeDoc, cycle, editor, editorRef, inFront, save, seen, sharing, toggleDiff } from './docs'
+import { finder } from './find'
 import { openBranches, openCommit, perform, push } from './git'
 import { modelKeys } from './keys'
 import { ASKS, askAbout, mention, toConversation } from './mention'
@@ -48,6 +49,16 @@ function goPart(by: number): void {
   const next = there[at < 0 ? 0 : (at + by + there.length) % there.length]
   next?.go(next.el!)
 }
+/** In the chat, or in the file that is in front of it. */
+function findHere(): void {
+  if (sharing.value && inFront.value && seen.value?.text && seen.value.code && editorRef.value) {
+    editorRef.value.focus()
+    return void editorRef.value.getAction('actions.find')?.run()
+  }
+  if (selected.value && !chatting.value) return toast('Go back to the chat first. Claude Code\'s own screen has no search.')
+  state.front = 'chat'
+  void nextTick(() => finder.open())
+}
 function goChat(by: number): void {
   const all = listOrder.value
   if (!all.length) return toast('There are no chats in the list.')
@@ -69,20 +80,24 @@ function set(to: Tune, says: string): void {
   else return toast('Open a chat first.')
   toast(says)
 }
+/** Why effort and ultracode can't be changed right now, whatever the model can do. */
+const notNow = (): string => (blank.value ? '' : !chatting.value ? 'Open a chat first.' : runs.value.name ? '' : 'Claude Code has not said yet which model this chat has. Try again in a moment.')
 const levels = (): { all: string[]; now: string } => {
   if (!blank.value) return { all: runs.value.levels, now: runs.value.effort || runs.value.model?.effort || '' }
   const m = byValue(models.value, options.value.model)
   return { all: m?.efforts ?? LEVELS, now: options.value.effort || m?.effort || '' }
 }
 function effort(by: number): void {
+  if (notNow()) return toast(notNow())
   const { all, now } = levels()
-  if (!all.length) return toast(blank.value || chatting.value ? 'This model has no effort levels.' : 'Open a chat first.')
+  if (!all.length) return toast('This model has no effort levels.')
   const at = all.indexOf(now)
   const next = all[Math.max(0, Math.min(all.length - 1, at < 0 ? Math.floor(all.length / 2) : at + by))]
   if (next === now) return toast(`${levelName(next)} is the ${by > 0 ? 'highest' : 'lowest'} effort.`)
   set({ effort: next }, `Effort: ${levelName(next)}`)
 }
 function ultracode(): void {
+  if (notNow()) return toast(notNow())
   const m = blank.value ? byValue(models.value, options.value.model) : runs.value.model
   const on = blank.value ? !!options.value.ultracode : runs.value.ultracode
   if (!on && !m?.ultracode) return toast('Ultracode is not available with this model.')
@@ -116,6 +131,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   chat: (n) => { const key = listOrder.value[n - 1]; if (key) select(key); else toast(`There is no chat ${n} in the list.`) },
   'next-chat': () => goChat(1),
   'previous-chat': () => goChat(-1),
+  find: findHere,
   search: show('search'),
   stop: () => (working.value ? interrupt() : toast('Claude is not answering right now.')),
   'end-chat': () => (selected.value && bucketOf(selected.value) === 'ready' ? endChat(selected.value) : toast('Only a chat that is ready can be marked as ended.')),
@@ -220,7 +236,8 @@ export function showPanel(ext: string, i: number): void {
 export function act(id: string, n = 0): void {
   if (state.overlay || state.opening) {
     if (!ANYWHERE.has(id)) {
-      if (busy()) return
+      // The search in all chats has a field of its own.
+      if (busy() || id === 'find') return
       state.overlay = null
       // These keys close what is on top, and that was not the file.
       if (id === 'close-file') return

@@ -6,7 +6,7 @@ import { FILE_MANAGER } from '../words'
 import Modal from './Modal.vue'
 
 /** The ones worth knowing first. All of them are in the settings. */
-const FIRST = ['commands', 'new-chat', 'search', 'next', 'chat', 'write', 'mention', 'model', 'effort', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
+const FIRST = ['commands', 'new-chat', 'find', 'search', 'next', 'chat', 'write', 'mention', 'model', 'effort-up', 'effort-down', 'ultracode', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
 const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) && chordOf(s.id)).sort((x, y) => FIRST.indexOf(x.id) - FIRST.indexOf(y.id)).map((s) => [s.name, keyText(s.id)]))
 </script>
 
@@ -14,9 +14,9 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
   <Modal title="How Claudus works" :width="640" @close="state.overlay === 'help' && (state.overlay = null)">
     <p>Claudus shows what Claude Code does, so you can follow the work, check it and lose less time. Each chat runs in the background: start the next one meanwhile, or close Claudus while they work.</p>
     <dl class="states">
-      <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something. Open it, and choose an answer or write your own.</dd></div>
-      <div><dt><span class="dot working" />Working</dt><dd>Busy. A message you send now waits its turn.</dd></div>
-      <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Look at Changes, then send the next message, or mark it as ended.</dd></div>
+      <div><dt><span class="dot needs" />Needs you</dt><dd>It asked something, or it failed. Open it, and choose an answer or write your own.</dd></div>
+      <div><dt><span class="dot working" />Working</dt><dd>Busy, itself or its subagents. The list says with what. A message you send now waits its turn.</dd></div>
+      <div><dt><span class="dot ready" />Ready</dt><dd>It finished. Bold means that you have not read the answer yet. Look at Changes, then send the next message, or mark it as ended.</dd></div>
       <div><dt><span class="dot" />Ended</dt><dd>Done or stopped. Sending a message starts it again.</dd></div>
     </dl>
     <p class="guide"><button class="link" @click="state.overlay = 'setup'">Open the setup guide</button> <span class="dim">for Claude Code, your sign-in, the look, tools, and a check of your setup.</span></p>
@@ -25,6 +25,8 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>A file opens as a tab next to the chat. The button at the right of the tabs shows both at once, or gives the file more room.</li>
       <li>Each project can have a window of its own: choose it when you open a folder, or use the button next to a folder in the list. At the top of the list, switch between the agents of this project and those of all projects.</li>
       <li>The line above the message box shows how far Claude is, with a bar for each task that is running. A click shows the whole list. In chats started here, Claude counts its steps for it.</li>
+      <li>If Changes is empty because Claude committed its work already, it says how many files that were. Show lists them.</li>
+      <li>What you wrote and did not send is kept, also when Claudus closes. A pencil in the list shows where.</li>
       <li>Pictures, PDFs and pages that Claude made open in a tab too. A page gets nothing from the internet until you allow it.</li>
       <li>Markdown files open formatted. Switch to Text at the top to edit them.</li>
       <li>Drop files, images and videos on the chat, or paste them. Claude can't watch videos, so it gets pictures of the moments where something changes, and what is said as text once you set that up in the settings.</li>

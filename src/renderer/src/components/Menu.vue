@@ -46,7 +46,8 @@ function openFor(first = ''): void {
   if (button.value?.disabled) return
   byKey.value = true
   start = first
-  if (open.value) focusStart()
+  // The panel itself knows first. "open" follows a moment after Esc has closed it.
+  if (panel.value?.matches(':popover-open')) focusStart()
   else show()
 }
 function focusStart(): void {

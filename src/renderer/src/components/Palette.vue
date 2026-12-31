@@ -14,7 +14,7 @@ import { keyText, shortcuts } from '../keys'
 import { toConversation } from '../mention'
 import { labelOf, start, taskList } from '../run'
 import { change, extensions, running, settings, themeChoices } from '../settings'
-import { checkRepo, listed, needsYou, openExtension, openSettings, project as current, root, select, selected, state, toast, type SettingsTab } from '../store'
+import { answers, checkRepo, listed, needsYou, openExtension, openSettings, project as current, root, select, selected, state, toast, type SettingsTab } from '../store'
 import { update } from '../updates'
 import { openWindow } from '../windows'
 
@@ -45,9 +45,9 @@ const app = computed<Item[]>(() => {
     ['scope', state.only ? 'Show the agents of all projects' : 'Show only the agents of this project', 'In the list of this window', !!current.value],
     ['search', 'Search in all chats', 'Find what was said, in any project'],
     ['spend', 'See what each chat used', 'By chat, subagent and model'],
-    ['next', 'Next agent that needs you', `${needsYou.value.length} waiting`, !!needsYou.value.length],
+    ['next', 'Next agent that needs you', [needsYou.value.length && `${needsYou.value.length} waiting`, answers.value.length && `${answers.value.length} with a new answer`].filter(Boolean).join(', '), needsYou.value.length + answers.value.length > 0],
     ['end-chat', 'Mark this chat as ended', 'The conversation is kept', !!selected.value && bucketOf(selected.value) === 'ready'],
-    ['changes', 'Review changes', `${state.git.changes.length} changed files`, !!state.git.changes.length],
+    ['changes', 'Review changes', state.git.changes.length || !state.git.committed ? `${state.git.changes.length} changed files` : `${state.git.committed.files} committed files`, !!state.git.changes.length || !!state.git.committed],
     ['terminal', 'Terminal', 'Show or hide the terminal of this folder', !!root.value],
     ['extensions', 'Extensions', 'Tools and skills for Claude, themes, panels'],
     ['settings', 'Settings', 'Theme, text size, shortcuts, notifications'],

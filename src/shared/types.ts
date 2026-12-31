@@ -1,3 +1,4 @@
+import type { Doing } from './doing'
 import type { Look } from './paths'
 import type { Snippet } from './snippets'
 
@@ -20,7 +21,14 @@ export interface Session {
   remote?: string
   /** The person marked it as ended. Claude Code goes on calling such a chat done, also when its process is gone. */
   put?: boolean
+  /** What it does right now, or what it waits for. */
+  doing?: Doing
+  /** It finished or failed, and nobody has looked at it since. */
+  unread?: Unread
 }
+
+/** at: when it was over, in ms. text: how its answer begins, or what went wrong. */
+export interface Unread { at: number; text: string; failed?: true }
 
 export type Bucket = 'needs' | 'working' | 'ready' | 'ended'
 
@@ -51,13 +59,16 @@ export interface Change {
   removed: number
 }
 
-export type DiffMode = 'uncommitted' | 'branch'
+/** What the files are compared with: the last commit, how they were when the chat began, or the main branch. */
+export type DiffMode = 'uncommitted' | 'chat' | 'branch'
 
 export interface GitInfo {
   isRepo: boolean
   branch: string
   base: string
   changes: Change[]
+  /** What is committed already: since the chat began, or without one, since the main branch. */
+  committed?: { commits: number; files: number }
 }
 
 export interface FileContent {

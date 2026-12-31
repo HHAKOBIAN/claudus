@@ -1,19 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { ChatItem, ToolUse } from '../../../shared/chat'
+import { waitingStep } from '../../../shared/doing'
+import { matchesIn, needleOf, type Match } from '../../../shared/find'
 import { goal, highlight, scrollTo } from '../archive'
 import { chat, items, waitingHere, working } from '../chat'
+import { finder, noFinder, rangesIn } from '../find'
 import { settings } from '../settings'
 import { unsaved } from '../ask'
 import Markdown, { Plain } from '../Markdown'
 import type { PageRef } from '../../../shared/pages'
 import { isDocument, isForPerson, namesIn, type Found } from '../../../shared/paths'
 import { offered, pathOf } from '../paths'
+import { isAsking } from '../../../shared/sessions'
 import { showTerminal } from '../chat'
-import { toast } from '../store'
+import { selected, toast } from '../store'
 import ClipTag from './ClipTag.vue'
 import ContextCard from './ContextCard.vue'
 import FilesForYou from './FilesForYou.vue'
+import FindBar from './FindBar.vue'
 import Icon from './Icon.vue'
 import ToolRow from './ToolRow.vue'
 
@@ -107,6 +112,8 @@ const doing = computed(() => {
   const last = items.value.at(-1)
   return settings.detail === 'final' && last?.kind === 'tool' ? `${last.tool.verb} ${last.tool.target}` : ''
 })
+/** Nothing happens in this step until the person says yes. */
+const waiting = computed(() => (selected.value && isAsking(selected.value) && !chat.subagent ? waitingStep(items.value) : undefined))
 const time = (at: number): string => {
   const d = new Date(at)
   const clock = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -149,9 +156,86 @@ onMounted(() => {
   observer.observe(el.value!)
 })
 onBeforeUnmount(() => observer?.disconnect())
-watch(() => chat.sessionId + chat.subagent, () => { atEnd.value = true; open.clear(); void nextTick(toEnd) })
+watch(() => chat.sessionId + chat.subagent, () => { atEnd.value = true; open.clear(); finding.value = false; void nextTick(toEnd) })
 watch(() => chat.loaded, (yes) => { if (yes) void nextTick(toEnd) })
 watch(() => waitingHere.value.length, (n, before) => { if (n > before) { atEnd.value = true; void nextTick(toEnd) } })
+/** An item can be folded away: behind the answer it led to, or in a group of steps. */
+function unfold(n: number): void {
+  const item = items.value[n]
+  const row = (): Row | undefined => rows.value.find((r) => r.id === item.id || (r.kind === 'tools' && item.kind === 'tool' && r.tools.includes(item.tool)))
+  if (!row()) {
+    const way = rows.value.findLast((r) => r.kind === 'work' && items.value.findIndex((i) => `way-${i.id}` === r.id) <= n)
+    if (way) open.add(way.id)
+  }
+  const at = row()
+  if (at?.kind === 'tools' && at.tools.length > 3) open.add(at.id)
+}
+
+// ---- Finding something in this chat ----
+
+const finding = ref(false)
+const query = ref('')
+const bar = ref<InstanceType<typeof FindBar>>()
+const matches = computed(() => (finding.value ? matchesIn(items.value.filter((i) => i.kind !== 'thought' || settings.reasoning), query.value) : []))
+const match = ref<Match>()
+/** Its place among the matches, also after new messages came in. */
+const at = computed(() => matches.value.findIndex((m) => m.id === match.value?.id && m.n === match.value.n))
+const ids = computed(() => new Map(items.value.flatMap((i) => (i.kind === 'tool' ? [[i.tool, i.id] as const] : []))))
+const inside = (t: ToolUse): boolean => !!match.value?.inside && at.value >= 0 && ids.value.get(t) === match.value.id
+const elementOf = (id: string): HTMLElement | null | undefined => el.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+
+/** Marks every match on screen, and the one it is at more than the others. Gives that one. */
+function mark(): Range | undefined {
+  CSS.highlights.delete('find')
+  CSS.highlights.delete('here')
+  const needle = needleOf(query.value)
+  if (!finding.value || !inner.value || !needle) return undefined
+  let here: Range | undefined
+  const all = new Highlight()
+  for (const e of inner.value.querySelectorAll<HTMLElement>('[data-id]')) {
+    const ranges = rangesIn(e, needle)
+    const m = at.value >= 0 && e.dataset.id === match.value?.id ? match.value : undefined
+    // Markdown can hide something that was counted, so the nearest one has to do.
+    if (m) here = ranges[Math.min(m.n, ranges.length - 1)]
+    for (const r of ranges) if (r !== here) all.add(r)
+  }
+  if (all.size) CSS.highlights.set('find', all)
+  if (here) CSS.highlights.set('here', new Highlight(here))
+  return here
+}
+async function goTo(n: number): Promise<void> {
+  const to = matches.value[n]
+  if (!to) return void (match.value = undefined)
+  match.value = { ...to }
+  unfold(items.value.findIndex((i) => i.id === to.id))
+  await nextTick()
+  const here = mark()
+  const list = el.value
+  const place = here ?? elementOf(to.id)
+  if (!list || !place) return
+  // A long output scrolls by itself.
+  const box = here?.startContainer.parentElement?.closest('pre')
+  if (box && box.scrollHeight > box.clientHeight) box.scrollTop += here!.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3
+  const room = list.getBoundingClientRect()
+  const { top, bottom } = place.getBoundingClientRect()
+  if (top > room.top + 56 && bottom < room.bottom - 16) return
+  atEnd.value = false
+  list.scrollTop += top - room.top - Math.min(140, room.height / 3)
+}
+const step = (by: number): void => void (matches.value.length && goTo((Math.max(0, at.value) + by + matches.value.length) % matches.value.length))
+watch(query, () => { void goTo(0) })
+// New messages, or steps that were opened by hand.
+watch([matches, rows], () => { if (finding.value) mark() }, { flush: 'post' })
+watch(finding, (on) => { if (!on) { match.value = undefined; mark() } })
+onMounted(() => (finder.open = () => {
+  const chosen = String(getSelection() ?? '').trim()
+  if (chosen && chosen.length < 100 && !chosen.includes('\n') && el.value?.contains(getSelection()!.anchorNode)) query.value = chosen
+  if (finding.value) return bar.value?.focus()
+  finding.value = true
+  void nextTick(() => goTo(0))
+}))
+onBeforeUnmount(() => { noFinder(); finding.value = false; CSS.highlights.delete('find'); CSS.highlights.delete('here') })
+
 /** Goes to the message that the search found, once this chat is there. */
 watch(() => [goal.value, chat.loaded, chat.sessionId] as const, async () => {
   const g = goal.value
@@ -160,12 +244,8 @@ watch(() => [goal.value, chat.loaded, chat.sessionId] as const, async () => {
   const n = items.value.findIndex((i) => i.id.startsWith(g.id))
   if (n < 0) return toast('That message is further back than this chat goes here. The search shows it.')
   atEnd.value = false
-  // It can be folded away behind the answer it led to.
   const id = items.value[n].id
-  if (!rows.value.some((r) => r.id === id)) {
-    const way = rows.value.findLast((r) => r.kind === 'work' && items.value.findIndex((i) => `way-${i.id}` === r.id) <= n)
-    if (way) open.add(way.id)
-  }
+  unfold(n)
   // After the jump to the end, which every chat starts with.
   await new Promise((r) => setTimeout(r, 60))
   const to = el.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
@@ -180,6 +260,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 
 <template>
   <div class="chat">
+    <FindBar v-if="finding" ref="bar" v-model="query" :at="at" :count="matches.length" @go="step" @close="finding = false" />
     <div ref="el" class="scroll" :style="{ fontSize: settings.codeSize + 'px' }" tabindex="-1" @scroll.passive="scrolled">
       <div ref="inner" class="inner" role="log" aria-label="Messages">
         <p v-if="chat.cut" class="note">Earlier messages are not shown here. <button class="more" @click="showTerminal(true)">Open the terminal</button> to see them.</p>
@@ -192,16 +273,16 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
             <div class="claude" :data-id="r.id"><Markdown :text="r.text" /><button class="icon-btn copy" title="Copy this answer" aria-label="Copy this answer" @click="copy(r.text)"><Icon name="copy" /></button></div>
             <FilesForYou v-if="forYou.has(r.id)" v-bind="forYou.get(r.id)!" />
           </template>
-          <p v-else-if="r.kind === 'thought'" class="thought" title="Claude's reasoning">{{ r.text }}</p>
+          <p v-else-if="r.kind === 'thought'" class="thought" :data-id="r.id" title="Claude's reasoning">{{ r.text }}</p>
           <button v-else-if="r.kind === 'work'" class="fold" :aria-expanded="open.has(r.id)" title="How Claude got there" @click="open.has(r.id) ? open.delete(r.id) : open.add(r.id)"><Icon name="chevron" :class="{ down: open.has(r.id) }" />{{ r.text }}</button>
           <ContextCard v-else-if="r.kind === 'note' && r.context" :report="r.context" :text="r.text" :newest="r.id === newest" />
-          <pre v-else-if="r.kind === 'note'" class="note out" :class="{ bad: r.bad }">{{ r.text }}</pre>
+          <pre v-else-if="r.kind === 'note'" :data-id="r.id" class="note out" :class="{ bad: r.bad }">{{ r.text }}</pre>
           <div v-else class="tools">
             <button v-if="folded(r, i === rows.length - 1)" class="fold" @click="open.add(r.id)"><Icon name="chevron" />{{ summary(r.tools) }}</button>
             <template v-else>
               <button v-if="shown(r, i === rows.length - 1).length < r.tools.length" class="fold" @click="open.add(r.id)"><Icon name="chevron" />{{ r.tools.length - 3 }} earlier {{ r.tools.length === 4 ? 'step' : 'steps' }}</button>
               <button v-else-if="open.has(r.id)" class="fold" @click="open.delete(r.id)"><Icon name="chevron" class="down" />{{ summary(r.tools) }}</button>
-              <ToolRow v-for="(t, n) in shown(r, i === rows.length - 1)" :key="n" :tool="t" />
+              <ToolRow v-for="(t, n) in shown(r, i === rows.length - 1)" :key="n" :tool="t" :waits="t === waiting" :found="inside(t)" :data-id="ids.get(t)" />
             </template>
           </div>
         </template>

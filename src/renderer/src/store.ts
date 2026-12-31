@@ -1,8 +1,8 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { arrived, bucketOf, canAttach, displayName, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
+import { arrived, atWork, bucketOf, canAttach, displayName, groupOf, inFolder, isAsking, keyOf, projectOf } from '../../shared/sessions'
 import { NO_REPO, type RepoStatus } from '../../shared/repo'
 import type { Task } from '../../shared/stacks'
-import type { DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
+import type { Bucket, DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session, Subagent } from '../../shared/types'
 
 export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | 'search' | 'spend' | null
 
@@ -140,7 +140,12 @@ export const elsewhere = computed(() => (project.value ? state.sessions.filter((
 export const listed = computed(() => (state.only && project.value ? state.sessions.filter((s) => inProject(s.cwd)) : state.sessions))
 /** The chats in the list from top to bottom, without those that are folded away. */
 export const listOrder = ref<string[]>([])
-export const needsYou = computed(() => listed.value.filter((s) => bucketOf(s) === 'needs'))
+export const subsOf = (s: Session): Subagent[] => state.subagents[s.sessionId ?? ''] ?? []
+/** Where the list shows a chat. */
+export const groupIn = (s: Session): Bucket => groupOf(s, subsOf(s))
+export const needsYou = computed(() => listed.value.filter((s) => groupIn(s) === 'needs'))
+/** Finished, and nobody has looked at the answer yet. */
+export const answers = computed(() => listed.value.filter((s) => s.unread && groupIn(s) === 'ready'))
 
 let n = 0
 const newId = (): string => `p${Date.now().toString(36)}-${++n}`
@@ -173,9 +178,21 @@ export function select(key: string): void {
   state.selected = key
   state.subagent = ''
   state.activeExtra = null
+  readNow(s)
   // Opening an agent that ended would start it again. Its conversation can be read without that.
   if (canAttach(s) && (s.status || bucketOf(s) === 'needs' || state.view[key] === 'terminal')) attach(s)
 }
+
+function readNow(s: Session): void {
+  if (!s.unread) return
+  s.unread = undefined
+  void window.api.chatRead(keyOf(s))
+}
+/** The answer came while this chat was on screen, in front of the person. */
+function readShown(): void {
+  if (document.hasFocus() && selected.value && !state.activeExtra) readNow(selected.value)
+}
+addEventListener('focus', readShown)
 
 /** Shows what one subagent did. Only Claude writes to it, so there is nothing to send. */
 export function openSubagent(key: string, id: string): void {
@@ -221,18 +238,30 @@ export async function forgetFolder(path: string): Promise<void> {
   await window.api.forgetFolder(path).catch(fail)
 }
 
-/** Goes to the next agent that waits for an answer, after the one on screen. */
+/** Goes to the next agent that waits for an answer, after the one on screen. Then to the answers that nobody has read. */
 export function nextWaiting(): void {
-  const waiting = needsYou.value
-  if (!waiting.length) return toast('No agent needs you right now.')
+  const waiting = needsYou.value.length ? needsYou.value : answers.value
+  if (!waiting.length) return toast('No agent needs you right now, and there is no new answer.')
   const at = waiting.findIndex((s) => keyOf(s) === state.selected)
   select(keyOf(waiting[(at + 1) % waiting.length]))
 }
 
+/** With nothing new since the last commit, it is about what was committed. */
 export function reviewChanges(): void {
+  if (!state.git.changes.length && state.git.committed) seeCommitted()
   state.showFiles = true
   state.sideTab = 'changes'
 }
+/** When the chat on screen began. An earlier chat only says when it was last used. */
+export const began = computed(() => (selected.value && selected.value.kind !== 'past' ? selected.value.startedAt : 0))
+export const seeCommitted = (): void => void (state.diffMode = began.value ? 'chat' : 'branch')
+/** What each chat or folder is compared with. Every one starts with the last commit. */
+const modes = new Map<string, DiffMode>()
+const looking = computed(() => state.selected ?? state.folder ?? '')
+watch(looking, (now, before) => {
+  modes.set(before, state.diffMode)
+  state.diffMode = modes.get(now) ?? 'uncommitted'
+}, { flush: 'sync' })
 
 export function openSettings(tab: SettingsTab = state.settingsTab, find = ''): void {
   Object.assign(state, { settingsTab: tab, findKeys: find, overlay: 'settings' })
@@ -285,7 +314,11 @@ async function watchStart(pane: Pane): Promise<void> {
   }
 }
 /** Set by the chat, which then shows the first message until it is in the conversation. */
-export const hooks = { started: (_key: string, _text: string): void => {} }
+export const hooks = {
+  started: (_key: string, _text: string): void => {},
+  /** The agent is off the list. */
+  gone: (_key: string): void => {}
+}
 
 export function runDoctor(at: string, account: string): void {
   showExtra(addPane({ kind: 'claude', root: at, what: 'doctor', account }, 'Installation check', at))
@@ -341,6 +374,7 @@ export async function removeAgent(s: Session): Promise<void> {
     const stay = project.value ?? projectOf(s.cwd)
     state.panes.filter((p) => p.agent === key).forEach((p) => closePane(p.id))
     await window.api.removeAgent(s.id, s.account ?? '')
+    hooks.gone(key)
     if (state.selected === key) openFolder(stay)
     toast(`Removed ${displayName(s)} from the list.`)
     await window.api.refresh()
@@ -395,7 +429,7 @@ export async function endChat(s: Session, sure = false): Promise<void> {
     toast(`${displayName(s)} is under Ended now. It stays open where it runs.`, { label: 'Undo', run: () => { put.delete(keyOf(s)); keepPut(); void window.api.refresh() } })
     return void (await window.api.refresh())
   }
-  const busy = (state.subagents[s.sessionId ?? ''] ?? []).filter((a) => a.working).length
+  const busy = atWork(subsOf(s))
   if (busy && !sure) return toast(`${busy === 1 ? 'A subagent still works' : `${busy} subagents still work`} for this chat. Ending it stops them too.`, { label: 'End it', run: () => void endChat(s, true) })
   await stopAgent(s, true)
 }
@@ -504,15 +538,17 @@ export async function refreshGit(): Promise<void> {
   if (!at || gitBusy) return
   gitBusy = true
   const mode = state.diffMode
+  const from = began.value
+  const same = (): boolean => root.value === at && state.diffMode === mode && began.value === from
   try {
-    const [info, repo] = await Promise.all([window.api.gitInfo(at, mode), window.api.repoStatus(at).catch(() => NO_REPO)])
-    if (root.value === at && state.diffMode === mode && JSON.stringify(info) !== JSON.stringify(state.git)) state.git = info
+    const [info, repo] = await Promise.all([window.api.gitInfo(at, mode, from), window.api.repoStatus(at).catch(() => NO_REPO)])
+    if (same() && JSON.stringify(info) !== JSON.stringify(state.git)) state.git = info
     if (root.value === at && !state.checking && !state.doing && JSON.stringify(repo) !== JSON.stringify(state.repo)) state.repo = repo
   } catch {
     if (root.value === at) state.git = NO_GIT
   } finally {
     gitBusy = false
-    if (root.value !== at || state.diffMode !== mode) void refreshGit()
+    if (!same()) void refreshGit()
   }
 }
 
@@ -535,7 +571,7 @@ export async function checkRepo(): Promise<void> {
   }
 }
 
-watch([root, () => state.diffMode], async ([at], [before]) => {
+watch([root, () => state.diffMode, began], async ([at], [before]) => {
   if (at !== before) {
     state.git = NO_GIT
     state.worktrees = []
@@ -560,6 +596,7 @@ window.api.onSessions((u) => {
   state.sessions = u.sessions
   const next = u.subagents ?? {}
   if (JSON.stringify(next) !== JSON.stringify(state.subagents)) state.subagents = next
+  readShown()
   if (first && u.sessions.some((s) => keyOf(s) === first)) {
     select(first)
     first = ''

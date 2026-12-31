@@ -7,10 +7,10 @@ import { openPath, pathMenu } from '../paths'
 import { settings } from '../settings'
 import Icon from './Icon.vue'
 
-const props = defineProps<{ tool: ToolUse }>()
+const props = defineProps<{ tool: ToolUse; /** For the person's yes. */ waits?: boolean; /** What is searched for is in here. */ found?: boolean }>()
 /** Opened or closed by hand. Until then the settings decide. */
 const chosen = ref<boolean>()
-const open = computed(() => chosen.value ?? ((settings.edits && !!props.tool.diff?.length) || (settings.output && !!props.tool.result && !props.tool.path)))
+const open = computed(() => props.found || (chosen.value ?? ((settings.edits && !!props.tool.diff?.length) || (settings.output && !!props.tool.result && !props.tool.path))))
 const more = computed(() => !!(props.tool.detail || props.tool.result || props.tool.diff?.length))
 
 </script>
@@ -26,6 +26,7 @@ const more = computed(() => !!(props.tool.detail || props.tool.result || props.t
       <button v-else-if="tool.page" class="ellipsis file" title="Open this page in a tab" @click="openPage(tool.page)">{{ tool.target }}</button>
       <span v-if="tool.added" class="a">+{{ tool.added }}</span><span v-if="tool.removed" class="r">−{{ tool.removed }}</span>
       <span v-if="tool.state === 'failed'" class="r">failed</span>
+      <span v-else-if="waits" class="waits"><span class="dot needs" />waits for you</span>
       <span v-else-if="tool.state === 'running'" class="dot working" aria-label="Running" />
     </div>
     <div v-if="open" class="more">
@@ -48,6 +49,7 @@ const more = computed(() => !!(props.tool.detail || props.tool.result || props.t
 .file { color: var(--accent); }
 .file:hover { text-decoration: underline; }
 .a, .r { font-size: 12px; font-variant-numeric: tabular-nums; }
+.waits { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12px; color: var(--needs); }
 .a { color: var(--green); } .r { color: var(--red); }
 .more { margin: 2px 0 6px 17px; border-radius: 7px; background: var(--raised); overflow: hidden; }
 pre { margin: 0; padding: 7px 10px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow-y: auto; user-select: text; }

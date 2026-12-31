@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import electronPath from 'electron'
@@ -53,7 +53,9 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   writeFileSync(join(repo, 'CLAUDE.md'), '# Shop API\n\nRun `npm test` before you finish.\n')
   writeFileSync(join(repo, '.claude/commands/release.md'), '---\ndescription: Prepare a release\n---\nDo it\n')
   writeFileSync(at('secret.txt'), 'secret')
-  git(repo, 'init', '-q'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'start')
+  git(repo, 'init', '-q'); git(repo, 'add', '.')
+  // Before the chats began.
+  execFileSync('git', ['-C', repo, 'commit', '-qm', 'start'], { env: { ...gitEnv, GIT_COMMITTER_DATE: new Date(Date.now() - 5 * 86400000).toISOString() }, stdio: 'pipe' })
   git(base, 'clone', '-q', '--bare', repo, at('remote.git'))
   git(repo, 'remote', 'add', 'origin', at('remote.git'))
   git(repo, 'fetch', '-q'); git(repo, 'branch', '-q', '-u', 'origin/main')
@@ -116,6 +118,12 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     globalThis.shown = []
     shell.showItemInFolder = (path) => void globalThis.shown.push(['show', path])
     shell.openPath = async (path) => (globalThis.shown.push(['open', path]), '')
+  })
+  // Notifications would come up on the screen of whoever sits here.
+  await app.evaluate(({ Notification }) => {
+    globalThis.notices = []
+    Notification.isSupported = () => true
+    Notification.prototype.show = function () { globalThis.notices.push(this) }
   })
   // The real trash of this computer stays out of it.
   mkdirSync(at('trash'), { recursive: true })
@@ -202,6 +210,21 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     dispatched: () => log().filter((l) => l.dispatch).map((l) => l.dispatch.filter((a) => !a.startsWith('--append-system-prompt='))),
     /** What was shown in the file manager, or opened there. */
     shown: () => app.evaluate(() => globalThis.shown),
+    /** Notifications of the system, as "title: text", and a click on one of them. */
+    notices: () => app.evaluate(() => globalThis.notices.map((n) => `${n.title}: ${n.body}`)),
+    clickNotice: (n) => app.evaluate((_, n) => void globalThis.notices[n].emit('click'), n),
+    /** Adds lines to the conversation of an agent, which may have none yet. */
+    write: (agent, cwd, lines) => {
+      const folder = join(state, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+      mkdirSync(folder, { recursive: true })
+      const file = join(folder, `${agent}.jsonl`)
+      let last = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).findLast((l) => l.uuid)?.uuid ?? null : null
+      for (const { type, content, ...more } of lines) {
+        const uuid = randomUUID()
+        appendFileSync(file, JSON.stringify({ type, uuid, parentUuid: last, sessionId: agent, cwd, timestamp: new Date().toISOString(), ...more, message: { role: type, content, ...(type === 'assistant' ? { model: 'claude-opus-5-6', usage: { input_tokens: 9, output_tokens: 90 } } : {}) } }) + '\n')
+        last = uuid
+      }
+    },
     refresh: () => page.evaluate(() => window.api.refresh()),
     agent: (name) => page.locator('.agents').getByText(name, { exact: true }),
     editorText: () => page.evaluate(() => [...document.querySelectorAll('.editor .view-lines')].filter((e) => e.offsetParent).map((e) => e.textContent.replaceAll('\u00a0', ' ')).join('\n')),

@@ -34,7 +34,8 @@ export type ChatItem =
   | { id: string; kind: 'claude'; text: string; at?: number }
   | { id: string; kind: 'thought'; text: string }
   | { id: string; kind: 'tool'; tool: ToolUse }
-  | { id: string; kind: 'note'; text: string; bad?: boolean; context?: ContextReport }
+  /** stopped: the person ended the answer. */
+  | { id: string; kind: 'note'; text: string; bad?: boolean; stopped?: true; context?: ContextReport }
 
 /** One of the questions Claude asks at once, with the answers it suggests. */
 export interface Question { question: string; header: string; multi: boolean; options: { label: string; about: string }[] }
@@ -163,7 +164,7 @@ export function userItem(id: string, raw: string, images: number): ChatItem | un
     if (context) return { id, kind: 'note', text: clip(text, 60000), context }
     return text ? { id, kind: 'note', text: clip(text, 4000) } : undefined
   }
-  if (/^\[Request interrupted by user/.test(raw)) return { id, kind: 'note', text: 'You stopped Claude.' }
+  if (/^\[Request interrupted by user/.test(raw)) return { id, kind: 'note', text: 'You stopped Claude.', stopped: true }
   const { text, clips } = clipsIn(unmarked(raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')).trim())
   if (/^<(task-notification|local-command-caveat)>/.test(text) || (!text && !images && !clips.length)) return undefined
   return { id, kind: 'user', text, images, ...(clips.length ? { clips } : {}) }

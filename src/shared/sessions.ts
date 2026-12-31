@@ -1,4 +1,4 @@
-import type { Bucket, Session } from './types'
+import type { Bucket, Session, Subagent } from './types'
 
 export const keyOf = (s: Session): string => s.id ?? s.sessionId ?? `pid-${s.pid ?? s.startedAt}`
 
@@ -9,6 +9,17 @@ export function bucketOf(s: Session): Bucket {
   if (s.put) return 'ended'
   if (s.state === 'working' && s.status !== 'idle') return 'working'
   return 'ready'
+}
+
+export const atWork = (subs: readonly Subagent[] | undefined): number => (subs ?? []).filter((a) => a.working).length
+/**
+ * Where the list shows it. While its subagents work, a chat is not ready, also when its own turn is over: Claude goes on
+ * once they are done. And one that failed needs a look before it goes under those that ended.
+ */
+export function groupOf(s: Session, subs?: readonly Subagent[]): Bucket {
+  const bucket = bucketOf(s)
+  if (bucket === 'ready' && atWork(subs)) return 'working'
+  return s.unread?.failed && (bucket === 'ended' || bucket === 'ready') ? 'needs' : bucket
 }
 
 /**
@@ -50,13 +61,18 @@ export function waitingText(s: Session): string {
   return why[0].toUpperCase() + why.slice(1)
 }
 
-export const statusText = (s: Session): string =>
+const FAILED = 'Stopped because of an error'
+/** Why it is under "Needs you". */
+export const needText = (s: Session): string => (s.unread?.failed ? FAILED : waitingText(s))
+export const helpText = (n: number): string => (n === 1 ? '1 subagent working' : `${n} subagents working`)
+
+export const statusText = (s: Session, subs?: readonly Subagent[]): string =>
   ({
-    needs: waitingText(s),
-    working: 'Working',
+    needs: needText(s),
+    working: bucketOf(s) === 'ready' ? helpText(atWork(subs)) : 'Working',
     ready: s.kind === 'interactive' ? 'Open in a terminal or editor' : 'Ready for your next message',
-    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? 'Stopped because of an error' : s.kind === 'interactive' ? 'Ended here, still open in a terminal or editor' : 'Ended'
-  })[bucketOf(s)]
+    ended: s.kind === 'past' ? 'Earlier chat' : s.state === 'failed' ? FAILED : s.kind === 'interactive' ? 'Ended here, still open in a terminal or editor' : 'Ended'
+  })[groupOf(s, subs)]
 
 /** The project itself, also from inside a worktree of one of its agents. */
 export const projectOf = (path: string): string => path.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '')

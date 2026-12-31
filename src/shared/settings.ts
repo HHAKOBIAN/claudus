@@ -33,6 +33,8 @@ export interface Settings {
   codeSize: number
   /** Show a system notification when an agent needs an answer. */
   notify: boolean
+  /** The same when one has finished after a while, or failed. */
+  finished: boolean
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
   files: Place
@@ -82,7 +84,7 @@ export interface Settings {
 
 export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
-  theme: 'dark', codeSize: 13, notify: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
+  theme: 'dark', codeSize: 13, notify: true, finished: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
   model: '', effort: '', permissionMode: '', remote: true, speech: 'ask', languages: [], speechModel: '', choices: true, subagents: true, updates: true, keys: {}, guided: false
 }
@@ -90,7 +92,7 @@ export const DEFAULTS: Settings = {
 /** The file can be edited by hand, so anything unusable falls back to the default. */
 export function cleanSettings(value: unknown): Settings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Settings, unknown>>
-  const yes = (k: 'only' | 'notify' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'subagents' | 'updates' | 'guided'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+  const yes = (k: 'only' | 'notify' | 'finished' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'subagents' | 'updates' | 'guided'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
   const one = <T extends string>(x: unknown, list: readonly T[], other: T): T => (list.includes(x as T) ? (x as T) : other)
   return {
     theme: typeof v.theme === 'string' && v.theme.length < 200 ? v.theme : DEFAULTS.theme,
@@ -107,6 +109,8 @@ export function cleanSettings(value: unknown): Settings {
     speechModel: one(v.speechModel, SPEECH_MODELS.map((m) => m.id), ''),
     keys: cleanKeys(v.keys),
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
+    // Who wants no notifications gets no new kind of them.
+    finished: typeof v.finished === 'boolean' ? v.finished : yes('notify'),
     only: yes('only'), notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), subagents: yes('subagents'), updates: yes('updates'), guided: yes('guided'),
     model: isModel(v.model) ? v.model : '', effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')

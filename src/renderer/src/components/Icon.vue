@@ -2,6 +2,7 @@
 const paths = {
   plus: 'M8 3v10M3 8h10',
   minus: 'M3 8h10',
+  pencil: 'M3 13l.6-2.7 7-7 2.1 2.1-7 7zM9.3 4.6l2.1 2.1',
   close: 'M4 4l8 8M12 4l-8 8',
   stop: 'M4.5 4.5h7v7h-7z',
   play: 'M5 3.5v9l7.5-4.5z',

@@ -35,6 +35,11 @@ export const shortcuts = computed<Shortcut[]>(() => {
 const keys = computed(() => assigned(shortcuts.value, settings.keys, MAC))
 export const chordOf = (id: string): string => keys.value.get(id) ?? ''
 export const keyText = (id: string): string => { const c = chordOf(id); return c && chordText(c, MAC) }
+/** The keys for more and for less of something: "⌥⌘↑↓" when only the arrow differs, or else each of them. */
+export const pairOf = (more: string, less: string): string[] => {
+  const [a, b] = [keyText(more), keyText(less)]
+  return a.endsWith('↑') && b === `${a.slice(0, -1)}↓` ? [`${a}↓`] : [a, b].filter(Boolean)
+}
 /** A tooltip with the shortcut behind it, if there is one. */
 export const tip = (text: string, id: string): string => { const k = keyText(id); return k ? `${text} (${k})` : text }
 

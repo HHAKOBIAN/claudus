@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { bucketOf, displayName } from '../../../shared/sessions'
+import { displayName } from '../../../shared/sessions'
 import type { Change } from '../../../shared/types'
 import { account } from '../account'
 import { current } from '../accounts'
 import { active, docs, openFile } from '../docs'
 import { go, nextCommit, push, run } from '../git'
 import { pathMenu } from '../paths'
-import { message as words, root, state } from '../store'
+import { began, groupIn, message as words, root, seeCommitted, state } from '../store'
 import Icon from './Icon.vue'
 
 const split = (p: string): [string, string] => {
@@ -27,8 +27,14 @@ function toggle(path: string): void {
 }
 const toggleAll = (): void => void (next.value.without = all.value ? state.git.changes.map((c) => c.path) : [])
 
+/** What is not in the list because it is committed. */
+const past = computed(() => {
+  const c = state.git.committed
+  return c && state.diffMode === 'uncommitted' ? `${c.files === 1 ? '1 file' : `${c.files} files`} committed${c.commits > 1 ? ` in ${c.commits} commits` : ''}` : ''
+})
+
 const unsaved = computed(() => docs.filter((d) => d.dirty && d.root === root.value && chosen.value.includes(d.path)).length)
-const busyHere = computed(() => state.sessions.find((s) => s.cwd === root.value && bucketOf(s) === 'working'))
+const busyHere = computed(() => state.sessions.find((s) => s.cwd === root.value && groupIn(s) === 'working'))
 
 const box = ref<HTMLTextAreaElement>()
 onMounted(() => (go.message = () => box.value?.focus()))
@@ -74,6 +80,7 @@ async function discard(c: Change): Promise<void> {
     <div class="scroll">
       <p v-if="!state.git.isRepo" class="note">This folder is not a git repository, so there is nothing to compare.</p>
       <p v-else-if="!state.git.changes.length" class="note">No changes since {{ state.git.base === 'last commit' ? 'the last commit' : state.git.base || 'the start' }}.</p>
+      <button v-if="past" class="past" :title="`Compare with ${began ? 'how the files were when this chat began' : 'the main branch'}`" @click="seeCommitted"><Icon name="check" /><span><strong>{{ past }}</strong><span class="dim">{{ began ? 'Since this chat began' : 'Not in the main branch' }}</span></span><span class="see">Show</span></button>
       <label v-if="canCommit && state.git.changes.length > 1" class="all dim"><input type="checkbox" :checked="all" :indeterminate="!all && !!chosen.length" @change="toggleAll" />{{ chosen.length }} of {{ state.git.changes.length }} chosen</label>
       <div v-for="ch in state.git.changes" :key="ch.path" class="change" :class="{ on: active?.path === ch.path, can: canCommit, out: canCommit && next.without.includes(ch.path) }">
         <input v-if="canCommit" type="checkbox" :checked="!next.without.includes(ch.path)" :aria-label="`Commit ${ch.path}`" @change="toggle(ch.path)" />
@@ -107,6 +114,13 @@ async function discard(c: Change): Promise<void> {
 .changes { display: flex; flex-direction: column; flex: 1; min-height: min-content; }
 .scroll { flex: 1 1 0px; min-height: 60px; overflow-y: auto; padding: 2px 6px 10px; }
 .note { padding: 8px 8px; color: var(--dim); }
+.past { display: flex; align-items: center; gap: 9px; width: 100%; margin: 2px 0 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; text-align: left; }
+.past:hover { background: var(--hover); }
+.past svg { color: var(--green); }
+.past > span { display: grid; min-width: 0; }
+.past strong { font-weight: 500; color: var(--strong); }
+.past .dim { font-size: 12px; }
+.past .see { margin-left: auto; color: var(--accent); font-size: 12px; }
 input[type='checkbox'] { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .all { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; font-size: 12px; }
 .change { position: relative; display: flex; align-items: center; gap: 8px; min-height: 27px; padding: 0 8px; border-radius: 6px; flex-wrap: wrap; }

@@ -7,15 +7,15 @@ import { activate, closeDoc, nameOf as name, seen, sharing, tabs, type Doc } fro
 import { tip } from '../keys'
 import { pathMenu } from '../paths'
 import { change, settings } from '../settings'
-import { selected, state } from '../store'
+import { groupIn, selected, state } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 
 /** The open files, and the chat with them when they share its window. */
 const menuOf = (e: Event, d: Doc): void => { if (!d.page) void pathMenu(e, isFull(d.path) ? d.path : `./${d.path}`) }
-const bucket = computed(() => (selected.value ? bucketOf(selected.value) : null))
+const group = computed(() => (selected.value ? groupIn(selected.value) : null))
 /** Behind a file, nobody would see the question. */
-const asks = computed(() => bucket.value === 'needs' && !!seen.value)
+const asks = computed(() => !!selected.value && bucketOf(selected.value) === 'needs' && !!seen.value)
 const bar = ref<HTMLElement>()
 watch(seen, () => void nextTick(() => bar.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { immediate: true })
 </script>
@@ -23,7 +23,7 @@ watch(seen, () => void nextTick(() => bar.value?.querySelector('.on')?.scrollInt
 <template>
   <header class="strip">
     <div ref="bar" class="tabs">
-      <button v-if="sharing" class="tab chat" :class="{ on: !seen }" :aria-current="!seen" :title="selected ? displayName(selected) : 'New chat'" @click="state.front = 'chat'"><span v-if="bucket" class="dot" :class="bucket" /><Icon v-else name="mention" /><span :class="{ asks }">{{ asks ? 'Claude asks you' : 'Chat' }}</span></button>
+      <button v-if="sharing" class="tab chat" :class="{ on: !seen }" :aria-current="!seen" :title="selected ? displayName(selected) : 'New chat'" @click="state.front = 'chat'"><span v-if="group" class="dot" :class="group" /><Icon v-else name="mention" /><span :class="{ asks }">{{ asks ? 'Claude asks you' : 'Chat' }}</span></button>
       <div v-for="d in tabs" :key="d.key" class="tab" :class="{ on: d === seen }" @mousedown.middle.prevent="closeDoc(d)">
         <button :title="d.path" :aria-current="d === seen" @click="activate(d)" @contextmenu="menuOf($event, d)">{{ name(d) }}</button>
         <button class="icon-btn x" :class="{ dirty: d.dirty }" :title="tip('Close', 'close-file')" :aria-label="`Close ${name(d)}`" @click="closeDoc(d)"><Icon name="close" /></button>

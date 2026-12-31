@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { byValue, families, levelAbout, levelName, type Model } from '../../../shared/models'
 import type { Tune } from '../chat'
-import { chordOf, keyText, modelKeys, tip } from '../keys'
+import { chordOf, keyText, modelKeys, pairOf, tip } from '../keys'
 import { models } from '../models'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
@@ -34,6 +34,13 @@ const chosen = (m: Model): boolean => !props.usual && props.model === m
 const current = (versions: { model: Model }[]): Model => versions.find((v) => chosen(v.model))?.model ?? versions[0].model
 /** The shortcut of a family. */
 const keyFor = (family: string): string => { const m = modelKeys.value.find((k) => k.name === family); return m && chordOf(m.id) ? keyText(m.id) : '' }
+const effortKeys = computed(() => pairOf('effort-up', 'effort-down'))
+/** They work without this menu, so its button says them. */
+const hint = computed(() => [
+  tip('Model and effort', 'model'),
+  effortKeys.value.length && `More or less effort (${effortKeys.value.join(', ')})`,
+  props.canUltracode && keyText('ultracode') && tip('Ultracode on or off', 'ultracode')
+].filter(Boolean).join('\n'))
 const usualName = computed(() => byValue(models.value, '')?.name ?? '')
 
 /** The level on the slider, also when it is only the usual one of this model. */
@@ -53,7 +60,7 @@ function pickLevel(e: Event): void {
 </script>
 
 <template>
-  <Menu ref="menu" label="Model and effort" :hint="tip('Model and effort', 'model')" opens="model" :up="up">
+  <Menu ref="menu" label="Model and effort" :hint="hint" opens="model" :up="up">
     <template #button><span class="fact">{{ name }}<span v-if="level" class="dim">{{ levelName(level) }}</span><span v-if="ultracode" class="ultra">Ultracode</span><Icon name="down" /></span></template>
     <template #default><div class="model">
       <div role="radiogroup" aria-label="Model">
@@ -66,7 +73,7 @@ function pickLevel(e: Event): void {
       <hr />
       <template v-if="levels.length > 1">
         <div class="row effort">
-          <label :for="id"><strong>Effort</strong><span class="dim">{{ shown ? levelName(shown) : 'Default' }}</span></label>
+          <label :for="id"><span class="named"><strong>Effort</strong><kbd v-for="k in effortKeys" :key="k">{{ k }}</kbd></span><span class="dim">{{ shown ? levelName(shown) : 'Default' }}</span></label>
           <div class="pill" :class="{ unset: at < 0, own: effort || held !== undefined }" :style="{ '--at': part(spot) }">
             <i v-for="(l, i) in levels" :key="l" :class="{ on: at >= 0 && i < spot }" :style="{ '--i': part(i) }" /><b />
             <input :id="id" type="range" aria-label="Effort" min="0" :max="levels.length - 1" step="1" :value="spot" :aria-valuetext="shown ? levelName(shown) : 'Default'" @input="held = read($event)" @change="pickLevel" @click="at < 0 && pickLevel($event)" />
@@ -76,7 +83,7 @@ function pickLevel(e: Event): void {
       </template>
       <p v-else class="dim">{{ name }} has no effort levels.</p>
       <template v-if="canUltracode">
-        <label class="row"><strong :class="{ ultra: ultracode }">Ultracode</strong><input type="checkbox" class="switch" role="switch" aria-label="Ultracode" :checked="ultracode" @change="emit('tune', { ultracode: ($event.target as HTMLInputElement).checked })" /></label>
+        <label class="row"><span class="named"><strong :class="{ ultra: ultracode }">Ultracode</strong><kbd v-if="keyText('ultracode')">{{ keyText('ultracode') }}</kbd></span><input type="checkbox" class="switch" role="switch" aria-label="Ultracode" :checked="ultracode" @change="emit('tune', { ultracode: ($event.target as HTMLInputElement).checked })" /></label>
         <p class="hint dim">Claude shares bigger tasks out over several agents. Slower, and uses more of your limits.</p>
       </template>
       <hr />
@@ -96,8 +103,10 @@ function pickLevel(e: Event): void {
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 2px 8px; }
 .row strong { font-weight: 500; }
 .row strong:not(.ultra) { color: var(--strong); }
-.effort label { display: flex; flex-direction: column; line-height: 1.35; }
-.effort label span { font-size: 12px; }
+/* Long keys that someone chose go to the next line. */
+.named { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
+.effort label { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.effort label .dim { font-size: 12px; }
 .row .switch:checked { background-color: var(--violet); }
 .menu .hint { display: flex; justify-content: space-between; gap: 12px; padding: 0 8px 6px; font-size: 12px; min-height: 24px; }
 .hint button { flex: none; color: var(--accent); }

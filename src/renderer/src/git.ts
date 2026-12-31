@@ -1,10 +1,12 @@
 import { nextTick, reactive } from 'vue'
 import { published, type GitAct, type LineAct } from '../../shared/repo'
 import { blank, chatting, insert, newChat } from './chat'
+import { keepAll, strings } from './keep'
 import { checkRepo, message, refreshGit, root, state, toast } from './store'
 
 /** What the person prepared for the next commit, by folder. */
 const prepared = reactive({} as Record<string, { message: string; without: string[] }>)
+keepAll('commit:', prepared, ({ message, without }) => (message.trim() ? { message, without } : undefined), (kept, now) => Object.assign(now ?? {}, { message: typeof kept.message === 'string' ? kept.message : '', without: strings(kept.without) }))
 export const nextCommit = (): { message: string; without: string[] } => (prepared[root.value ?? ''] ??= { message: '', without: [] })
 
 /** Filled in by the panels, so menus and commands can get there. */

@@ -27,7 +27,7 @@ import { inFront, sharing, tabs } from './docs'
 import { keyText, MAC, startKeys, tip } from './keys'
 import { settings } from './settings'
 import { startSpeech } from './speech'
-import { needsYou, state, toast } from './store'
+import { answers, needsYou, state, toast } from './store'
 import { startUpdates } from './updates'
 
 if (!settings.guided && state.alone) state.overlay = 'setup'
@@ -95,6 +95,7 @@ function doToast(): void {
   <div class="app" :class="{ mac: MAC }">
     <header class="bar">
       <button v-if="needsYou.length" class="wait" :title="tip('Go to the next one', 'next')" @click="act('next')"><span class="dot needs" />{{ needsYou.length === 1 ? '1 agent needs you' : `${needsYou.length} agents need you` }}</button>
+      <button v-else-if="answers.length" class="wait calm" :title="tip('Go to the next one', 'next')" @click="act('next')"><span class="dot ready" />{{ answers.length === 1 ? '1 new answer' : `${answers.length} new answers` }}</button>
       <button class="find" @click="act('commands')"><Icon name="search" /><span>Commands and files</span><kbd v-if="keyText('commands')">{{ keyText('commands') }}</kbd></button>
       <span class="gap" />
       <UpdateButton />
@@ -162,6 +163,8 @@ function doToast(): void {
 .find span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .find:hover { background: var(--hover); color: var(--text); }
 .wait { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 8px; background: var(--needs-soft); color: var(--needs); white-space: nowrap; }
+.wait.calm { background: var(--panel); color: var(--text); }
+.wait.calm:hover { background: var(--hover); color: var(--strong); }
 @media (max-width: 1240px) { .label { display: none; } }
 .work { flex: 1; min-height: 0; display: flex; }
 .work > nav { flex: none; }

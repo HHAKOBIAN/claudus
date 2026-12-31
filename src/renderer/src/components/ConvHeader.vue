@@ -9,7 +9,7 @@ import { account, stats } from '../account'
 import { tagOf } from '../accounts'
 import { canRemote, chat, chatting, mode, pane, running, setMode, setRemote, showTerminal, submit, switching, tune } from '../chat'
 import { tip } from '../keys'
-import { endChat, removeAgent, reviewChanges, state, stopAgent } from '../store'
+import { began, endChat, groupIn, removeAgent, reviewChanges, state, stopAgent, subsOf } from '../store'
 import Icon from './Icon.vue'
 import Menu from './Menu.vue'
 import Meter from './Meter.vue'
@@ -18,6 +18,8 @@ import ViewOptions from './ViewOptions.vue'
 
 const props = defineProps<{ s: Session }>()
 const bucket = computed(() => bucketOf(props.s))
+/** As in the list. */
+const group = computed(() => groupIn(props.s))
 const mine = computed(() => canAttach(props.s))
 const modelMenu = ref<InstanceType<typeof ModelMenu>>()
 // Claude Code can ask something else about the model. The menu would be in front of the question.
@@ -44,8 +46,8 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
 
 <template>
   <header class="head"><div class="bar">
-    <span class="dot" :class="bucket" />
-    <div class="who"><strong class="ellipsis">{{ displayName(s) }}</strong><span v-if="tagOf(s.account)" class="holder" :title="`This chat runs with your account ${tagOf(s.account)}`">{{ tagOf(s.account) }}</span><span class="ellipsis" :class="bucket === 'needs' ? 'why' : 'dim'">{{ statusText(s) }}</span></div>
+    <span class="dot" :class="group" />
+    <div class="who"><strong class="ellipsis">{{ displayName(s) }}</strong><span v-if="tagOf(s.account)" class="holder" :title="`This chat runs with your account ${tagOf(s.account)}`">{{ tagOf(s.account) }}</span><span class="ellipsis" :class="group === 'needs' ? 'why' : 'dim'">{{ statusText(s, subsOf(s)) }}</span></div>
 
     <div class="facts">
       <button v-if="stats?.pr" class="fact link" :title="`Open ${stats.pr.kind} ${stats.pr.number} in the browser`" @click="openPr(stats.pr.url)">{{ stats.pr.kind }} {{ stats.pr.kind === 'MR' ? '!' : '#' }}{{ stats.pr.number }}<span v-if="stats.pr.state" class="dim">{{ stats.pr.state }}</span></button>
@@ -83,8 +85,9 @@ const cost = computed(() => (account.value?.method !== 'claude.ai' && stats.valu
       <template #default><ViewOptions /></template>
     </Menu>
     <button v-if="state.git.changes.length" class="btn changed" :title="tip('Review the changes', 'changes')" :aria-label="`${state.git.changes.length} changed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.changes.length }}<span class="word">changed</span></button>
+    <button v-else-if="state.git.committed" class="btn changed" :title="tip(`Review what was committed ${began ? 'since this chat began' : 'on this branch'}`, 'changes')" :aria-label="`${state.git.committed.files} committed`" @click="reviewChanges"><Icon name="diff" />{{ state.git.committed.files }}<span class="word">committed</span></button>
     <button v-if="mine" class="icon-btn" :aria-pressed="!chatting" :title="tip(chatting ? 'Show Claude Code\'s own screen' : 'Back to the chat', 'screen')" :aria-label="chatting ? 'Show the terminal of this agent' : 'Show the chat'" @click="showTerminal(chatting)"><Icon :name="chatting ? 'terminal' : 'mention'" /></button>
-    <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. It stays open where it runs.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
+    <button v-if="bucket === 'ready' && s.kind !== 'past'" class="btn end" :class="{ quiet: group === 'working' }" :title="mine ? 'Moves this chat to Ended. The conversation is kept, and a message starts it again.' : 'Moves this chat to Ended here. It stays open where it runs.'" aria-label="Mark as ended" @click="endChat(s)"><Icon name="check" /><span class="word">Mark as ended</span></button>
     <button v-else-if="mine && bucket !== 'ended'" class="btn quiet" title="End this agent. Its conversation is kept." @click="stopAgent(s)">Stop agent</button>
     <button v-else-if="mine" class="btn quiet" title="Take it off the list. Its conversation is kept, and its worktree is deleted when nothing would be lost." @click="removeAgent(s)">Remove</button>
   </div></header>

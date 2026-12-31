@@ -76,8 +76,12 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
         <div id="settings-page" :key="tab" role="tabpanel" :aria-labelledby="`settings-${tab}`" class="page" tabindex="-1">
           <template v-if="tab === 'general'">
           <label class="field first">
-            <span><strong>Notify me</strong><span class="dim block">Show a notification when an agent needs an answer and its window is in the background.</span></span>
+            <span><strong>Notify me when an agent needs me</strong><span class="dim block">It waits for an answer, and its window is in the background.</span></span>
             <input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event) })" />
+          </label>
+          <label class="field">
+            <span><strong>Notify me when an agent has finished</strong><span class="dim block">After more than a minute of work, or when it failed. Its window is in the background.</span></span>
+            <input type="checkbox" class="switch" role="switch" :checked="settings.finished" @change="change({ finished: on($event) })" />
           </label>
           <label class="field">
             <span><strong>Open a folder</strong><span class="dim block">When this window has a project already. Each project can have a window of its own, and Claudus opens them all again at the next start.</span></span>

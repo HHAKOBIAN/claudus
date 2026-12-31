@@ -174,7 +174,7 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
             <div class="list" role="radiogroup" aria-labelledby="see"><button v-for="d in DETAIL" :key="d.key" role="radio" :aria-checked="settings.detail === d.key" @click="change({ detail: d.key })"><i /><strong>{{ d.name }}</strong><span class="dim">{{ d.about }}</span></button></div>
             <h3 id="ask">When a new chat asks you first</h3>
             <div class="list" role="radiogroup" aria-labelledby="ask"><button v-for="m in MODES" :key="m.key" role="radio" :aria-checked="settings.permissionMode === m.key" @click="change({ permissionMode: m.key })"><i /><strong>{{ m.name }}</strong><span class="dim">{{ m.about }}.</span></button></div>
-            <label class="row"><span class="grow"><strong>Notify me</strong><span class="dim">When an agent needs an answer and Claudus is in the background.</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event) })" /></label>
+            <label class="row"><span class="grow"><strong>Notify me</strong><span class="dim">When an agent needs an answer, has finished or failed, and Claudus is in the background.</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event), finished: on($event) })" /></label>
             <label class="row"><span class="grow"><strong>Remote control</strong><span class="dim">{{ REMOTE }}</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" /></label>
           </template>
 

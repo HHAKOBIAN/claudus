@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { bucketOf, displayName, keyOf, projectOf, waitingText } from '../../../shared/sessions'
+import { atWork, displayName, keyOf, needText, projectOf } from '../../../shared/sessions'
 import type { Bucket, Session, Subagent } from '../../../shared/types'
 import { now } from '../account'
 import { profileOf, several, tagOf } from '../accounts'
 import { act } from '../actions'
+import { unsent } from '../chat'
 import { chordOf, holding, keyText, tip } from '../keys'
 import { roam } from '../menus'
 import { pathMenu } from '../paths'
 import { extensions } from '../settings'
-import { closePane, elsewhere, endChat, forgetFolder, inProject, joined, listed, listOrder, openFolder, openSubagent, project, select, state } from '../store'
+import { closePane, elsewhere, endChat, forgetFolder, groupIn, inProject, joined, listed, listOrder, openFolder, openSubagent, project, select, state, subsOf } from '../store'
 import { openWindow } from '../windows'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
 const ABOUT: Record<Bucket, string> = {
-  needs: 'Waiting for your answer', working: 'Busy with your task', ready: 'Finished its turn. Send the next message, or mark it as ended', ended: 'Done or stopped. Send a message to start it again'
+  needs: 'Waiting for your answer, or stopped because of an error', working: 'Busy with your task', ready: 'Finished its turn. Send the next message, or mark it as ended', ended: 'Done or stopped. Send a message to start it again'
 }
 const base = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const find = ref('')
@@ -27,7 +28,8 @@ function part(id: Part, title: string, mine: (cwd: string) => boolean) {
   return {
     id, title,
     extras: state.panes.filter((p) => !p.agent && !joined.value.has(p.id) && mine(p.root)),
-    groups: (Object.keys(TITLES) as Bucket[]).map((b) => ({ bucket: b, list: list.filter((s) => bucketOf(s) === b) })).filter((g) => g.list.length)
+    // Answers that nobody has read come first.
+    groups: (Object.keys(TITLES) as Bucket[]).map((b) => ({ bucket: b, list: list.filter((s) => groupIn(s) === b).sort((x, y) => Number(!!y.unread) - Number(!!x.unread)) })).filter((g) => g.list.length)
   }
 }
 /** The agents of the open project come first, those of all other projects under them. */
@@ -64,9 +66,7 @@ function where(s: Session, id: Part): string {
 /** Opened or closed by hand. Until then the tree is open while a subagent works. */
 const shownBy = ref<Record<string, boolean>>({})
 const everyOne = ref<Record<string, boolean>>({})
-const subsOf = (s: Session): Subagent[] => state.subagents[s.sessionId ?? ''] ?? []
-const atWork = (s: Session): number => subsOf(s).filter((a) => a.working).length
-const treeOpen = (s: Session): boolean => shownBy.value[keyOf(s)] ?? (atWork(s) > 0 || (state.selected === keyOf(s) && !!state.subagent))
+const treeOpen = (s: Session): boolean => shownBy.value[keyOf(s)] ?? (atWork(subsOf(s)) > 0 || (state.selected === keyOf(s) && !!state.subagent))
 const KEEP = 6
 function tree(s: Session): { rows: { sub: Subagent; depth: number }[]; more: number } {
   const all = subsOf(s)
@@ -92,7 +92,21 @@ function tree(s: Session): { rows: { sub: Subagent; depth: number }[]; more: num
   return { rows, more }
 }
 /** An agent that is not in the list needs you. */
-const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf(s) === 'needs'))
+const hidden = computed(() => state.only && elsewhere.value.some((s) => groupIn(s) === 'needs'))
+
+/** What it does, what it asks, or how its new answer begins. */
+function news(s: Session, b: Bucket): { text: string; count?: string } | undefined {
+  if (s.unread) return { text: s.unread.text || (s.unread.failed ? needText(s) : 'Has a new answer') }
+  if (b === 'needs') return { text: s.doing?.text ?? needText(s) }
+  // The line about its subagents says who works for a chat whose own turn is over.
+  if (b !== 'working') return undefined
+  return s.doing && { text: s.doing.text, count: s.doing.total ? `${s.doing.done} of ${s.doing.total}` : undefined }
+}
+const ago = (t: number): string => (age(t) === 'now' ? 'just now' : `${age(t)} ago`)
+const about = (s: Session, b: Bucket): string => [
+  news(s, b)?.text, b === 'needs' && s.doing && needText(s), s.cwd, `Started ${ago(s.startedAt)}`, s.unread && `${s.unread.failed ? 'Failed' : 'Finished'} ${ago(s.unread.at)}`,
+  several.value && `Account: ${profileOf(s.account)?.name}`
+].filter(Boolean).join('\n') + shortcut(s)
 </script>
 
 <template>
@@ -125,17 +139,18 @@ const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf
           <h3 v-else><button :aria-expanded="isOpen(part.id, g.bucket, g.list)" :title="ABOUT.ended" @click="showEnded[part.id] = !showEnded[part.id]">{{ TITLES.ended }} <span>{{ g.list.length }}</span><Icon name="chevron" class="chev" :class="{ down: isOpen(part.id, g.bucket, g.list) }" /></button></h3>
           <template v-if="isOpen(part.id, g.bucket, g.list)">
             <div v-for="s in g.list" :key="keyOf(s)" class="row" :class="{ on: isShown(s) }">
-              <button class="main" :title="`${s.cwd}\nStarted ${age(s.startedAt) === 'now' ? 'just now' : `${age(s.startedAt)} ago`}${several ? `\nAccount: ${profileOf(s.account)?.name}` : ''}${shortcut(s)}`" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
+              <button class="main" :title="about(s, g.bucket)" @click="select(keyOf(s))" @contextmenu="pathMenu($event, s.cwd, { cwd: s.cwd, agent: keyOf(s) })">
                 <span class="dot" :class="g.bucket" />
                 <span class="body">
-                  <span class="ellipsis name">{{ displayName(s) }}</span>
-                  <span v-if="g.bucket === 'needs'" class="ellipsis why">{{ waitingText(s) }}</span>
-                  <span v-if="where(s, part.id) && (g.bucket !== 'needs' || part.id === 'others')" class="ellipsis dim">{{ where(s, part.id) }}</span>
+                  <span class="ellipsis name" :class="{ fresh: s.unread }">{{ displayName(s) }}</span>
+                  <span v-if="news(s, g.bucket)" class="news" :class="{ why: g.bucket === 'needs' }"><span class="ellipsis">{{ news(s, g.bucket)!.text }}</span><span v-if="news(s, g.bucket)!.count" class="steps">{{ news(s, g.bucket)!.count }}</span></span>
+                  <span v-if="where(s, part.id) && (!news(s, g.bucket) || part.id === 'others')" class="ellipsis dim">{{ where(s, part.id) }}</span>
                 </span>
-                <span v-if="tagOf(s.account)" class="holder">{{ tagOf(s.account) }}</span><kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else class="age dim">{{ age(s.startedAt) }}</span>
+                <span v-if="unsent(keyOf(s)) && !isShown(s)" class="draft" role="img" aria-label="Unsent message" title="You wrote a message here that is not sent"><Icon name="pencil" /></span>
+                <span v-if="tagOf(s.account)" class="holder">{{ tagOf(s.account) }}</span><kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else-if="s.unread" class="age late" :aria-label="`${s.unread.failed ? 'Failed' : 'New answer'}, ${ago(s.unread.at)}`">{{ age(s.unread.at) }}</span><span v-else class="age dim">{{ age(s.startedAt) }}</span>
               </button>
               <button v-if="g.bucket === 'ready'" class="icon-btn act high" title="Mark as ended. The conversation is kept." :aria-label="`Mark ${displayName(s)} as ended`" @click="endChat(s)"><Icon name="check" /></button>
-              <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(s)">, {{ atWork(s) }} working</span></button>
+              <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(subsOf(s))">, {{ atWork(subsOf(s)) }} working</span></button>
               <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
                 <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
                   <button :class="{ on: state.selected === keyOf(s) && state.subagent === sub.id, done: !sub.working }" :title="[sub.name, sub.type, sub.working ? 'Working' : 'Finished'].filter(Boolean).join('\n')" @click="openSubagent(keyOf(s), sub.id)"><span class="dot" :class="sub.working ? 'working' : 'ready'" /><span class="ellipsis">{{ sub.name }}</span></button>
@@ -150,7 +165,7 @@ const hidden = computed(() => state.only && elsewhere.value.some((s) => bucketOf
       <section class="part">
         <h3>Folders</h3>
         <div v-for="f in state.folders" :key="f" class="row" :class="{ on: !state.activeExtra && !state.selected && state.folder === f }">
-          <button class="main one" :title="f" @click="openFolder(f)" @contextmenu="pathMenu($event, f, { cwd: f })"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span></button>
+          <button class="main one" :title="f" @click="openFolder(f)" @contextmenu="pathMenu($event, f, { cwd: f })"><Icon name="files" /><span class="ellipsis">{{ base(f) }}</span><span v-if="unsent(`new:${f}`) && (state.selected || state.folder !== f)" class="draft" role="img" aria-label="Unsent message" title="You wrote a message for a new chat here that is not sent"><Icon name="pencil" /></span></button>
           <button class="icon-btn act next" title="Open in a new window" :aria-label="`Open ${base(f)} in a new window`" @click="openWindow(f)"><Icon name="window" /></button>
           <button class="icon-btn act" title="Take off the list. The folder itself stays." :aria-label="`Take ${base(f)} off the list`" @click="forgetFolder(f)"><Icon name="close" /></button>
         </div>
@@ -194,9 +209,16 @@ h3.needs { color: var(--needs); }
 .main .dot { margin-top: 6px; }
 .body { display: grid; flex: 1; min-width: 0; font-size: 12px; }
 .name { font-size: 13px; color: var(--strong); }
-.why { color: var(--needs); }
+.fresh { font-weight: 600; }
+.draft { flex: none; height: 19px; color: var(--accent); }
+.draft svg { width: 13px; height: 19px; }
+.news { display: flex; gap: 6px; min-width: 0; color: var(--text); }
+.steps { flex: none; font-variant-numeric: tabular-nums; }
+.news.why { color: var(--needs); }
 .main kbd { flex: none; height: 19px; line-height: 15px; color: var(--strong); background: var(--control-hover); }
 .age { font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.late { font-weight: 600; color: var(--green); }
+.needs ~ .late { color: var(--needs); }
 .subs { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 3px 24px; font-size: 12px; color: var(--dim); }
 .subs:hover { color: var(--text); }
 .subs span { margin-left: -5px; }

@@ -117,6 +117,9 @@ describe('git changes', () => {
       { path: 'new.ts', status: '?', added: 0, removed: 0 }
     ])
   })
+  it('lists a file once, also when git names it twice', () => {
+    expect(parseChanges('A\0new.ts\0D\0kept.env\0', '2\t0\tnew.ts\0', 'kept.env\0new.ts\0').map((c) => c.status + c.path)).toEqual(['Dkept.env', 'Anew.ts'])
+  })
 })
 describe('git status', () => {
   const read = (...rows: string[]) => parseStatus([...rows, ''].join('\0'))

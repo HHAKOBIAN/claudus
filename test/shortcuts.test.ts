@@ -21,7 +21,7 @@ describe.each([['a Mac', true], ['Linux and Windows', false]] as const)('the sho
     for (let i = 1; i < 10; i++) for (const [id, chord] of keys) expect(clash(chord, `${mac ? 'Alt+Cmd' : 'Alt'}+${i}`), id).toBe(false)
   })
   it('leaves plain Ctrl and a letter to the terminal', () => {
-    for (const [id, chord] of keys) if (id !== 'save') expect(chord, id).not.toMatch(/^Ctrl\+[A-Z]$/)
+    for (const [id, chord] of keys) if (id !== 'save' && id !== 'find') expect(chord, id).not.toMatch(/^Ctrl\+[A-Z]$/)
   })
 })
 

@@ -1,13 +1,13 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import type { ExtensionInfo, Permission } from '../../shared/extensions'
-import { bucketOf, displayName, keyOf } from '../../shared/sessions'
+import { displayName, keyOf } from '../../shared/sessions'
 import { cssVars } from '../../shared/theme'
 import { EFFORTS, MODELS, PERMISSION_MODES } from '../../shared/types'
 import { newChat } from './chat'
 import { openFile } from './docs'
 import { theme } from './settings'
 import { toConversation } from './mention'
-import { root, state, toast } from './store'
+import { groupIn, root, state, toast } from './store'
 
 /** The open pages of extensions, which hear what another page of theirs keeps. */
 const pages = new Set<{ id: string; saved: (value: unknown) => void }>()
@@ -28,7 +28,7 @@ const folder = (): string => {
 }
 const agents = (): object[] =>
   state.sessions.map((s) => ({
-    id: keyOf(s), name: displayName(s), group: bucketOf(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt
+    id: keyOf(s), name: displayName(s), group: groupIn(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt
   }))
 const changes = (): object => ({ folder: root.value, branch: state.git.branch, files: state.git.changes.map((c) => ({ ...c })) })
 

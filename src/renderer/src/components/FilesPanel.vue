@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { keyOf } from '../../../shared/sessions'
 import { pathMenu } from '../paths'
 import { running } from '../settings'
-import { openExtension, root, selected, state } from '../store'
+import { began, openExtension, root, selected, state } from '../store'
 import { tip } from '../keys'
 import { FILE_MANAGER } from '../words'
 import Changes from './Changes.vue'
@@ -49,7 +49,7 @@ function pick(e: Event): void {
             <select :value="root" :title="`${root}\nEach agent can work in its own copy of the project (a worktree).`" @change="pick"><option v-for="r in roots" :key="r" :value="r">{{ label(r) }}</option></select>
           </label>
           <label v-if="tab === 'changes' && state.git.isRepo"><span>Since</span>
-            <select v-model="state.diffMode"><option value="uncommitted">the last commit</option><option value="branch">the main branch</option></select>
+            <select v-model="state.diffMode"><option value="uncommitted">the last commit</option><option v-if="began" value="chat">this chat began</option><option value="branch">the main branch</option></select>
           </label>
         </div>
         <div v-if="tab === 'files'" class="scroll"><TreeNode :key="root" :root="root" path="" :depth="0" role="tree" /></div>

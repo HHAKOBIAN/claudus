@@ -27,6 +27,8 @@ const api = {
   // account: which of the person's Claude accounts, empty for the one that Claude Code uses by itself.
   stopAgent: (id: string, account: string) => call<void>('sessions:stop', id, account),
   removeAgent: (id: string, account: string) => call<void>('sessions:remove', id, account),
+  /** The chat is on screen, so its answer is not new any more. */
+  chatRead: (key: string) => call<void>('sessions:read', key),
   followChat: (sessionId: string, cwd: string, subagent: string) => call<void>('chat:follow', sessionId, cwd, subagent),
   closeChat: () => call<void>('chat:close'),
   pastChats: (root: string) => call<PastChat[]>('chat:past', root),
@@ -107,8 +109,9 @@ const api = {
   showPath: (path: string) => call<void>('paths:show', path),
   /** Asks where, copies it there, and says where it went. Empty when nothing was saved. */
   savePath: (path: string) => call<string>('paths:save', path),
-  gitInfo: (root: string, mode: DiffMode) => call<GitInfo>('git:info', root, mode),
-  gitOriginal: (root: string, path: string, mode: DiffMode) => call<string>('git:original', root, path, mode),
+  /** from: when the chat on screen began, in ms, or 0. */
+  gitInfo: (root: string, mode: DiffMode, from: number) => call<GitInfo>('git:info', root, mode, from),
+  gitOriginal: (root: string, path: string, mode: DiffMode, from: number) => call<string>('git:original', root, path, mode, from),
   gitFiles: (root: string) => call<string[]>('git:files', root),
   worktrees: (root: string) => call<string[]>('git:worktrees', root),
   repoStatus: (root: string) => call<RepoStatus>('git:status', root),

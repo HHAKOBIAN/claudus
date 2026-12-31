@@ -4,7 +4,7 @@ import { hasText, isFull, lookOf } from '../../shared/paths'
 import type { View } from '../../shared/types'
 import { monaco } from './monaco'
 import { change, settings } from './settings'
-import { fail, message, root, state, toast } from './store'
+import { began, fail, message, root, state, toast } from './store'
 import { FILE_MANAGER } from './words'
 
 /** An open file, or a page of Claude. Models live outside Vue, which would slow them down. */
@@ -155,7 +155,7 @@ export function showText(doc: Doc, on: boolean): void {
 }
 
 export async function loadOriginal(doc: Doc): Promise<void> {
-  const text = await window.api.gitOriginal(doc.root, doc.path, state.diffMode).catch(() => '')
+  const text = await window.api.gitOriginal(doc.root, doc.path, state.diffMode, began.value).catch(() => '')
   const m = models.get(doc.key)
   if (m && m.original.getValue() !== text) m.original.setValue(text)
 }

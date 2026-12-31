@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { displayName, keyOf, waitingText } from '../../../shared/sessions'
+import { displayName, keyOf, needText } from '../../../shared/sessions'
 import { account, signIn } from '../account'
 import { needsYou, select, state } from '../store'
 import { openProject } from '../windows'
@@ -41,7 +41,7 @@ const install = (): void => void window.api.openLink('https://code.claude.com/do
       </div>
       <button v-if="first" class="more" @click="state.overlay = 'extensions'"><Icon name="puzzle" /><span><strong>Give Claude more to work with</strong><span class="dim">A browser to try out your site, current documentation, and skills that were read before they got in the list.</span></span><Icon name="chevron" /></button>
       <section v-if="needsYou.length">
-        <ul class="waiting"><li v-for="s in needsYou" :key="keyOf(s)"><button @click="select(keyOf(s))"><span class="dot needs" /><strong class="ellipsis">{{ displayName(s) }}</strong><span class="dim">{{ waitingText(s) }}</span></button></li></ul>
+        <ul class="waiting"><li v-for="s in needsYou" :key="keyOf(s)"><button @click="select(keyOf(s))"><span class="dot needs" /><strong class="ellipsis">{{ displayName(s) }}</strong><span class="dim">{{ needText(s) }}</span></button></li></ul>
       </section>
     </template>
   </div></div>
