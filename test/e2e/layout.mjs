@@ -169,7 +169,8 @@ await step('keeps the commit button free in a low window with a terminal', async
   await page.getByRole('tab', { name: /Changes/ }).click()
   await menu('terminal')
   await page.locator('.shells .xterm').waitFor()
-  for (const size of [[1270, 760], [900, 560]]) {
+  // GitHub's Macs have a small screen: a window can't be higher than about 680 there.
+  for (const size of [[1270, 660], [900, 560]]) {
     await setSize(size)
     await until('the new size', () => page.evaluate((y) => Math.abs(innerHeight - y) < 3, size[1]))
     await commit.scrollIntoViewIfNeeded()
