@@ -138,6 +138,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
       w.setIgnoreMouseEvents(true)
       w.setFocusable(false)
       w.blur()
+      // Windows sometimes gives it the focus all the same. Then nothing would be said about its agents.
+      w.isFocused = () => globalThis.front === w.id
     }
     const all = BrowserWindow.getAllWindows()
     all.forEach(quiet)
@@ -212,6 +214,8 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
     shown: () => app.evaluate(() => globalThis.shown),
     /** Notifications of the system, as "title: text", and a click on one of them. */
     notices: () => app.evaluate(() => globalThis.notices.map((n) => `${n.title}: ${n.body}`)),
+    /** The person looks at the first window, or at none. */
+    inFront: (yes) => app.evaluate((_, yes) => void (globalThis.front = yes ? globalThis.firstWindow : 0), yes),
     clickNotice: (n) => app.evaluate((_, n) => void globalThis.notices[n].emit('click'), n),
     /** Adds lines to the conversation of an agent, which may have none yet. */
     write: (agent, cwd, lines) => {

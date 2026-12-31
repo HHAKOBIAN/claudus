@@ -87,7 +87,7 @@ await step('keeps an agent that failed in sight, and opens it from the notificat
   await page.locator('.head').getByText('Stopped because of an error').waitFor()
   await until('moved', async () => (await group('Needs you').count()) === 0)
 })
-await step('says nothing about one that the person stopped, or when that is turned off', async () => {
+await step('says nothing about one that the person stopped or looks at, or when that is turned off', async () => {
   const before = (await notices()).length
   change('Upgrade to Node 24', { status: 'busy', state: 'working' })
   await see(group('Working').getByText('Upgrade to Node 24', { exact: true }))
@@ -95,6 +95,14 @@ await step('says nothing about one that the person stopped, or when that is turn
   change('Upgrade to Node 24', { status: 'idle', state: 'done' })
   await see(group('Ready').getByText('Upgrade to Node 24', { exact: true }))
   assert.equal(await page.locator('.fresh').count(), 0)
+  // The list is in front of the person, and says it already.
+  await w.inFront(true)
+  change('Upgrade to Node 24', { status: 'busy', state: 'working' })
+  await see(group('Working').getByText('Upgrade to Node 24', { exact: true }))
+  write(NODE, repo, [{ type: 'user', content: 'Try again' }, { type: 'assistant', content: [{ type: 'text', text: 'It works this time.' }] }])
+  change('Upgrade to Node 24', { status: 'idle', state: 'done' })
+  await see(row('Upgrade to Node 24').getByText('It works this time.'))
+  await w.inFront(false)
   await w.settings('General')
   await page.getByRole('switch', { name: /Notify me when an agent has finished/ }).click()
   await page.keyboard.press('Escape')
