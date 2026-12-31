@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { keyOf } from '../../../shared/sessions'
+import { act } from '../actions'
 import { pathMenu } from '../paths'
 import { running } from '../settings'
 import { began, openExtension, root, selected, state } from '../store'
@@ -35,7 +36,8 @@ function pick(e: Event): void {
       <button role="tab" :aria-selected="tab === 'files'" :class="{ on: tab === 'files' }" @click="state.sideTab = 'files'">Files</button>
       <button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" :title="tip('What Claude changed', 'changes')" @click="state.sideTab = 'changes'">Changes <span v-if="state.git.changes.length">{{ state.git.changes.length }}</span></button>
       <button v-for="p in panels" :key="p.key" role="tab" :aria-selected="tab === p.key" :class="{ on: tab === p.key }" :title="tip(`From ${p.ext.manifest.name}`, p.id)" @click="state.sideTab = p.key">{{ p.panel.title }}</button>
-      <button v-if="shown" class="icon-btn folder" :title="`Manage ${shown.ext.manifest.name}: its settings, shortcuts, and off`" :aria-label="`Manage ${shown.ext.manifest.name}`" @click="openExtension(shown.ext.id)"><Icon name="settings" /></button>
+      <button v-if="shown" class="icon-btn folder" :aria-pressed="state.large" :title="tip(state.large ? 'Small again' : 'Large, over the chat', 'large')" :aria-label="state.large ? 'Make the panel small again' : 'Make the panel large'" @click="act('large')"><Icon :name="state.large ? 'shrink' : 'grow'" /></button>
+      <button v-if="shown" class="icon-btn" :title="`Manage ${shown.ext.manifest.name}: its settings, shortcuts, and off`" :aria-label="`Manage ${shown.ext.manifest.name}`" @click="openExtension(shown.ext.id)"><Icon name="settings" /></button>
       <button v-else-if="root" class="icon-btn folder" :title="`${root}\nCopy its path, or open it in ${FILE_MANAGER}`" aria-label="This folder" @click="pathMenu($event, root)" @contextmenu="pathMenu($event, root)"><Icon name="more" /></button>
     </header>
 
@@ -63,11 +65,13 @@ function pick(e: Event): void {
 <style scoped>
 /* It only scrolls as a whole when the window is too low for everything in it. */
 .files { display: flex; flex-direction: column; overflow: hidden auto; }
-header { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 6px 4px; flex: none; }
-header button { height: 28px; padding: 0 10px; border-radius: 7px; color: var(--dim); white-space: nowrap; }
+/* A second line would come and go with the number of changes, and move the panel under the mouse. With many panels, the names get shorter. */
+header { display: flex; gap: 2px; padding: 6px 6px 4px; flex: none; overflow: hidden; }
+header button { flex: 0 1 auto; min-width: 30px; height: 28px; padding: 0 9px; border-radius: 7px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header button:hover { background: var(--hover); }
 header button.on { color: var(--strong); background: var(--raised); }
-header .folder { width: 28px; padding: 0; margin-left: auto; }
+header .icon-btn { flex: none; width: 26px; min-width: 0; padding: 0; }
+header .folder { margin-left: auto; }
 header span { color: var(--accent); margin-left: 3px; }
 .where { display: grid; gap: 5px; padding: 2px 8px 6px; }
 .where:empty { display: none; }

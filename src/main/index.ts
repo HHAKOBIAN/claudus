@@ -430,6 +430,7 @@ function menu(): void {
         item('Toggle Terminal', 'terminal'),
         item('New Terminal', 'new-terminal'),
         item('Toggle Files', 'files'),
+        item('Toggle Large Panel', 'large'),
         item('Next Tab', 'next-tab'),
         item('Previous Tab', 'previous-tab'),
         line,

@@ -115,7 +115,7 @@ function doToast(): void {
       <div class="grip v" @pointerdown="drag($event, 'agents')" />
       <div class="right">
         <div class="top">
-          <div ref="desk" class="desk" :class="{ split: editing && settings.files === 'split' }">
+          <div ref="desk" class="desk" :class="{ split: editing && settings.files === 'split', behind: state.large }">
             <Conversation class="grow" :class="{ behind: inFront }" />
             <template v-if="editing">
               <div v-if="settings.files === 'beside'" class="grip v" @pointerdown="drag($event, 'editor')" />
@@ -124,8 +124,8 @@ function doToast(): void {
             </template>
           </div>
           <template v-if="state.showFiles">
-            <div class="grip v" @pointerdown="drag($event, 'files')" />
-            <FilesPanel :style="{ width: size.files + 'px', flex: 'none' }" />
+            <div v-show="!state.large" class="grip v" @pointerdown="drag($event, 'files')" />
+            <FilesPanel :class="{ large: state.large }" :style="{ width: size.files + 'px', flex: 'none' }" />
           </template>
         </div>
         <div v-show="state.showTerminal" class="grip h" @pointerdown="drag($event, 'shell')" />
@@ -173,7 +173,8 @@ function doToast(): void {
 .work { flex: 1; min-height: 0; display: flex; }
 .work > nav { flex: none; }
 .right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.top { flex: 1; min-height: 0; display: flex; }
+.top { position: relative; flex: 1; min-height: 0; display: flex; }
+.top > .large { position: absolute; inset: 0; width: auto !important; }
 .grow { flex: 1; }
 .desk { position: relative; flex: 1; min-width: 0; display: flex; }
 /* One window, with the file on top and the chat under it. */

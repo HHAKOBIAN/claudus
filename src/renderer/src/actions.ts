@@ -31,6 +31,7 @@ const inRepo = (fn: () => unknown) => (): void => void (state.repo.isRepo ? fn()
 
 function toMessage(): void {
   state.front = 'chat'
+  state.large = false
   void nextTick(() => {
     const card = document.querySelector<HTMLElement>('.conv .card')
     if (card) card.focus()
@@ -173,6 +174,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   'previous-tab': () => cycle(-1),
   files: () => (state.showFiles = !state.showFiles),
   changes: reviewChanges,
+  large: () => (state.showFiles && state.sideTab.startsWith('ext:') ? (state.large = !state.large) : toast('Open the panel of an extension first, such as Office.')),
   diff: withFile((d) => (d.text && !d.fixed && !d.gone ? toggleDiff(d) : toast('There are no changes to show for this file.'))),
   look: withFile((d) => (d.view && d.text ? editor.turn(!d.code) : toast('This file can only be seen in one way.'))),
   place: () => openMenu('place') || openSettings('look'),

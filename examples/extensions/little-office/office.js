@@ -28,7 +28,9 @@ function colors() {
     floor: mix(C.panel, '#a8703f', dark ? 0.3 : 0.38), plank: mix(C.panel, '#8a5a30', dark ? 0.42 : 0.52),
     desk: mix('#b98552', C.panel, dark ? 0.25 : 0.1), leg: mix('#7d5532', C.panel, dark ? 0.3 : 0.1),
     metal: mix(C.dim, C.panel, 0.35), chair: mix(C.accent, dark ? '#000000' : C.panel, 0.45), edge: mix(C.window, '#000000', dark ? 0.55 : 0.72),
-    screen: '#12141a', bright: '#cfd4de', gray: '#878d9b', light: dark ? C.accent : mix(C.accent, '#ffffff', 0.35)
+    screen: '#12141a', bright: '#cfd4de', gray: '#878d9b', light: dark ? C.accent : mix(C.accent, '#ffffff', 0.35),
+    // In 3D the light makes the shades.
+    wall3: dark ? mix('#565c6b', C.accent, 0.1) : mix('#eef0f5', C.accent, 0.06), skirt3: dark ? '#3a3f4b' : '#c3cad8', carpet: dark ? '#5d626e' : '#d6dbe5', edge3: dark ? '#2c2f38' : '#b9bfcc'
   })
 }
 
@@ -272,22 +274,24 @@ const base = (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 const says = (a, kind) => ({ failed: 'Stopped with an error', needs: a.doing || 'Needs you', work: (a.doing || 'Working') + (a.total ? ` (${a.done} of ${a.total})` : ''), answer: 'Has an answer for you', rest: 'Ready', sleep: 'Ready, taking a nap' })[kind]
 const go = (...to) => claudus.openAgent(...to).catch((e) => claudus.toast(e.message))
 
+/** Everyone who is here. While the list shows one project, so does the office. */
+const present = () => agents.filter((a) => a.shown !== false).sort((x, y) => x.startedAt - y.startedAt)
+/** The rooms with their people. Everyone keeps their desk, whatever they do. */
+function byRoom() {
+  const all = new Map()
+  for (const a of present()) all.set(projectOf(a.folder), [...(all.get(projectOf(a.folder)) ?? []), a])
+  return all.size ? [...all].map(([id, agents]) => ({ id, name: base(id), agents })) : [{ id: '', name: '', agents: [] }]
+}
 function build() {
-  const byFolder = new Map()
-  // Everyone keeps their desk, whatever they do.
-  for (const a of [...agents].sort((x, y) => x.startedAt - y.startedAt)) {
-    const at = projectOf(a.folder)
-    byFolder.set(at, [...(byFolder.get(at) ?? []), a])
-  }
-  let next = [...byFolder].map(([id, all]) => {
-    const cells = all.flatMap((agent) => {
+  $('empty').hidden = present().length > 0
+  if (how === '3d') { world?.update(byRoom()); return label() }
+  const next = byRoom().map(({ id, name, agents }) => {
+    const cells = agents.flatMap((agent) => {
       const busy = agent.subagents.filter((s) => s.working)
       return [{ key: agent.id, agent }, ...(busy.length ? [{ key: `${agent.id}/bench`, agent, subs: busy.slice(0, 3), more: busy.length - 3 }] : [])]
     })
-    return { id, name: base(id), cells }
+    return { id, name, cells }
   })
-  if (!next.length) next = [{ id: '', name: '', cells: [] }]
-  $('empty').hidden = agents.length > 0
   const key = JSON.stringify(next.map((r) => [r.id, r.cells.map(signOf)]))
   if (key === build.key) next.forEach((r, i) => r.cells.forEach((c, n) => Object.assign(rooms[i].cells[n], c)))
   else {
@@ -332,10 +336,13 @@ function cellView(c) {
 function label() {
   const count = { needs: 0, work: 0, answer: 0 }
   let first
-  for (const c of rooms.flatMap((r) => r.cells)) {
+  for (const a of present()) {
+    const kind = stateOf(a)
+    if (kind === 'needs' || kind === 'failed') { count.needs++; first ??= a } else if (kind in count) count[kind]++
+  }
+  for (const c of how === 'flat' ? rooms.flatMap((r) => r.cells) : []) {
     if (c.subs) continue
     const kind = stateOf(c.agent)
-    if (kind === 'needs' || kind === 'failed') { count.needs++; first ??= c.agent } else if (kind in count) count[kind]++
     const text = says(c.agent, kind)
     if (c.name.textContent !== c.agent.name) c.name.textContent = c.agent.name
     if (c.says.textContent !== text) c.says.textContent = text
@@ -350,7 +357,7 @@ function label() {
     count.needs && make('button', { textContent: count.needs === 1 ? '1 needs you' : `${count.needs} need you`, onclick: () => go(first.id) }),
     count.work && make('span', { textContent: `${count.work} at work` }),
     count.answer && make('span', { textContent: count.answer === 1 ? '1 new answer' : `${count.answer} new answers` }),
-    !count.needs && !count.work && !count.answer && agents.length && make('span', { textContent: 'Everyone is done' })
+    !count.needs && !count.work && !count.answer && present().length && make('span', { textContent: 'Everyone is done' })
   ].filter(Boolean))
 }
 function sizes() {
@@ -371,6 +378,7 @@ function sizes() {
 
 let tick = 0
 function draw() {
+  if (how !== 'flat') return
   moveCat(tick)
   for (const r of rooms) {
     if (!r.dots || !r.view.clientWidth) continue
@@ -402,7 +410,53 @@ function draw() {
   }
 }
 
+// ---- Flat, or in 3D ----
+
+let how = 'flat', world = null, lost = 0
+const onto = (canvas, fn) => { g = canvas; fn() }
+/** The office in 3D draws everyone the way they look here. */
+const help = {
+  person, hash, mix, SHIRTS, stateOf, says, go, calm, colors: () => C,
+  screen: (on, x, y, w, h, a, kind, t) => onto(on, () => screen(x, y, w, h, a, kind, t)),
+  sky: (on, w, h, t) => onto(on, () => sky(1, 1, w - 2, h - 2, t)),
+  bubble: (on, sign, color) => onto(on, () => bubble(0, 0, sign, color, 0)),
+  // The graphics card was taken away, for example when the computer slept. When it happens again soon, it stays flat.
+  lost: () => { const again = Date.now() - lost < 60_000; lost = Date.now(); void show('flat').then(() => again || show('3d')) }
+}
+async function show(next) {
+  if (next === how) return
+  how = next
+  for (const b of $('how').children) b.setAttribute('aria-pressed', b.dataset.how === how)
+  world?.close()
+  world = null
+  document.body.classList.toggle('in3d', how === '3d')
+  $('office').hidden = how === '3d'
+  $('world').hidden = how === 'flat'
+  if (how === '3d') {
+    try {
+      const { open } = await import(new URL('world.js', location.href))
+      // Someone changed their mind while it was loading.
+      if (how !== '3d' || world) return
+      world = open($('world'), help)
+    } catch (e) {
+      console.warn(e)
+      claudus.toast('This computer can\'t draw the office in 3D.')
+      return show('flat')
+    }
+  }
+  build.key = ''
+  build()
+}
+$('how').onclick = (e) => {
+  const next = e.target.dataset.how
+  if (!next) return
+  void show(next)
+  claudus.save({ how: next }).catch(() => {})
+}
+for (const b of $('how').children) b.setAttribute('aria-pressed', b.dataset.how === how)
+
 colors()
+claudus.load().then((kept) => show(kept?.how === '3d' ? '3d' : 'flat')).catch(() => {})
 claudus.on('agents', (all) => {
   agents = all.filter((a) => a.group !== 'ended')
   for (const a of agents) {
@@ -411,7 +465,7 @@ claudus.on('agents', (all) => {
   }
   build()
 }).catch((e) => { $('count').textContent = e.message })
-claudus.on('theme', () => { colors(); draw() })
+claudus.on('theme', () => { colors(); draw(); world?.theme() })
 new ResizeObserver(sizes).observe(document.body)
 // Nothing is drawn while nobody can see it.
 setInterval(() => {

@@ -136,7 +136,7 @@ export function keepPlace(): () => void {
     go()
   }
 }
-watch([() => state.overlay, () => state.opening, () => state.toast, gripping, onScreen], () => void place(), { flush: 'post' })
+watch([() => state.overlay, () => state.opening, () => state.toast, () => state.large, gripping, onScreen], () => void place(), { flush: 'post' })
 
 /** The keyboard goes back to the page once what lies over it is gone. */
 let returns = false

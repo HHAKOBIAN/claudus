@@ -59,6 +59,7 @@ function putOnTop(d?: Doc): void {
 }
 export function activate(d: Doc): void {
   putOnTop(d)
+  state.large = false
   if (d.web || d.root === root.value) state.front = 'file'
 }
 

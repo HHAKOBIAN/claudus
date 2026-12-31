@@ -42,6 +42,8 @@ const paths = {
   layout: 'M2.5 3.5h11v9h-11zM6 3.5v9M6 8h7.5',
   window: 'M6 6h7.5v7.5H6zM3.5 10.5h-1v-8h8v1M6 8.5h7.5',
   keyboard: 'M1.8 4.5h12.4v7H1.8zM4 7h.01M6.7 7h.01M9.3 7h.01M12 7h.01M5 9.3h6',
+  grow: 'M9.5 3h3.5v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4',
+  shrink: 'M13 6.5H9.5V3M9.5 6.5L13.5 2.5M3 9.5h3.5V13M6.5 9.5l-4 4',
   save: 'M8 2.5v7.5M5 7.2l3 3 3-3M3 11v2.5h10V11',
   copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
   warn: 'M8 3l5.5 10h-11zM8 7v3M8 11.8h.01'

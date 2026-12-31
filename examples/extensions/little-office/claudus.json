@@ -1,8 +1,8 @@
 {
   "id": "little-office",
   "name": "Little office",
-  "version": "1.0.0",
-  "description": "Every agent is a person at a desk. Who needs you turns around and raises a hand, subagents share a bench, and the cat keeps company.",
+  "version": "1.1.0",
+  "description": "Every agent is a person at a desk. Who needs you turns around and raises a hand, subagents work next to them, and the cat keeps company. Flat, or in 3D, where they bring each other their work.",
   "author": "Claudus",
   "permissions": ["agents", "activity"],
   "panels": [{ "title": "Office", "page": "office.html" }]

@@ -124,7 +124,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Settings are in tabs: general, look, code, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
 - **Themes in the colors of your stack**: 21 languages and 11 frameworks in the colors of their logos, dark and light. Choose **Project** under **Settings**, **Look**, and each project gets the colors of what it is made with, so you see at once where you are. Dracula, Nord, Catppuccin, Tokyo Night, Gruvbox, Solarized and more are there too.
 - **Your VS Code theme** comes along with one click, also from Cursor, Windsurf and VSCodium. Claudus finds the themes that are on your computer.
-- **Little office**, next to Files and Changes: every agent is a person at a desk. Who needs you turns around and raises a hand, subagents share a bench, and the cat keeps company. Click someone to open the chat. One switch turns it off.
+- **Little office**, next to Files and Changes: every agent is a person at a desk, with a room for each project. Who needs you turns around and raises a hand, and the cat keeps company. Click someone to open the chat. One switch turns it off.
+- **The office in 3D**: subagents come in and sit down at the round table of their agent. The agent brings them their task, and they bring back what they found. Who needs you stands in front of your desk, and new answers lie on it. Drag to turn it, scroll to come closer, and make the panel large with ⌥⇧⌘E.
 - Text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
@@ -157,6 +158,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Go to the address of the page | ⌥⇧⌘G | Alt+Shift+G |
 | Back, forward | ⌘[, ⌘] | Alt+←, Alt+→ |
 | Little office | ⌥⇧⌘D | Alt+Shift+D |
+| Make the panel of an extension large, or small again | ⌥⇧⌘E | Alt+Z |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
 | Next part of the window | F6 | F6 |
@@ -234,7 +236,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 ## How it is built
 
-Electron, Vue, Monaco, xterm.js and node-pty.
+Electron, Vue, Monaco, xterm.js, node-pty and three.js.
 
 - `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). Web pages in tabs are views of their own, with their own storage and no preload script (`web.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.

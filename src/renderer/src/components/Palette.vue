@@ -50,6 +50,7 @@ const app = computed<Item[]>(() => {
     ['next', 'Next agent that needs you', [needsYou.value.length && `${needsYou.value.length} waiting`, answers.value.length && `${answers.value.length} with a new answer`].filter(Boolean).join(', '), needsYou.value.length + answers.value.length > 0],
     ['end-chat', 'Mark this chat as ended', 'The conversation is kept', !!selected.value && bucketOf(selected.value) === 'ready'],
     ['changes', 'Review changes', state.git.changes.length || !state.git.committed ? `${state.git.changes.length} changed files` : `${state.git.committed.files} committed files`, !!state.git.changes.length || !!state.git.committed],
+    ['large', state.large ? 'Make the panel small again' : 'Make the panel large', 'Over the chat, until you open something there', state.showFiles && state.sideTab.startsWith('ext:')],
     ['terminal', 'Terminal', 'Show or hide the terminal of this folder', !!root.value],
     ['extensions', 'Extensions', 'Tools and skills for Claude, themes, panels'],
     ['settings', 'Settings', 'Theme, text size, shortcuts, notifications'],

@@ -66,6 +66,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['previous-tab', 'Previous tab', 'Ctrl+Shift+Tab', 'Ctrl+Shift+Tab'],
     ['files', 'Show or hide the file panel', 'Cmd+E', 'Ctrl+Shift+E'],
     ['changes', 'Review the changes', 'Shift+Cmd+D', 'Ctrl+Shift+D'],
+    ['large', 'Make the panel of an extension large, or small again', 'Alt+Shift+Cmd+E', 'Alt+Z'],
     ['diff', 'Show the changes in the open file', 'Shift+Cmd+C', 'Alt+D'],
     ['look', 'Formatted, or as text', 'Shift+Cmd+V', 'Alt+V'],
     ['place', 'Choose where files open', 'Alt+Cmd+P', 'Alt+P']

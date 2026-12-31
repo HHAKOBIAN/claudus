@@ -32,7 +32,8 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>Markdown files open formatted. Switch to Text at the top to edit them.</li>
       <li>Drop files, images and videos on the chat, or paste them. Claude can't watch videos, so it gets pictures of the moments where something changes, and what is said as text once you set that up in the settings.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
-      <li>Office, next to Files and Changes, shows every agent as a person at a desk. Click one to open its chat. You can turn it off with the button at its right.</li>
+      <li>Office, next to Files and Changes, shows every agent as a person at a desk: those of this project, or all of them, just like the list on the left. Click one to open its chat. You can turn it off with the button at its right.</li>
+      <li>In its 3D view, a white sheet is a task for a subagent, a green one a result, a blue one a message, and a yellow one is from you.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>
       <li>For a big task, Claude can ask whether subagents should share the work. That is faster and uses more of your plan. You can turn this off in the settings.</li>

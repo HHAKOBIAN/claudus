@@ -226,6 +226,7 @@ export function newChat({ prompt, root: from, account: who, ...rest }: Partial<N
   const at = projectOf(from ?? root.value ?? state.folders[0] ?? state.sessions[0]?.cwd ?? '')
   if (!at) return void pickFolder()
   openFolder(at)
+  state.large = false
   forgetPicks()
   pickAccount(who)
   pick(Object.fromEntries(Object.entries(rest).filter(([, v]) => v)))

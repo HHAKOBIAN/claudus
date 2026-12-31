@@ -6,6 +6,8 @@ export interface Doing {
   /** What Claude has counted of it, such as 5 of 8. */
   done?: number
   total?: number
+  /** The last message to one of its subagents in this turn. id tells two of them apart. */
+  told?: { to: string; id: string }
 }
 /** How a turn ended. stopped: by the person. failed: Claude Code could not go on. */
 export interface Outcome { text: string; how: 'answered' | 'failed' | 'stopped' }
@@ -55,10 +57,12 @@ export function doingIn({ items, todos, ask }: Pick<Chat, 'items' | 'todos' | 'a
     const line = said?.kind === 'claude' ? said.text.trim().split('\n').findLast((l) => /\?\W*$/.test(l)) : undefined
     return line ? { text: bare(line) } : undefined
   }
+  const sent = now.findLast((i) => i.kind === 'tool' && i.tool.to)
+  const told = sent?.kind === 'tool' ? { told: { to: sent.tool.to!, id: sent.id } } : {}
   const task = todos.find((t) => t.state === 'in_progress')
-  if (task) return { text: short(task.text), ...(task.steps ? { done: task.steps.done, total: task.steps.total } : {}) }
+  if (task) return { text: short(task.text), ...(task.steps ? { done: task.steps.done, total: task.steps.total } : {}), ...told }
   const last = now.findLast((i) => i.kind === 'tool')
-  return last?.kind === 'tool' ? { text: step(last.tool, false) } : undefined
+  return last?.kind === 'tool' ? { text: step(last.tool, false), ...told } : undefined
 }
 
 /** What there is to say about the turn that is over. */

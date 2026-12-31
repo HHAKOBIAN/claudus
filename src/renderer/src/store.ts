@@ -75,6 +75,8 @@ export const state = reactive({
   showFiles: true,
   /** 'files', 'changes' or 'ext:<id>:<number>' for a panel of an extension. */
   sideTab: 'files',
+  /** The panel of an extension covers the chat, until something is opened there. */
+  large: false,
   /** An earlier conversation that was opened to read or continue. */
   past: null as Session | null,
   repo: NO_REPO as RepoStatus,
@@ -143,6 +145,8 @@ export const listOrder = ref<string[]>([])
 export const subsOf = (s: Session): Subagent[] => state.subagents[s.sessionId ?? ''] ?? []
 /** Where the list shows a chat. */
 export const groupIn = (s: Session): Bucket => groupOf(s, subsOf(s))
+/** What is asked for is in the chat or the file, and the large panel would cover it. */
+watch(() => [state.selected, state.subagent, state.front, state.activeExtra, state.folder, state.sideTab, state.showFiles], () => { state.large = false })
 export const needsYou = computed(() => listed.value.filter((s) => groupIn(s) === 'needs'))
 /** Finished, and nobody has looked at the answer yet. */
 export const answers = computed(() => listed.value.filter((s) => s.unread && groupIn(s) === 'ready'))
@@ -175,6 +179,7 @@ export function select(key: string): void {
   const s = state.sessions.find((x) => keyOf(x) === key)
   if (!s) return
   state.front = 'chat'
+  state.large = false
   state.selected = key
   state.subagent = ''
   state.activeExtra = null

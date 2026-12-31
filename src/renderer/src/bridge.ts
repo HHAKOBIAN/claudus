@@ -7,7 +7,7 @@ import { newChat } from './chat'
 import { openFile } from './docs'
 import { theme } from './settings'
 import { toConversation } from './mention'
-import { groupIn, openSubagent, root, select, state, subsOf, toast } from './store'
+import { groupIn, listed, openSubagent, root, select, state, subsOf, toast } from './store'
 
 /** The open pages of extensions, which hear what another page of theirs keeps. */
 const pages = new Set<{ id: string; saved: (value: unknown) => void }>()
@@ -27,14 +27,16 @@ const folder = (): string => {
   return root.value
 }
 /** full: also what they do, which a panel has to ask for by itself. */
-const agents = (full: boolean): object[] =>
-  state.sessions.map((s) => ({
-    id: keyOf(s), name: displayName(s), group: groupIn(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt,
+const agents = (full: boolean): object[] => {
+  const shown = new Set(listed.value)
+  return state.sessions.map((s) => ({
+    id: keyOf(s), name: displayName(s), group: groupIn(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt, shown: shown.has(s),
     ...(full ? {
       doing: s.doing?.text ?? null, done: s.doing?.done ?? null, total: s.doing?.total ?? null, unread: !!s.unread, failed: s.state === 'failed' || !!s.unread?.failed,
-      subagents: subsOf(s).map(({ id, parent, name, working }) => ({ id, parent, name, working }))
+      told: s.doing?.told ?? null, subagents: subsOf(s).map(({ id, parent, name, working }) => ({ id, parent, name, working }))
     } : {})
   }))
+}
 const changes = (): object => ({ folder: root.value, branch: state.git.branch, files: state.git.changes.map((c) => ({ ...c })) })
 
 /** Everything a panel can ask for. Nothing here starts Claude: the person always presses Enter or Start. */

@@ -6,9 +6,33 @@
     <link rel="stylesheet" href="/claudus.css" />
     <style>
       body { padding: 0 0 12px; }
-      header { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 8px 12px; font-size: 12px; color: var(--dim); }
-      header button { min-height: 0; padding: 0; background: none; font-size: 12px; font-weight: 600; color: var(--needs); }
-      header button:hover { background: none; text-decoration: underline; }
+      header { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px 7px 12px; font-size: 12px; color: var(--dim); }
+      #count { display: flex; flex-wrap: wrap; gap: 2px 10px; flex: 1; padding-top: 2px; }
+      #count button { min-height: 0; padding: 0; background: none; font-size: 12px; font-weight: 600; color: var(--needs); }
+      #count button:hover { background: none; text-decoration: underline; }
+      #how { display: flex; flex: none; padding: 2px; border-radius: 7px; background: var(--raised); }
+      #how button { min-height: 0; padding: 1px 8px; border-radius: 5px; background: none; font-size: 12px; line-height: 18px; color: var(--dim); }
+      #how button:hover { color: var(--strong); }
+      #how [aria-pressed='true'] { background: color-mix(in srgb, var(--raised) 82%, var(--strong)); color: var(--strong); }
+      [hidden] { display: none !important; }
+      .in3d { display: flex; flex-direction: column; height: 100vh; padding: 0; overflow: hidden; }
+      #world { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+      #world canvas { inset: 0; width: 100%; height: 100%; image-rendering: auto; cursor: grab; touch-action: none; }
+      #world canvas:focus-visible { outline-offset: -3px; }
+      .tags { position: absolute; inset: 0; pointer-events: none; }
+      .tags button { position: absolute; top: 0; left: 0; min-height: 0; max-width: 150px; padding: 2px 7px 3px; border-radius: 7px; background: color-mix(in srgb, var(--panel) 86%, transparent); font-weight: 400; line-height: 14px; text-align: center; transition: opacity .15s; }
+      .tags button:hover, .tags .over { z-index: 2; max-width: 240px; background: var(--raised); }
+      .tags b, .tags span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+      .tags b { color: var(--strong); font-weight: 600; }
+      .tags span { color: var(--dim); font-size: 10.5px; }
+      .tags .needs span, .tags .failed span { color: var(--needs); }
+      .tags .answer span { color: var(--green); }
+      .tags .helper b { color: var(--text); font-weight: 500; }
+      .tags .rest:not(.over) span, .tags .sleep:not(.over) span, .tags .helper:not(.over) span { display: none; }
+      .short button:not(.over) { max-width: 104px; padding: 1px 5px 2px; line-height: 12px; }
+      .short button:not(.over) b { font-size: 10px; }
+      .short button:not(.over) span { display: none; }
+      .fit { position: absolute; right: 8px; bottom: 8px; box-shadow: 0 2px 10px #0004; }
       h2 { margin: 0; padding: 4px 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       section { margin-bottom: 8px; }
       .room { position: relative; overflow: hidden; }
@@ -31,8 +55,14 @@
     </style>
   </head>
   <body>
-    <header id="count" aria-live="polite"></header>
+    <header>
+      <div id="count" aria-live="polite"></div>
+      <div id="how" role="group" aria-label="How the office looks">
+        <button data-how="flat">Flat</button><button data-how="3d">3D</button>
+      </div>
+    </header>
     <main id="office"></main>
+    <main id="world" hidden></main>
     <p id="empty" hidden>Nobody is here yet. Start a chat, and someone sits down at this desk.</p>
     <script src="people.js"></script>
     <script src="office.js"></script>

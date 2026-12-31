@@ -162,7 +162,7 @@ Claudus provides both files, so don't create them:
 
 Your own scripts, styles and images load with a relative address, such as `<script src="panel.js"></script>`.
 
-Panels are narrow, often around 260 pixels. Put names of files and agents on the page with `textContent`, not `innerHTML`: they can contain anything.
+Panels are narrow, often around 260 pixels, until someone makes them large with the button at the top. Put names of files and agents on the page with `textContent`, not `innerHTML`: they can contain anything.
 
 ### What a panel can do
 
@@ -170,7 +170,7 @@ Every call returns a promise. It fails with a clear message if something is not 
 
 | Call | Permission | What it does |
 | :- | :- | :- |
-| `claudus.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt }`. `group` is `needs`, `working`, `ready` or `ended`. With `activity`, each also has `doing` (a few words), `done` and `total` (its tasks, such as 5 of 8), `unread`, `failed`, and `subagents`, a list of `{ id, parent, name, working }`. |
+| `claudus.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt, shown }`. `group` is `needs`, `working`, `ready` or `ended`. `shown` is false for an agent of another project while the list shows only this one, so leave it out too. With `activity`, each also has `doing` (a few words), `done` and `total` (its tasks, such as 5 of 8), `unread`, `failed`, `subagents`, a list of `{ id, parent, name, working }`, and `told`, the last message to one of them in this turn: `{ to, id }`, or null. |
 | `claudus.openAgent(id, subagent)` | `agents` | Shows this chat, or one of its subagents |
 | `claudus.changes()` | `files` | `{ folder, branch, files }` of the folder on screen. Each file has `path`, `status` (`M` edited, `A` or `?` new, `D` deleted), `added` and `removed`. |
 | `claudus.files()` | `files` | Paths of all files in that folder, without those git ignores |
@@ -237,5 +237,5 @@ Claudus's repository has these in `examples/extensions`:
 - `language-themes`, `framework-themes`: themes that also color code, and fit projects
 - `well-known-themes`: Dracula, Nord, Catppuccin and others, with the licenses of their makers
 - `everyday-prompts`: commands and templates
-- `little-office`: a panel that draws every agent at a desk, in the colors of the theme. It is a part of Claudus and on from the start. **Edit a copy** on its page gives you one to change, and removing that brings the original back.
+- `little-office`: a panel that draws every agent at a desk, in the colors of the theme, flat or in 3D. It is a part of Claudus and on from the start. **Edit a copy** on its page gives you one to change, and removing that brings the original back.
 - `review-checklist`: a panel that lists changed files, remembers which you reviewed, and writes a question for Claude, with a settings page
