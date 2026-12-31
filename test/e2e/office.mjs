@@ -1,32 +1,29 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { changeList } from '../fake-list.mjs'
-import { open } from './world.mjs'
+import { mac, open } from './world.mjs'
 
-const w = await open('office')
+const ID = 'little-office'
+// Someone added it with an earlier Claudus, when it was not a part of it yet.
+const w = await open('office', { env: (at) => { cpSync(`examples/extensions/${ID}`, at(`profile/extensions/${ID}`), { recursive: true }); return {} } })
 const { app, page, step, until, agent, menu, shot, at, repo, state, refresh, write } = w
+const own = (file = '') => at(`profile/extensions/${ID}/${file}`)
 const NODE = '44444444-0000-4000-8000-000000000000'
 const office = page.frameLocator('iframe[title^="Office"]')
 const frame = () => page.frames().find((f) => f.url().startsWith('ext://little-office/'))
 const desk = (name) => office.locator('.desk', { has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
 const change = (name, to) => changeList(state, (all) => all.map((s) => (s.name === name ? { ...s, ...to } : s)))
 const see = (what) => until(String(what), async () => { await refresh(); return what.isVisible() })
-const add = async (name) => {
-  await page.locator('dialog .card', { hasText: name }).click()
-  await page.locator('dialog .detail').getByRole('button', { name: 'Add', exact: true }).click()
-  await page.getByText(`${name} is on.`).waitFor()
-  await page.keyboard.press('Escape')
-}
+const tab = page.getByRole('tab', { name: 'Office' })
+const detail = page.locator('dialog .detail')
 
-await step('says what it sees, and puts everyone at a desk', async () => {
+await step('is there from the start, and puts everyone at a desk', async () => {
   await agent('Price currency').click()
-  await menu('extensions')
-  await page.locator('dialog .card', { hasText: 'Little office' }).click()
-  await page.getByText('See what each agent is doing right now, and its subagents').waitFor()
-  await page.getByRole('button', { name: 'Back' }).click()
-  await add('Little office')
-  await page.getByRole('tab', { name: 'Office' }).click()
+  await tab.waitFor()
+  // The copy from before is the same, so the one of Claudus takes its place.
+  assert.equal(existsSync(own()), false)
+  await page.keyboard.press(mac ? 'Alt+Shift+Meta+d' : 'Alt+Shift+d')
   await office.getByRole('heading', { name: 'shop-api' }).waitFor()
   await desk('Fix flaky checkout test').getByText('Run: npm test -- checkout').waitFor()
   await desk('Notes').getByText('Ready').waitFor()
@@ -62,6 +59,35 @@ await step('follows what happens', async () => {
   await see(desk('Upgrade to Node 24').getByText('Has an answer for you'))
   await office.getByText('1 new answer').waitFor()
   await shot('office-answer')
+})
+await step('can be turned off, and changed in a copy', async () => {
+  await page.getByRole('button', { name: 'Manage Little office' }).click()
+  await detail.getByText('Part of Claudus').waitFor()
+  assert.equal(await detail.getByRole('button', { name: 'Remove' }).count(), 0)
+  await shot('office-manage')
+  const power = page.getByRole('switch', { name: 'Turn Little office on or off' })
+  await power.click()
+  await until('its tab is gone', async () => (await tab.count()) === 0)
+  assert.equal(JSON.parse(readFileSync(at('profile/extensions.json'), 'utf8'))[ID].enabled, false)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('tab', { name: 'Yours' }).click()
+  await page.locator('dialog').getByRole('heading', { name: 'Part of Claudus' }).waitFor()
+  assert.equal(await page.locator('dialog').getByRole('heading', { name: 'For Claudus' }).count(), 0)
+  await power.click()
+  await tab.waitFor()
+  await page.locator('dialog article', { hasText: 'Little office' }).getByRole('button').click()
+  await detail.getByRole('button', { name: 'Edit a copy' }).click()
+  await until('the copy', () => existsSync(own('claudus.json')))
+  writeFileSync(own('claudus.json'), readFileSync(own('claudus.json'), 'utf8').replace('"Office"', '"Workshop"'))
+  await page.getByRole('tab', { name: 'Workshop' }).click()
+  await page.frameLocator('iframe[title^="Workshop"]').locator('.desk').first().waitFor()
+  await page.getByRole('button', { name: 'Manage Little office' }).click()
+  await detail.getByRole('button', { name: 'Remove' }).click()
+  await detail.getByRole('button', { name: 'Remove', exact: true }).click()
+  await page.getByText('Little office was moved to the trash. The one of Claudus is back.').waitFor()
+  await page.keyboard.press('Escape')
+  await tab.waitFor()
+  await agent('Price currency').click()
 })
 await step('keeps what they do from a panel that did not ask for it', async () => {
   mkdirSync(at('plain'))

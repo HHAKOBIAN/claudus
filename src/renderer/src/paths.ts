@@ -64,8 +64,8 @@ setInterval(() => {
   if (at && !document.hidden) offered.value.slice(-60).forEach((name) => want(at, name))
 }, 3000)
 
-/** The small menu of a path. */
-export const chosen = shallowRef<{ file: Found; at: DOMRect; own?: Own } | null>(null)
+/** The small menu of a path or a link. */
+export const chosen = shallowRef<{ file: Found; link?: undefined; at: DOMRect; own?: Own } | { link: string; file?: undefined; at: DOMRect; own?: undefined } | null>(null)
 /** What can have a window of its own: a folder, or the project of an agent. */
 interface Own { cwd: string; agent?: string }
 
@@ -94,6 +94,15 @@ export async function pathMenu(e: Event, name: string, own?: Own): Promise<void>
   await ready
   if (file) chosen.value = { file, at, own }
   else toast('It is not there any more.')
+}
+
+/** Copy a link, or choose where it opens. */
+export async function linkMenu(e: Event, link: string): Promise<void> {
+  e.preventDefault()
+  e.stopPropagation()
+  const { at, ready } = placeOf(e)
+  await ready
+  chosen.value = { link, at }
 }
 
 /** Text in this project, pictures, PDFs and pages open in a tab. For everything else there is the menu. */

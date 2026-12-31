@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { COMMANDS } from '../../shared/commands'
 import { families, PLANNER, type Model } from '../../shared/models'
-import { assigned, chordsOf, chordText, find, forTerminal, SHORTCUTS, type Press, type Shortcut } from '../../shared/shortcuts'
+import { assigned, chordsOf, chordText, find, forTerminal, IN_PAGES, SHORTCUTS, type Press, type Shortcut } from '../../shared/shortcuts'
 import { models } from './models'
 import { running, settings } from './settings'
 
@@ -12,13 +12,15 @@ export const modelKeys = computed<{ id: string; name: string; model: Model }[]>(
   families(models.value).map((f) => ({ id: `model:${f.versions[0].model.value === PLANNER ? PLANNER : f.name.toLowerCase()}`, name: f.name, model: f.versions[0].model })))
 
 const none = ['', ''] as const
+/** For what is a part of Claudus. */
+const OURS: Record<string, readonly [mac: string, other: string]> = { 'ext:little-office:panel:0': ['Alt+Shift+Cmd+D', 'Alt+Shift+D'] }
 /** What extensions added. A panel has its place in the list as its name, like the tab that shows it. */
 const added = computed<Shortcut[]>(() => running.value.flatMap(({ id, manifest: m }) => [
   ...m.panels.map((p, i) => ({ id: `ext:${id}:panel:${i}`, name: `Show the panel ${p.title}` })),
   ...m.commands.map((c) => ({ id: `ext:${id}:command:${c.title}`, name: c.title })),
   ...m.templates.map((t) => ({ id: `ext:${id}:template:${t.title}`, name: `New chat: ${t.title}` })),
   ...m.themes.map((t) => ({ id: `ext:${id}:theme:${t.name}`, name: `Theme ${t.name}` }))
-].map((a) => ({ ...a, id: a.id.slice(0, 200), group: m.name, keys: none }))))
+].map((a) => ({ ...a, id: a.id.slice(0, 200), group: m.name, keys: OURS[a.id] ?? none }))))
 
 export const CLAUDE_COMMANDS = 'Commands of Claude Code'
 /** Everything that can have a shortcut. */
@@ -64,6 +66,9 @@ function hold(e?: KeyboardEvent): void {
   if (mods + '1-9' === chord) wait = setTimeout(() => (holding.value = !recording.value), 350)
 }
 
+/** The shortcut that is being done was pressed in a web page. */
+export const fromPage = ref(false)
+
 /** The next keys are meant for the settings, which set a shortcut to them. */
 export const recording = ref(false)
 /** Goes on for as long as the keys are held. */
@@ -76,7 +81,8 @@ function keeps(at: Element | null, id: string, chord: string): boolean {
   return !!at?.closest('.xterm') && forTerminal(chord, MAC)
 }
 
-export function startKeys(act: (id: string, n: number) => void): void {
+/** back: for the web page that gave its keyboard away. taken: something here uses it now. */
+export function startKeys(act: (id: string, n: number) => void, back: (taken: boolean) => void): void {
   readLayout()
   addEventListener('focus', readLayout)
   // Letting go of Alt shows the menu on Linux and Windows, but not when it was part of a shortcut.
@@ -101,7 +107,17 @@ export function startKeys(act: (id: string, n: number) => void): void {
   }, true)
   // Keys pressed in the panel of an extension, or in a page or a PDF, never get here. The main process sends these.
   watch(keys, (all) => {
-    void window.api.setKeys([...all.values()].flatMap((c) => (c.endsWith('1-9') ? [...'123456789'].map((d) => c.slice(0, -3) + d) : [c])))
+    const each = (chords: string[]): string[] => chords.flatMap((c) => (c.endsWith('1-9') ? [...'123456789'].map((d) => c.slice(0, -3) + d) : [c]))
+    void window.api.setKeys(each([...all.values()]), each([...all].filter(([id]) => IN_PAGES.has(id)).map(([, c]) => c)))
   }, { immediate: true })
-  window.api.onKey((chord) => { const hit = find(keys.value, [chord]); if (hit) act(hit.id, hit.n) })
+  window.api.onKey((chord, web) => {
+    const hit = find(keys.value, [chord])
+    if (!hit) return
+    if (web) (document.activeElement as HTMLElement | null)?.blur()
+    fromPage.value = !!web
+    act(hit.id, hit.n)
+    fromPage.value = false
+    // The page gave the keyboard away for this. If nothing here took it, the page goes on with it.
+    if (web) setTimeout(() => back(document.activeElement !== document.body), 150)
+  })
 }

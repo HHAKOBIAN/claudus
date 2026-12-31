@@ -38,15 +38,16 @@ function start({ prompt, model, effort, permissionMode }: Template): void {
     <header>
       <div class="grow">
         <h3>{{ m?.name ?? info?.id }}</h3>
-        <p v-if="m" class="dim">{{ preview?.replaces ? `Version ${m.version}, replaces ${preview.replaces}` : `Version ${m.version}` }}{{ m.author ? `, by ${m.author}` : '' }}</p>
+        <p v-if="m && info?.builtIn" class="dim">Part of Claudus</p>
+        <p v-else-if="m" class="dim">{{ preview?.replaces ? `Version ${m.version}, replaces ${preview.replaces}` : `Version ${m.version}` }}{{ m.author ? `, by ${m.author}` : '' }}</p>
       </div>
       <button v-if="preview || !info" class="btn primary" :disabled="!!busy" @click="$emit('install')">{{ preview?.replaces ? 'Update' : 'Add' }}</button>
       <template v-else>
         <template v-if="sure"><span>Move it to the trash?</span><button class="btn danger" :disabled="!!busy" @click="$emit('remove')">Remove</button><button class="btn" @click="sure = false">Keep</button></template>
         <template v-else>
-        <button class="btn quiet" @click="$emit('edit')">Edit</button>
+        <button class="btn quiet" :title="info.builtIn ? 'Makes a copy for you to change. Removing it brings this one back.' : undefined" @click="$emit('edit')">{{ info.builtIn ? 'Edit a copy' : 'Edit' }}</button>
         <button v-if="info.source" class="btn quiet" :disabled="!!busy" :title="info.source" @click="$emit('update')">{{ busy === info.id ? 'Checking…' : 'Update' }}</button>
-        <button class="btn quiet" :disabled="!!busy" @click="sure = true">Remove</button>
+        <button v-if="!info.builtIn" class="btn quiet" :disabled="!!busy" @click="sure = true">Remove</button>
         <button v-if="info.asks.length" class="btn primary" :disabled="!!busy" @click="$emit('enable', true)">Allow and turn on</button>
         <input v-else-if="m" type="checkbox" class="switch" role="switch" :aria-label="`Turn ${m.name} on or off`" :checked="info.on" :disabled="!!busy" @click.prevent="$emit('enable', !info.on)" />
         </template>

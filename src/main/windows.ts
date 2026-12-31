@@ -3,6 +3,7 @@ import { statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beside } from '../shared/place'
 import { chordsOf } from '../shared/shortcuts'
+import { clean, type Kept } from '../shared/web'
 import { isInside } from './roots'
 import { get as settings } from './settings'
 import { inUserData, readJson, writeJson } from './store'
@@ -21,8 +22,12 @@ export interface Win {
   unsaved: number
   /** Its shortcuts, for keys that are pressed in a frame. */
   keys: ReadonlySet<string>
+  /** Those that also work in a web page. The page keeps the others, such as the one that makes a text bold there. */
+  pageKeys: ReadonlySet<string>
+  /** The web pages in its tabs, for the next start. */
+  web: Kept[]
 }
-export type Start = Partial<Pick<Win, 'folder' | 'only' | 'agent'>> & { bounds?: Rectangle; maximized?: boolean }
+export type Start = Partial<Pick<Win, 'folder' | 'only' | 'agent' | 'web'>> & { bounds?: Rectangle; maximized?: boolean }
 
 const mac = process.platform === 'darwin'
 /** The one that was used last comes first. */
@@ -67,7 +72,7 @@ let frozen = false
 export function remember(): void {
   const list = here()
   if (frozen || !list.length) return
-  writeJson(file(), list.reverse().map(({ win, folder, only }) => ({ folder, only, bounds: win.getNormalBounds(), maximized: win.isMaximized() })))
+  writeJson(file(), list.reverse().map(({ win, folder, only, web }) => ({ folder, only, web, bounds: win.getNormalBounds(), maximized: win.isMaximized() })))
 }
 export function freeze(on: boolean): void {
   if (on) remember()
@@ -82,15 +87,20 @@ export function remembered(): Start[] {
       folder: typeof v.folder === 'string' && v.folder && statSync(v.folder, { throwIfNoEntry: false })?.isDirectory() ? v.folder : '',
       only: v.only === true,
       maximized: v.maximized === true,
+      web: (Array.isArray(v.web) ? v.web : []).flatMap((x: unknown) => {
+        const { url, title, top } = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+        const at = typeof url === 'string' && clean(url)
+        return at ? [{ url: at, title: typeof title === 'string' ? title.slice(0, 300) : '', top: top === true }] : []
+      }).slice(0, 40),
       bounds: [b.x, b.y, b.width, b.height].every(Number.isInteger) ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined
     }
   })
-  const projects = list.filter((w) => w.folder)
-  return projects.length ? projects : list.slice(-1)
+  const used = list.filter((w) => w.folder || w.web?.length)
+  return used.length ? used : list.slice(-1)
 }
 
 /** The PDF reader that is a part of Chromium. */
-const READER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'
+export const READER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'
 /** Whether a frame may go there. What it shows now decides that, and an empty one was just made by Claudus. */
 export function staysIn(from: string, to: string): boolean {
   const host = (url: string): string => /^view:\/\/([^/]+)\//.exec(url)?.[1] ?? ''
@@ -112,6 +122,21 @@ function placeFor(bounds?: Rectangle): Partial<Rectangle> {
   return beside(before, screen.getDisplayMatching(before).workArea, LEAST)
 }
 
+/** Asks take about each shortcut that is pressed there. It says whether it was one, and then nobody else gets it. */
+export function hears(there: WebContents, take: (chord: string) => boolean): void {
+  let alt = false
+  there.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') {
+      // Letting go of Alt would show the menu.
+      if (i.key === 'Alt' && alt) e.preventDefault()
+      return
+    }
+    const taken = chordsOf({ key: i.key, code: i.code, ctrl: i.control, alt: i.alt, shift: i.shift, cmd: i.meta }).some(take)
+    alt = taken && i.alt
+    if (taken) e.preventDefault()
+  })
+}
+
 export interface Hooks {
   url: string
   /** Its page is there, for the first time or again. */
@@ -119,7 +144,7 @@ export interface Hooks {
   mayClose: (w: Win) => boolean
   closed: (w: Win) => void
 }
-export function create({ folder = '', only = settings().only, agent = '', bounds, maximized }: Start, hooks: Hooks): Win {
+export function create({ folder = '', only = settings().only, agent = '', web = [], bounds, maximized }: Start, hooks: Hooks): Win {
   const win = new BrowserWindow({
     ...placeFor(bounds), minWidth: LEAST.width, minHeight: LEAST.height,
     backgroundColor: settings().background,
@@ -131,12 +156,13 @@ export function create({ folder = '', only = settings().only, agent = '', bounds
     ...(process.platform === 'linux' ? { icon: join(app.getAppPath(), 'build/icon.png') } : {}),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, spellcheck: false }
   })
-  const w: Win = { id: win.webContents.id, win, folder, only, agent, unsaved: 0, keys: new Set() }
+  const w: Win = { id: win.webContents.id, win, folder, only, agent, unsaved: 0, keys: new Set(), pageKeys: new Set(), web }
   open.unshift(w)
   if (maximized) win.maximize()
   // Claudus itself opens nothing this way. It is a page or a PDF in a tab, so the person decides whether to go there.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) send(w, 'link', url)
+    const to = clean(url)
+    if (to) send(w, 'link', to)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -144,23 +170,15 @@ export function create({ folder = '', only = settings().only, agent = '', bounds
   win.webContents.on('will-frame-navigate', (e) => {
     if (e.isMainFrame || staysIn(e.frame?.url ?? '', e.url)) return
     e.preventDefault()
-    if (/^view:/.test(e.frame?.url ?? '') && /^https?:/i.test(e.url)) send(w, 'link', e.url)
+    const to = clean(e.url)
+    if (to && /^view:/.test(e.frame?.url ?? '')) send(w, 'link', to)
   })
   // The window hears its own keys, but none that are pressed in the panel of an extension, a page or a PDF.
-  let alt = false
-  win.webContents.on('before-input-event', (e, i) => {
+  hears(win.webContents, (chord) => {
     const frame = win.webContents.focusedFrame
-    if (!frame || frame === win.webContents.mainFrame) return
-    if (i.type !== 'keyDown') {
-      // Letting go of Alt would show the menu.
-      if (i.key === 'Alt' && alt) e.preventDefault()
-      return
-    }
-    const chord = chordsOf({ key: i.key, code: i.code, ctrl: i.control, alt: i.alt, shift: i.shift, cmd: i.meta }).find((c) => w.keys.has(c))
-    alt = !!chord && i.alt
-    if (!chord) return
-    e.preventDefault()
+    if (!frame || frame === win.webContents.mainFrame || !w.keys.has(chord)) return false
     send(w, 'key', chord)
+    return true
   })
   win.webContents.session.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
   win.webContents.on('did-finish-load', () => hooks.loaded(w))

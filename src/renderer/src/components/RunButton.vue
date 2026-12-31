@@ -4,6 +4,8 @@ import type { Stack, Task } from '../../../shared/stacks'
 import { tip } from '../keys'
 import { act, active, letClaudeFind, look, main, menu, runningAs, stacks, start, stop } from '../run'
 import { root } from '../store'
+import { inBrowser } from '../settings'
+import { here, servers, short } from '../web'
 import Icon, { type IconName } from './Icon.vue'
 import Menu from './Menu.vue'
 
@@ -15,7 +17,7 @@ const click = (): void => (active.value ? stop(active.value) : act('run'))
 const icon = (t: Task): IconName => (t.role === 'run' ? 'play' : t.role === 'test' || t.role === 'check' ? 'check' : t.role === 'install' ? 'down' : 'command')
 const shown = (s: Stack): Task[] => s.tasks.filter((t) => t.role !== 'more')
 const more = (s: Stack): Task[] => s.tasks.filter((t) => t.role === 'more')
-const link = (url: string): void => void window.api.openLink(url)
+const link = inBrowser
 </script>
 
 <template>
@@ -25,6 +27,7 @@ const link = (url: string): void => void window.api.openLink(url)
       <template #button="{ open }"><span class="arrow" :class="{ on: open }"><Icon name="down" /></span></template>
       <template #default="{ close }">
         <div class="tasks" @vue:mounted="look(true)">
+          <template v-if="servers.length"><button v-for="s in servers" :key="s" class="entry" @click="close(), here(s)"><Icon name="globe" /><strong>See {{ short(s) }}</strong><small>In a tab next to the chat</small></button><hr /></template>
           <section v-for="s in stacks" :key="s.dir + s.name">
             <h3>{{ s.name }}<span v-if="s.dir" class="dim">{{ s.dir }}</span></h3>
             <p v-if="s.missing" class="missing">{{ s.missing.name }} was not found on this computer. <button class="link" @click="link(s.missing.get)">Get {{ s.missing.name }}</button></p>

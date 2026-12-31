@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { BROWSERS, CLAUDE_EXTENSION, usualId, type Browser, type BrowserId } from '../shared/browsers'
+import { BROWSERS, CLAUDE_EXTENSION, usualId, type Browser, type BrowserChoice, type BrowserId } from '../shared/browsers'
 import { findProgram } from './env'
 import { get as settings } from './settings'
 
@@ -58,8 +58,10 @@ export async function list(): Promise<Browser[]> {
   return all.flat()
 }
 
+/** The browser for what doesn't open in a tab. Empty means the one of this computer. */
+export const usual = (chosen: BrowserChoice): BrowserId | '' => (chosen === 'claudus' ? '' : chosen)
 /** Opens a link of the web in the browser the person chose, or in the one of this computer. id: this one instead. */
-export async function openLink(link: string, id: BrowserId | '' = settings().browser): Promise<void> {
+export async function openLink(link: string, id: BrowserId | '' = usual(settings().browser)): Promise<void> {
   if (!/^https?:\/\//i.test(link) || !URL.canParse(link)) return
   const { href } = new URL(link)
   const path = id && id in PLACES ? await browserPath(id) : ''

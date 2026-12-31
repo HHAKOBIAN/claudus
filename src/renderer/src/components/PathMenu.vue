@@ -3,11 +3,13 @@ import { nextTick, ref, watch } from 'vue'
 import { opensHere } from '../../../shared/paths'
 import { chosen, openHere, savePath, showPath } from '../paths'
 import { copy } from '../snippets'
+import { inBrowser } from '../settings'
+import { here } from '../web'
 import { openWindow } from '../windows'
 import { FILE_MANAGER } from '../words'
 import Icon from './Icon.vue'
 
-/** Opens next to a path: copy it, show it in Finder, open it here, or save a copy of it somewhere else. */
+/** Opens next to a path: copy it, show it in Finder, open it here, or save a copy of it somewhere else. The same for a link. */
 const panel = ref<HTMLElement>()
 watch(chosen, async (now) => {
   if (!now) return panel.value?.hidePopover()
@@ -37,8 +39,14 @@ function key(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div ref="panel" popover class="menu path-menu" role="group" aria-label="This path" @toggle="toggled" @keydown="key">
-    <template v-if="chosen">
+  <div ref="panel" popover class="menu path-menu" role="group" :aria-label="chosen?.link ? 'This link' : 'This path'" @toggle="toggled" @keydown="key">
+    <template v-if="chosen?.link">
+      <p class="mono dim">{{ chosen.link }}</p>
+      <button class="entry" @click="here(chosen.link), close()"><Icon name="globe" /><strong>Open in a tab here</strong></button>
+      <button class="entry" @click="inBrowser(chosen.link), close()"><Icon name="out" /><strong>Open in your browser</strong></button>
+      <button class="entry" @click="copy(chosen.link), close()"><Icon name="copy" /><strong>Copy link</strong></button>
+    </template>
+    <template v-else-if="chosen?.file">
       <p class="mono dim">{{ chosen.file.path }}</p>
       <button v-if="chosen.own" class="entry" @click="openWindow(chosen.own.cwd, chosen.own.agent), close()"><Icon name="window" /><strong>Open in a new window</strong></button>
       <button class="entry" @click="copy(chosen.file.path), close()"><Icon name="copy" /><strong>Copy path</strong></button>

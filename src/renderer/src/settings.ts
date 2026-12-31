@@ -8,6 +8,12 @@ import { fail, project, root } from './store'
 export const settings = reactive<Settings>({ ...DEFAULTS })
 export const extensions = ref<ExtensionInfo[]>([])
 
+/**
+ * In the browser of the person, also when links open in a tab here. For what has to be downloaded, which a tab does not do,
+ * and for pages where the person is signed in with the browser.
+ */
+export const inBrowser = (url: string): void => void window.api.openLink(url, settings.browser === 'claudus' ? '' : settings.browser).catch(fail)
+
 /** Installed, turned on and working. */
 export const running = computed(() =>
   extensions.value.flatMap((e) => (e.on && e.manifest ? [{ ...e, manifest: e.manifest }] : []))

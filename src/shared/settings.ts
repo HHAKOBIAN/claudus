@@ -1,4 +1,4 @@
-import { BROWSERS, type BrowserId } from './browsers'
+import { BROWSERS, type BrowserChoice } from './browsers'
 import { isModel } from './models'
 import { cleanKeys } from './shortcuts'
 import { isLanguage, SPEECH_MODELS, type SpeechModelId, type SpeechUse } from './speech'
@@ -44,7 +44,7 @@ export interface Settings {
   /** New windows list only the agents of their project. */
   only: boolean
   /** Opens links. Empty means the one this computer uses. */
-  browser: BrowserId | ''
+  browser: BrowserChoice
   detail: Detail
   /** Claude's reasoning, as far as Claude Code gives a summary of it. */
   reasoning: boolean
@@ -119,7 +119,7 @@ export function cleanSettings(value: unknown): Settings {
     files: one(v.files, PLACES.map((p) => p.key), DEFAULTS.files),
     markdown: one(v.markdown, ['formatted', 'text'], DEFAULTS.markdown),
     openIn: one(v.openIn, Object.keys(OPEN_IN) as OpenIn[], DEFAULTS.openIn),
-    browser: one(v.browser, ['', ...BROWSERS.map((b) => b.id)], ''),
+    browser: one(v.browser, ['', 'claudus', ...BROWSERS.map((b) => b.id)], ''),
     speech: one(v.speech, ['ask', 'on', 'off'], DEFAULTS.speech),
     languages: Array.isArray(v.languages) ? [...new Set(v.languages.filter(isLanguage))].slice(0, 8) : [],
     speechModel: one(v.speechModel, SPEECH_MODELS.map((m) => m.id), ''),

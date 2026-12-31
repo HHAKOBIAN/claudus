@@ -94,7 +94,7 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
             <input type="checkbox" class="switch" role="switch" :checked="settings.only" @change="change({ only: on($event) }), state.only = on($event)" />
           </label>
             <h3 class="part">Browser for links</h3>
-            <BrowserPicker class="after" />
+            <BrowserPicker class="after" forget />
           <div class="field">
             <div><strong>Setup guide</strong><p class="dim">Goes through Claude Code, your sign-in, the look, tools and a check of your setup, step by step.</p></div>
             <button class="btn" @click="close(), state.overlay = 'setup'">Open the guide</button>

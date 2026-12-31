@@ -17,6 +17,8 @@ import { isInside } from './roots'
 import { starter } from './starter'
 import { inUserData, readJson, writeJson } from './store'
 
+/** They come with Claudus and are on from the start. Someone who changed one has a copy of it, which goes first. */
+const BUILT_IN = ['little-office']
 const SKIP = new Set(['.git', 'node_modules', '.DS_Store'])
 
 /** What the user agreed to. An extension that asks for more is off until they agree again. */
@@ -56,16 +58,17 @@ async function readManifest(folder: string): Promise<Manifest> {
 // ---- What is installed ----
 
 async function load(id: string): Promise<ExtensionInfo> {
-  const path = join(dir(), id)
+  const builtIn = BUILT_IN.includes(id) && !existsSync(join(dir(), id))
+  const path = join(builtIn ? examplesDir() : dir(), id)
   const entry = Object.hasOwn(entries(), id) ? entries()[id] : undefined
-  const info: ExtensionInfo = { id, path, on: false, asks: [], source: entry?.source, rev: '' }
+  const info: ExtensionInfo = { id, path, on: false, asks: [], builtIn, source: entry?.source, rev: '' }
   try {
     const manifest = await readManifest(path)
     if (manifest.id !== id) throw new Error(`The folder is named "${id}" but ${MANIFEST} says "${manifest.id}". They must match.`)
     const granted = Array.isArray(entry?.granted) ? entry.granted : []
     info.manifest = manifest
-    info.asks = manifest.permissions.filter((p) => !granted.includes(p))
-    info.on = !!entry?.enabled && !info.asks.length
+    info.asks = builtIn ? [] : manifest.permissions.filter((p) => !granted.includes(p))
+    info.on = (entry?.enabled ?? builtIn) && !info.asks.length
   } catch (e) {
     info.error = (e as Error).message
   }
@@ -85,9 +88,11 @@ async function stamps(folder: string, depth = 0): Promise<string[]> {
 }
 
 export async function list(): Promise<ExtensionInfo[]> {
+  await merged
   const found = await readdir(dir(), { withFileTypes: true }).catch(() => [])
-  const all = await Promise.all(found.filter((d) => d.isDirectory() && isExtensionId(d.name)).map(async (d) => {
-    const info = await load(d.name)
+  const ids = new Set([...found.filter((d) => d.isDirectory() && isExtensionId(d.name)).map((d) => d.name), ...BUILT_IN])
+  const all = await Promise.all([...ids].map(async (id) => {
+    const info = await load(id)
     return { ...info, rev: createHash('sha1').update((await stamps(info.path)).join('\n')).digest('hex').slice(0, 12) }
   }))
   return all.sort((a, b) => (a.manifest?.name ?? a.id).localeCompare(b.manifest?.name ?? b.id))
@@ -109,8 +114,9 @@ export async function enable(id: string, on: boolean): Promise<void> {
 }
 
 export async function remove(id: string): Promise<void> {
+  if ((await load(checkId(id))).builtIn) throw new Error('This is a part of Claudus. You can turn it off.')
   // The trash, because the user may have written this extension.
-  await shell.trashItem(join(dir(), checkId(id)))
+  await shell.trashItem(join(dir(), id))
   setEntry(id, undefined)
   await rm(dataFile(id), { force: true })
   changed()
@@ -218,9 +224,35 @@ export async function keepTheme(theme: Theme): Promise<string> {
   return `${id}/${theme.name}`
 }
 
-export async function pathOf(id: string): Promise<string> {
-  return (await load(checkId(id))).path
+/** Where to edit it. One that belongs to Claudus gets a copy for that, which then takes its place. */
+export async function edit(id: string): Promise<string> {
+  const { path, builtIn, manifest, on } = await load(checkId(id))
+  if (!builtIn) return path
+  // Moved there once it is whole, because it counts from then on.
+  const made = join(staging(), randomUUID())
+  await copyTree(path, made)
+  await rename(made, join(dir(), id))
+  setEntry(id, { enabled: on, granted: manifest?.permissions ?? [] })
+  changed()
+  return join(dir(), id)
 }
+
+/** Every file with what is in it. */
+async function contents(folder: string, at = ''): Promise<string[]> {
+  const all = await Promise.all((await readdir(join(folder, at), { withFileTypes: true })).filter((e) => !SKIP.has(e.name)).map(async (e) =>
+    e.isDirectory() ? contents(folder, join(at, e.name)) : [`${join(at, e.name)} ${createHash('sha1').update(await readFile(join(folder, at, e.name))).digest('hex')}`]))
+  return all.flat().sort()
+}
+/** It was added by hand before it became a part of Claudus. As long as nobody changed that copy, it is not needed, and would never be updated. */
+async function merge(): Promise<void> {
+  for (const id of BUILT_IN) {
+    const own = join(dir(), id)
+    if (!existsSync(own)) continue
+    const [mine, theirs] = await Promise.all([contents(own), contents(join(examplesDir(), id))])
+    if (mine.join('\n') === theirs.join('\n')) await rm(own, { recursive: true, force: true })
+  }
+}
+let merged: Promise<void> | undefined
 
 // ---- Data kept by panels ----
 
@@ -283,6 +315,7 @@ export function start(onChange: (all: ExtensionInfo[]) => void): void {
   notify = onChange
   void rm(staging(), { recursive: true, force: true })
   mkdirSync(dir(), { recursive: true })
+  merged = merge().catch(() => {})
   try {
     watchDir(dir(), { recursive: true }, changed).on('error', () => {})
   } catch {

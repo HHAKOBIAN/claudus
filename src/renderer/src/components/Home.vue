@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { displayName, keyOf, needText } from '../../../shared/sessions'
 import { account, signIn } from '../account'
+import { inBrowser } from '../settings'
 import { needsYou, select, state } from '../store'
 import { openProject } from '../windows'
 import logo from '../../../../build/icon.svg'
@@ -9,7 +10,7 @@ import Icon from './Icon.vue'
 
 const first = computed(() => state.loaded && !state.sessions.length)
 const needs = computed(() => (needsYou.value.length === 1 ? 'One agent needs you' : `${needsYou.value.length} agents need you`))
-const install = (): void => void window.api.openLink('https://code.claude.com/docs')
+const install = (): void => inBrowser('https://code.claude.com/docs')
 </script>
 
 <template>

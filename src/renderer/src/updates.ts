@@ -1,9 +1,10 @@
 import { computed, reactive } from 'vue'
 import { RELEASES, type Update } from '../../shared/updates'
+import { inBrowser } from './settings'
 import { message, toast } from './store'
 
 export const update = reactive<Update>({ phase: 'none', current: '', version: '', percent: 0, at: 0, error: '', able: false })
-export const releases = (): void => void window.api.openLink(RELEASES)
+export const releases = (): void => inBrowser(RELEASES)
 const page = { label: 'Open the download page', run: releases }
 
 /** One button for whatever comes next, or nothing. */

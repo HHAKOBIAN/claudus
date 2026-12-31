@@ -6,7 +6,7 @@ import { allow } from '../code'
 import { keyText } from '../keys'
 import { propose } from '../mention'
 import { installer, start } from '../run'
-import { change, settings } from '../settings'
+import { change, inBrowser, settings } from '../settings'
 import { fail, folderName, project, root } from '../store'
 
 /** What code looks like, and the tools of the project on screen. */
@@ -23,7 +23,7 @@ const READ: [Key, string, string][] = [
   ['blame', 'Who changed a line', 'Behind the line with the cursor: who, when and why, from git.'],
   ['map', 'Small map of the file', 'At its right side.']
 ]
-const link = (url: string): void => void window.api.openLink(url)
+const link = inBrowser
 const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 const set = (k: Key, v: boolean): Promise<void> => change({ [k]: v } as Partial<Settings>)
 

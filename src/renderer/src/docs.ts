@@ -1,13 +1,14 @@
-import { computed, reactive, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { PageRef } from '../../shared/pages'
 import { hasText, isFull, lookOf } from '../../shared/paths'
 import type { View } from '../../shared/types'
+import type { WebTab } from '../../shared/web'
 import { monaco } from './monaco'
-import { change, settings } from './settings'
+import { change, inBrowser, settings } from './settings'
 import { began, fail, message, root, state, toast } from './store'
 import { FILE_MANAGER } from './words'
 
-/** An open file, or a page of Claude. Models live outside Vue, which would slow them down. */
+/** An open file, a page of Claude or a website. Models live outside Vue, which would slow them down. */
 export interface Doc {
   key: string
   root: string
@@ -30,8 +31,10 @@ export interface Doc {
   fixed?: boolean
   /** The address of a page that Claude published. */
   page?: string
+  /** A website. It belongs to the window and not to a folder. */
+  web?: WebTab
 }
-export const nameOf = (d: Doc): string => (d.page ? d.path : d.path.split(/[\\/]/).pop()!)
+export const nameOf = (d: Doc): string => (d.page || d.web ? d.path : d.path.split(/[\\/]/).pop()!)
 
 interface Models { model: monaco.editor.ITextModel; original: monaco.editor.ITextModel; savedVersion: number }
 
@@ -39,15 +42,24 @@ export const docs = reactive([] as Doc[])
 export const models = new Map<string, Models>()
 const activeByRoot = reactive({} as Record<string, string | undefined>)
 
-export const tabs = computed(() => docs.filter((d) => d.root === root.value))
-export const active = computed(() => tabs.value.find((d) => d.key === activeByRoot[root.value ?? '']) ?? null)
+/** The website on top. It stays there when another agent is chosen, until the person goes to a file. */
+const webOnTop = ref('')
+export const tabs = computed(() => docs.filter((d) => d.web || d.root === root.value))
+export const active = computed(() => {
+  const by = (key?: string): Doc | undefined => tabs.value.find((d) => d.key === key)
+  return by(webOnTop.value) ?? by(activeByRoot[root.value ?? '']) ?? tabs.value.find((d) => d.web) ?? null
+})
 export const editorRef = shallowRef<monaco.editor.ICodeEditor | null>(null)
 export const dirtyCount = computed(() => docs.filter((d) => d.dirty).length)
 watch(dirtyCount, (n) => void window.api.setUnsaved(n))
 
+function putOnTop(d?: Doc): void {
+  webOnTop.value = d?.web ? d.key : ''
+  if (d && !d.web) activeByRoot[d.root] = d.key
+}
 export function activate(d: Doc): void {
-  activeByRoot[d.root] = d.key
-  if (d.root === root.value) state.front = 'file'
+  putOnTop(d)
+  if (d.web || d.root === root.value) state.front = 'file'
 }
 
 // ---- Where it is ----
@@ -137,7 +149,7 @@ export async function openPage(p: PageRef): Promise<void> {
     else docs.push({ key, root: at, path: p.title, hash: null, dirty: false, conflict: false, gone: false, diff: false, view, text: false, code: false, page: p.url })
     activate(docs.find((d) => d.key === key)!)
   } catch (e) {
-    toast(message(e), { label: 'Open on claude.ai', run: () => void window.api.openLink(p.url) })
+    toast(message(e), { label: 'Open on claude.ai', run: () => inBrowser(p.url) })
   }
 }
 
@@ -171,7 +183,10 @@ export async function toggleDiff(doc: Doc): Promise<void> {
 function drop(doc: Doc): void {
   const list = tabs.value
   const i = list.indexOf(doc)
-  if (active.value === doc) activeByRoot[doc.root] = (list[i + 1] ?? list[i - 1])?.key
+  if (active.value === doc) {
+    if (!doc.web) activeByRoot[doc.root] = undefined
+    putOnTop(list[i + 1] ?? list[i - 1])
+  }
   docs.splice(docs.indexOf(doc), 1)
   if (!tabs.value.length) state.front = 'chat'
   const m = models.get(doc.key)
@@ -180,7 +195,14 @@ function drop(doc: Doc): void {
   setTimeout(() => { m?.model.dispose(); m?.original.dispose() })
 }
 
+/** It is on top once something is shown there, without coming in front of the chat. */
+export const startWith = (d: Doc): void => putOnTop(d)
+/** The website is gone already. */
+export const forget = drop
+
 export function closeDoc(doc: Doc): void {
+  // It can ask first whether to leave.
+  if (doc.web) return void window.api.webClose(doc.web.id).catch(fail)
   if (!doc.dirty) return drop(doc)
   toast(`${nameOf(doc)} has unsaved changes.`, { label: 'Close without saving', run: () => drop(doc) })
 }
@@ -242,7 +264,7 @@ async function checkDisk(): Promise<void> {
   checking = true
   try {
     for (const doc of [...tabs.value]) {
-      if (doc.gone || doc.page) continue
+      if (doc.gone || doc.page || doc.web) continue
       if (doc.view) {
         const next = await window.api.view(doc.root, doc.path).catch(() => null)
         if (!next && !doc.text) drop(doc)

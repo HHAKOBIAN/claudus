@@ -6,7 +6,7 @@ import { active, before, docs, editorRef, models, seen, type Doc } from './docs'
 import { ASKS, askAbout, propose } from './mention'
 import { formatWith, monaco, ownFormatter } from './monaco'
 import { installer, start } from './run'
-import { change, settings } from './settings'
+import { change, inBrowser, settings } from './settings'
 import { message, root, state, toast } from './store'
 
 type Model = monaco.editor.ITextModel
@@ -310,7 +310,7 @@ async function shape(doc: Doc, m: Model): Promise<string | monaco.languages.Text
     toast(`This project uses ${f.name}, but its packages are not installed.`, task && { label: 'Install them', run: () => start(task) })
     return null
   }
-  if (f?.missing) return toast(`This project uses ${f.name}, which was not found on this computer.`, { label: `Get ${f.name}`, run: () => void window.api.openLink(f.get) }), null
+  if (f?.missing) return toast(`This project uses ${f.name}, which was not found on this computer.`, { label: `Get ${f.name}`, run: () => inBrowser(f.get) }), null
   const own = ownFormatter(m)
   if (f && !h.allowed) {
     toast(`${f.name} is a part of this project, so it needs your OK first.`, { label: 'Use it', run: () => void allow(true, doc.root).then(format) })

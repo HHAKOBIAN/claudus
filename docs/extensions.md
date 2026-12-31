@@ -237,5 +237,5 @@ Claudus's repository has these in `examples/extensions`:
 - `language-themes`, `framework-themes`: themes that also color code, and fit projects
 - `well-known-themes`: Dracula, Nord, Catppuccin and others, with the licenses of their makers
 - `everyday-prompts`: commands and templates
-- `little-office`: a panel that draws every agent at a desk, in the colors of the theme
+- `little-office`: a panel that draws every agent at a desk, in the colors of the theme. It is a part of Claudus and on from the start. **Edit a copy** on its page gives you one to change, and removing that brings the original back.
 - `review-checklist`: a panel that lists changed files, remembers which you reviewed, and writes a question for Claude, with a settings page

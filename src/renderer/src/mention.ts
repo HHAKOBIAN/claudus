@@ -6,8 +6,8 @@ import { activePane, fail, root, selected, sendToClaude, state, toast } from './
 /** "src/price.ts#1-3" for the file in the editor, with the selected lines if there are any. */
 export function currentRef(): string | null {
   const doc = active.value
-  // A page on claude.ai is not a file.
-  if (!doc || doc.page) return null
+  // A page on claude.ai is not a file, and a website neither.
+  if (!doc || doc.page || doc.web) return null
   if (isFull(doc.path)) return doc.path
   const sel = editorRef.value?.getSelection()
   let lines = ''

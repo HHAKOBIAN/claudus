@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { usual, type Role, type Stack, type Task } from '../../shared/stacks'
 import { newChat } from './chat'
 import { propose } from './mention'
-import { madeWith } from './settings'
+import { inBrowser, madeWith } from './settings'
 import { addShell, outputs, project, root, showShell, state, toast, type Pane } from './store'
 
 /** What the folder on screen is made with, and what can be done with it. */
@@ -51,7 +51,7 @@ export function start(t: Task): void {
   const open = here.value.find((p) => p.task!.id === t.id)
   if (open && open.exit === undefined) return showShell(open.id)
   const missing = stackOf(t)?.missing
-  if (missing) return toast(`${missing.name} is needed for this, and was not found on this computer.`, { label: `Get ${missing.name}`, run: () => void window.api.openLink(missing.get) })
+  if (missing) return toast(`${missing.name} is needed for this, and was not found on this computer.`, { label: `Get ${missing.name}`, run: () => inBrowser(missing.get) })
   if (t.role === 'run' && project.value) {
     chosen[project.value] = t.id
     localStorage.setItem('run', JSON.stringify(chosen))

@@ -70,6 +70,14 @@ export const SHORTCUTS: Shortcut[] = [
     ['look', 'Formatted, or as text', 'Shift+Cmd+V', 'Alt+V'],
     ['place', 'Choose where files open', 'Alt+Cmd+P', 'Alt+P']
   ]),
+  ...group('Web pages', [
+    ['web-tab', 'Open a web page in a tab', 'Cmd+T', 'Alt+I'],
+    ['web-address', 'Go to its address', 'Alt+Shift+Cmd+G', 'Alt+Shift+G'],
+    ['web-back', 'Back', 'Cmd+[', 'Alt+Left', true],
+    ['web-forward', 'Forward', 'Cmd+]', 'Alt+Right', true],
+    ['web-reload', 'Load it again', 'Alt+Shift+Cmd+R', 'F5'],
+    ['web-browser', 'Open it in your browser', 'Alt+Shift+Cmd+O', 'Alt+Shift+I']
+  ]),
   ...group('Code', [
     ['format', 'Format the open file', 'Alt+Shift+Cmd+F', 'Alt+Shift+F'],
     ['next-problem', 'Go to the next problem in the file', 'F8', 'F8'],
@@ -120,6 +128,7 @@ export const FIXED: [what: string, mac: string, other: string][] = [
   ['Send the message', 'Enter', 'Enter'],
   ['New line in it', 'Shift+Enter', 'Shift+Enter'],
   ['Your earlier messages', 'Up', 'Up'],
+  ['Load a web page again, from inside it', 'Cmd+R', 'Ctrl+R'],
   ['Take what Claude Code suggests', 'Tab', 'Tab'],
   ['Stop the answer, from the message', 'Escape', 'Escape'],
   ['Choose in an open menu, or answer a question', '1-9', '1-9'],
@@ -246,6 +255,15 @@ export function refused(chord: string, mac: boolean): string {
   const what = digits.map((c) => RESERVED[mac ? 0 : 1].get(c)).find(Boolean)
   return what ? `${says} is for ${what}.` : ''
 }
+
+/**
+ * These work from inside a web page too. The page keeps the keys of all others, which can mean something else there, such as
+ * bold text. What it does not use goes to the menu.
+ */
+export const IN_PAGES = new Set([
+  'web-tab', 'web-address', 'web-back', 'web-forward', 'web-reload', 'web-browser', 'close-file', 'next-tab', 'previous-tab', 'next-part', 'previous-part', 'write', 'mention',
+  'commands', 'go-to-file', 'find', 'search', 'next', 'chat', 'new-chat', 'next-chat', 'previous-chat', 'stop', 'terminal', 'files', 'settings', 'new-window', 'close-window'
+])
 
 /** What a terminal needs itself on Linux and Windows. */
 export const forTerminal = (chord: string, mac: boolean): boolean => !mac && /^(?:Alt\+|Ctrl\+[A-Z]$)/.test(chord)

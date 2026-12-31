@@ -4,14 +4,16 @@ import { isFull, sizeText } from '../../../shared/paths'
 import { allow, askToFix, asksFor, format, formatter } from '../code'
 import { active, editor, editorRef, inFront, keepMine, models, reload, save, showText, tabs, toggleDiff } from '../docs'
 import { editorOptions, monaco, reading, textSize } from '../monaco'
-import { settings } from '../settings'
+import { inBrowser, settings } from '../settings'
 import { ASKS, askAbout, mention } from '../mention'
 import { savePath } from '../paths'
+import { isWeb } from '../web'
 import { tip } from '../keys'
 import FileTabs from './FileTabs.vue'
 import Icon from './Icon.vue'
 import Problems from './Problems.vue'
 import Viewer from './Viewer.vue'
+import WebPage from './WebPage.vue'
 
 const plainEl = ref<HTMLElement>()
 const diffEl = ref<HTMLElement>()
@@ -20,10 +22,12 @@ let plain: monaco.editor.IStandaloneCodeEditor
 let diff: monaco.editor.IStandaloneDiffEditor
 const views = new Map<string, monaco.editor.ICodeEditorViewState | null>()
 let shown: string | undefined
+/** A website is on top. It has a bar of its own. */
+const web = computed(() => (isWeb(active.value) ? active.value : null))
 /** How the file looks is on screen, and not its text. */
 const looking = computed(() => !!active.value?.view && !active.value.code)
 const fullPath = computed(() => { const d = active.value; return !d || d.page ? '' : isFull(d.path) ? d.path : `${d.root}/${d.path}` })
-const onClaude = (): void => void (active.value?.page && window.api.openLink(active.value.page))
+const onClaude = (): void => void (active.value?.page && inBrowser(active.value.page))
 const WAYS = { image: ['Picture', 'Code'], pdf: ['PDF', 'Text'], page: ['Page', 'Code'], markdown: ['Formatted', 'Text'] }
 const ways = computed(() => WAYS[active.value?.view?.look ?? 'page'])
 const isMarkdown = computed(() => active.value?.view?.look === 'markdown')
@@ -108,7 +112,8 @@ onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.valu
 <template>
   <section class="island editor" aria-label="Editor">
     <FileTabs />
-    <div v-if="active" class="tools">
+    <WebPage v-if="web" :key="web.key" :doc="web" />
+    <div v-else-if="active" class="tools">
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
       <span v-if="looking" class="dim size">{{ sizeText(active.view!.size) }}</span>
       <Problems v-if="!looking" />
@@ -130,7 +135,7 @@ onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.valu
       <button class="btn" @click="allow(false)">No</button>
       <button class="btn primary" @click="allow(true)">Use {{ asksFor.includes(' and ') ? 'them' : 'it' }}</button>
     </div>
-    <div ref="host" class="host">
+    <div v-show="!web" ref="host" class="host">
       <div v-show="active && !looking && !active.diff" ref="plainEl" class="fill" />
       <div v-show="!looking && active?.diff" ref="diffEl" class="fill" />
       <Viewer v-for="d in tabs.filter((x) => x.view && !x.code)" v-show="d === active" :key="d.key" :doc="d" />

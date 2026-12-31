@@ -4,13 +4,14 @@ import type { PageRef } from '../../../shared/pages'
 import { opensHere, sizeText, type Found } from '../../../shared/paths'
 import { openPage } from '../docs'
 import { openHere, pathMenu, savePath, showPath } from '../paths'
+import { inBrowser } from '../settings'
 import { FILE_MANAGER } from '../words'
 import Icon from './Icon.vue'
 
 /** Under an answer: what Claude made or found for the person, to look at it and to take it out of the folder it works in. */
 const props = defineProps<{ files: Found[]; pages: PageRef[] }>()
 const open = (e: Event, f: Found): void => void (opensHere(f) ? openHere(f) : pathMenu(e, f.path))
-const claude = (url: string): void => void window.api.openLink(url)
+const claude = inBrowser
 const FEW = 4
 const all = ref(false)
 const shown = computed(() => (all.value || props.files.length <= FEW + 1 ? props.files : props.files.slice(0, FEW)))

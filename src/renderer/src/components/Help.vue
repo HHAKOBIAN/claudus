@@ -28,9 +28,11 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>If Changes is empty because Claude committed its work already, it says how many files that were. Show lists them.</li>
       <li>What you wrote and did not send is kept, also when Claudus closes. A pencil in the list shows where.</li>
       <li>Pictures, PDFs and pages that Claude made open in a tab too. A page gets nothing from the internet until you allow it.</li>
+      <li>Websites open in a tab too, such as the one Claude is building: right-click a link in an answer, or use the globe next to the tabs. They have sign-ins of their own and can't reach Claudus or your files. In the <button class="link" @click="openSettings('general')">settings</button> you can have all links open there.</li>
       <li>Markdown files open formatted. Switch to Text at the top to edit them.</li>
       <li>Drop files, images and videos on the chat, or paste them. Claude can't watch videos, so it gets pictures of the moments where something changes, and what is said as text once you set that up in the settings.</li>
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
+      <li>Office, next to Files and Changes, shows every agent as a person at a desk. Click one to open its chat. You can turn it off with the button at its right.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>
       <li>For a big task, Claude can ask whether subagents should share the work. That is faster and uses more of your plan. You can turn this off in the settings.</li>

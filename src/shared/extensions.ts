@@ -52,6 +52,8 @@ export interface ExtensionInfo {
   on: boolean
   /** Permissions it asks for that the user has not agreed to. */
   asks: Permission[]
+  /** A part of Claudus: on from the start, and always the version of this Claudus. */
+  builtIn: boolean
   /** The link it was installed from. */
   source?: string
   /** Different once its files change, so its open panels reload. */

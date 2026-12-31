@@ -7,17 +7,18 @@ import { several } from './accounts'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
 import { askToFix, fixProblems, flip, format, nextProblem, quickFix } from './code'
 import { canSend, runCommand } from './commands'
-import { closeDoc, cycle, editor, editorRef, inFront, save, seen, sharing, toggleDiff } from './docs'
+import { active, closeDoc, cycle, editor, editorRef, inFront, save, seen, sharing, toggleDiff } from './docs'
 import { finder } from './find'
 import { openBranches, openCommit, perform, push } from './git'
-import { modelKeys } from './keys'
+import { fromPage, modelKeys } from './keys'
 import { ASKS, askAbout, mention, toConversation } from './mention'
 import { inSight, openMenu } from './menus'
 import { models } from './models'
 import { act as runTask, menu as runMenu, stopUsual } from './run'
-import { change, otherTheme, resizeCode, running, settings } from './settings'
+import { change, inBrowser, otherTheme, resizeCode, running, settings } from './settings'
 import { activePane, checkRepo, endChat, focusPane, listOrder, newShell, nextWaiting, openSettings, project, reviewChanges, select, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates } from './updates'
+import { addAddress, bar, focusPage, isWeb, newTab, onPage, onScreen, step } from './web'
 import { openProject, openWindow } from './windows'
 import { DETAIL } from './words'
 
@@ -39,19 +40,20 @@ function toMessage(): void {
 }
 const PARTS: [string, (part: HTMLElement) => void][] = [
   ['.agents', (e) => (e.querySelector<HTMLElement>('.row.on .main') ?? e.querySelector<HTMLElement>('.main, .new'))?.focus()],
-  ['.editor', (e) => (editorRef.value ? editorRef.value.focus() : e.querySelector<HTMLElement>('[tabindex="0"], iframe, button')?.focus())],
+  ['.editor', (e) => (onScreen.value?.web.url ? focusPage() : editorRef.value ? editorRef.value.focus() : e.querySelector<HTMLElement>('[tabindex="0"], iframe, button')?.focus())],
   ['.conv', toMessage],
   ['.shells', () => state.activeShell && focusPane(state.activeShell)],
   ['.files', (e) => e.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()]
 ]
 function goPart(by: number): void {
   const there = PARTS.map(([what, go]) => ({ el: document.querySelector<HTMLElement>(what), go })).filter((p) => inSight(p.el))
-  const at = there.findIndex((p) => p.el!.contains(document.activeElement))
+  const at = there.findIndex((p) => (fromPage.value ? p.el!.matches('.editor') : p.el!.contains(document.activeElement)))
   const next = there[at < 0 ? 0 : (at + by + there.length) % there.length]
   next?.go(next.el!)
 }
-/** In the chat, or in the file that is in front of it. */
+/** In the chat, or in the file or website that is in front of it, or where the keyboard is. */
 function findHere(): void {
+  if (onScreen.value && (inFront.value || fromPage.value || document.activeElement?.closest('.editor'))) return bar.find()
   if (sharing.value && inFront.value && seen.value?.text && seen.value.code && editorRef.value) {
     editorRef.value.focus()
     return void editorRef.value.getAction('actions.find')?.run()
@@ -140,7 +142,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
 
   write: toMessage,
   add: chatMenu('add'),
-  mention,
+  mention: () => (isWeb(active.value) ? addAddress(active.value) : mention()),
   ...Object.fromEntries(ASKS.map(([id, , text]) => [`ask-${id}`, () => (id === 'fix' ? askToFix() : askAbout(text))])),
 
   model: chatMenu('model'),
@@ -174,6 +176,13 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   diff: withFile((d) => (d.text && !d.fixed && !d.gone ? toggleDiff(d) : toast('There are no changes to show for this file.'))),
   look: withFile((d) => (d.view && d.text ? editor.turn(!d.code) : toast('This file can only be seen in one way.'))),
   place: () => openMenu('place') || openSettings('look'),
+
+  'web-tab': newTab,
+  'web-address': () => (onScreen.value ? bar.address() : newTab()),
+  'web-back': step('back'),
+  'web-forward': step('forward'),
+  'web-reload': step('reload'),
+  'web-browser': () => onPage((d) => (d.web.url ? inBrowser(d.web.url) : toast('This tab has no address yet.'))),
 
   format,
   'next-problem': () => nextProblem(1),

@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, session, shell, systemPreferences, type BaseWindow, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { app, dialog, ipcMain, Menu, Notification, net, powerMonitor, protocol, session, shell, systemPreferences, type BaseWindow, type BrowserWindow, type MenuItemConstructorOptions, type Rectangle } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -35,6 +35,7 @@ import * as transcript from './transcript'
 import * as unread from './unread'
 import * as updates from './updates'
 import * as view from './view'
+import * as web from './web'
 import * as windows from './windows'
 import { inUserData, readJson, writeJson } from './store'
 import type { Win } from './windows'
@@ -199,7 +200,7 @@ handle('ext:create', async (name: string, kind: StarterKind) => {
   return path
 })
 handle('ext:edit', async (id: string) => {
-  const path = await extensions.pathOf(id)
+  const path = await extensions.edit(id)
   addFolder(path)
   return path
 })
@@ -273,7 +274,7 @@ handleIn('pty:input', (w, id: string, data: string) => pty.input(w.id, id, data)
 handleIn('pty:resize', (w, id: string, cols: number, rows: number) => pty.resize(w.id, id, cols, rows))
 handleIn('pty:close', (w, id: string) => pty.close(w.id, id))
 handleIn('app:unsaved', (w, n: number) => void (w.unsaved = n))
-handleIn('window:keys', (w, chords: string[]) => void (w.keys = new Set(chords)))
+handleIn('window:keys', (w, chords: string[], inPages: string[]) => void Object.assign(w, { keys: new Set(chords), pageKeys: new Set(inPages) }))
 handleIn('window:begin', (w) => {
   const { folder, only, agent } = w
   w.agent = ''
@@ -292,7 +293,18 @@ handleIn('window:open', (w, cwd: string, only: boolean, agent: string) => {
   windows.show(there)
   if (agent) windows.send(there, 'select', agent)
 })
-handle('app:open-link', (url: string, browser?: BrowserId) => browsers.openLink(url, browser))
+/** browser: this one, or the usual one if it is empty. Without it, the settings decide. */
+handleIn('app:open-link', (w, url: string, browser?: BrowserId | '') => (browser === undefined && settings.get().browser === 'claudus' ? web.open(w, url) : browsers.openLink(url, browser)))
+handleIn('web:list', (w) => web.list(w))
+handleIn('web:open', (w, url: string) => web.open(w, url))
+handleIn('web:go', (w, id: string, url: string) => web.go(w, id, url))
+handleIn('web:act', (w, id: string, what: 'back' | 'forward' | 'reload' | 'stop') => web.act(w, id, what))
+handleIn('web:close', (w, id: string) => web.close(w, id))
+handleIn('web:place', (w, id: string, at: Rectangle | null) => web.place(w, id, at))
+handleIn('web:picture', (w, id: string) => web.picture(w, id))
+handleIn('web:focus', (w, id: string) => web.focus(w, id))
+handleIn('web:search', (w, id: string, text: string, forward: boolean, fresh: boolean) => web.search(w, id, text, forward, fresh))
+handleIn('web:forget', (w) => web.forget(w))
 handle('app:browsers', () => browsers.list())
 handle('snippets:servers', () => snippets.servers())
 handleIn('snippets:save', async (w, name: string, text: string) => {
@@ -344,6 +356,7 @@ function menu(): void {
         item('New Chat', 'new-chat'),
         item('New Window', 'new-window'),
         item('Open Folder…', 'open-folder'),
+        item('Open Web Page…', 'web-tab'),
         line,
         item('Go to File…', 'go-to-file'),
         item('Save', 'save'),
@@ -420,6 +433,10 @@ function menu(): void {
         item('Next Tab', 'next-tab'),
         item('Previous Tab', 'previous-tab'),
         line,
+        item('Back', 'web-back'),
+        item('Forward', 'web-forward'),
+        item('Load the Web Page Again', 'web-reload'),
+        line,
         item('Light or Dark', 'theme'),
         item('Larger Text', 'text-larger'),
         item('Smaller Text', 'text-smaller'),
@@ -464,11 +481,12 @@ function over(s: Session, { how, text }: Outcome, long: boolean): void {
 
 function createWindow(start: windows.Start = {}): void {
   if (start.folder) allowRoot(start.folder)
-  windows.create(start, {
+  const made = windows.create(start, {
     url: devUrl ?? 'app://claudus/index.html',
     mayClose: (w) => mayClose([w]),
     loaded: (w) => {
       pty.closeAll(w.id)
+      web.hideAll(w)
       speech.hush((job) => job.startsWith(`${w.id} `))
       if (latest) windows.send(w, 'sessions', latest)
       if (watcher) return void watcher.refresh()
@@ -479,6 +497,7 @@ function createWindow(start: windows.Start = {}): void {
     },
     closed: (w) => {
       pty.closeAll(w.id)
+      web.closeAll(w)
       speech.hush((job) => job.startsWith(`${w.id} `))
       transcript.close(w.id)
       if (windows.all().length) return
@@ -486,6 +505,7 @@ function createWindow(start: windows.Start = {}): void {
       watcher = latest = undefined
     }
   })
+  web.restore(made)
 }
 
 if (first) void app.whenReady().then(() => {

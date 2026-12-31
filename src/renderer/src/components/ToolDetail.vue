@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { byName } from '../../../shared/catalog'
 import { newChat } from '../chat'
+import { inBrowser } from '../settings'
 import { added, addedAs, elsewhere, found, lacks, letClaudeInstall, onlyHere, partOf, parts } from '../tools'
 import Icon from './Icon.vue'
 
@@ -18,7 +19,7 @@ const here = computed(() => (item.value ? onlyHere(item.value.id) : ''))
 /** Claude can use it in the open project. */
 const ready = computed(() => !!have.value?.on || !!other.value || !!here.value)
 const needs = computed(() => (item.value ? lacks(item.value) : []))
-const link = (url: string): void => void window.api.openLink(url)
+const link = inBrowser
 const date = computed(() => item.value && new Date(`${item.value.read}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }))
 const line = computed(() => (item.value?.server && 'command' in item.value.server ? [item.value.server.command, ...item.value.server.args].join(' ') : item.value?.server && 'url' in item.value.server ? item.value.server.url : ''))
 </script>

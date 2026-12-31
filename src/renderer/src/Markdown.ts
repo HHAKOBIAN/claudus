@@ -6,7 +6,7 @@ import { hidden, isCommand, snippetOf } from '../../shared/snippets'
 import { pageAt } from './chat'
 import { openPage } from './docs'
 import { monaco } from './monaco'
-import { openPath, pathMenu, pathOf } from './paths'
+import { linkMenu, openPath, pathMenu, pathOf } from './paths'
 import { fail } from './store'
 import { ask, copy, runOrAsk, save } from './snippets'
 import { FILE_MANAGER } from './words'
@@ -50,7 +50,11 @@ function anchor(href: string, inside: VNodeChild): VNode {
   const from = file
   const name = from ? near(from, href) : pathIn(href)
   return h('a', {
-    href, title: href, onClick: (e: MouseEvent) => follow(e, href, from), onContextmenu: (e: MouseEvent) => { if (name && (from || pathOf(name))) void pathMenu(e, name) }
+    href, title: href, onClick: (e: MouseEvent) => follow(e, href, from),
+    onContextmenu: (e: MouseEvent) => {
+      if (/^https?:\/\//i.test(href)) void linkMenu(e, href)
+      else if (name && (from || pathOf(name))) void pathMenu(e, name)
+    }
   }, [inside])
 }
 

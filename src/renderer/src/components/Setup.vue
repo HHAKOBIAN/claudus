@@ -7,7 +7,7 @@ import { megabytes, speechModel } from '../../../shared/speech'
 import logo from '../../../../build/icon.svg'
 import { account, external, planName, refreshAccount, signIn } from '../account'
 import { refreshModels } from '../models'
-import { change, resizeCode, settings } from '../settings'
+import { change, inBrowser, resizeCode, settings } from '../settings'
 import { chosen, getModel, isThere, speech } from '../speech'
 import { closePane, dispatch, fail, folderName, installClaude, pickFolder, project, state, toast } from '../store'
 import { got, holder, lacks, loadParts, loadTools, onlyHere, partOf, parts } from '../tools'
@@ -36,7 +36,7 @@ function go(to: number): void {
   // The keyboard and a screen reader go along.
   void nextTick(() => title.value?.focus())
 }
-const open = (url: string): void => void window.api.openLink(url)
+const open = inBrowser
 
 // ---- Claude Code ----
 const looking = ref(true)

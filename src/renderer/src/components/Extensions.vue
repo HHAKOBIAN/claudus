@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/catalog'
 import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
-import { extensions, running } from '../settings'
+import { extensions, inBrowser, running } from '../settings'
 import { dispatch, fail, openFolder, openSettings, state, toast } from '../store'
 import { added, addedAs, got, holder, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
 import AccountPick from './AccountPick.vue'
@@ -27,7 +27,10 @@ void loadTools()
 void loadParts()
 
 const refresh = async (): Promise<void> => { extensions.value = await window.api.extensions() }
-const openLink = (url: string): void => void window.api.openLink(url)
+const openLink = inBrowser
+/** What someone added, and what was here from the start. */
+const own = computed(() => extensions.value.filter((e) => !e.builtIn))
+const lists = computed(() => [{ title: 'For Claudus', all: own.value }, { title: 'Part of Claudus', all: extensions.value.filter((e) => e.builtIn) }].filter((l) => l.all.length))
 const infoOf = (id: string): ExtensionInfo | undefined => extensions.value.find((e) => e.id === id)
 const busy = ref('')
 async function act(what: string, run: () => Promise<unknown>): Promise<boolean> {
@@ -112,9 +115,9 @@ async function enable(e: ExtensionInfo, on: boolean): Promise<void> {
 async function remove(e: ExtensionInfo): Promise<void> {
   if (await act(e.id, () => window.api.extRemove(e.id))) {
     show(null)
-    toast(`${e.manifest?.name ?? e.id} was moved to the trash.`)
+    await refresh()
+    toast(`${e.manifest?.name ?? e.id} was moved to the trash.${infoOf(e.id) ? ' The one of Claudus is back.' : ''}`)
   }
-  await refresh()
 }
 function openFiles(path: string): void {
   openFolder(path)
@@ -154,7 +157,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
         <template v-else>
           <div class="tabs" role="tablist">
             <button role="tab" :aria-selected="tab === 'find'" :class="{ on: tab === 'find' }" @click="go('find')">Discover</button>
-            <button role="tab" :aria-selected="tab === 'yours'" :class="{ on: tab === 'yours' }" @click="go('yours')">Yours <span class="dim">{{ extensions.length + added.length }}</span></button>
+            <button role="tab" :aria-selected="tab === 'yours'" :class="{ on: tab === 'yours' }" @click="go('yours')">Yours <span class="dim">{{ own.length + added.length }}</span></button>
             <button role="tab" :aria-selected="tab === 'make'" :class="{ on: tab === 'make' }" @click="go('make')">Make your own</button>
             <AccountPick v-if="tab !== 'make'" :model-value="holder" class="whose" title="Tools and skills for Claude belong to one account" @update:model-value="loadTools" />
           </div>
@@ -167,7 +170,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
             </section>
             <section>
               <h3>For Claudus</h3><p class="dim">Panels, colors and ready-made messages for this window.</p>
-              <div class="cards"><button v-for="m in examples" :key="m.id" class="card" @click="show({ kind: 'ext', id: m.id })"><span class="top"><strong>{{ m.name }}</strong><span v-if="infoOf(m.id)" class="got"><Icon name="check" />Added</span></span><span>{{ m.description }}</span><span v-if="m.themes.length" class="dots"><i v-for="t in [...m.themes].sort((a, b) => Number(a.type === 'light') - Number(b.type === 'light')).slice(0, 21)" :key="t.name" :style="{ background: t.colors.accent }" /></span><small>{{ m.author }} · {{ adds(m) }}</small></button></div>
+              <div class="cards"><button v-for="m in examples" :key="m.id" class="card" @click="show({ kind: 'ext', id: m.id })"><span class="top"><strong>{{ m.name }}</strong><span v-if="infoOf(m.id)" class="got"><Icon name="check" />{{ infoOf(m.id)!.builtIn ? 'Part of Claudus' : 'Added' }}</span></span><span>{{ m.description }}</span><span v-if="m.themes.length" class="dots"><i v-for="t in [...m.themes].sort((a, b) => Number(a.type === 'light') - Number(b.type === 'light')).slice(0, 21)" :key="t.name" :style="{ background: t.colors.accent }" /></span><small>{{ m.author }} · {{ adds(m) }}</small></button></div>
               <form class="row" @submit.prevent="prepare('link', { kind: 'link', url: link })"><input v-model="link" type="text" spellcheck="false" placeholder="One from the internet: github.com/owner/repo" aria-label="Link to a git repository" /><button class="btn" :disabled="!link.trim() || !!busy">{{ busy === 'link' ? 'Downloading…' : 'Continue' }}</button><button type="button" class="btn" :disabled="!!busy" title="A folder with a claudus.json in it" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></form>
             </section>
             <section v-if="parts.length" :class="{ first: gaps.some((g) => g.needed) }" aria-label="Your computer">
@@ -182,12 +185,12 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
           </div>
 
           <div v-else-if="tab === 'yours'">
-            <p v-if="!extensions.length && !added.length" class="dim none">Nothing added yet. <button class="link" @click="go('find')">See what there is</button></p>
+            <p v-if="!own.length && !added.length" class="dim none">Nothing added yet. <button class="link" @click="go('find')">See what there is</button></p>
             <template v-if="added.length"><h3>For Claude</h3>
               <article v-for="a in added" :key="a.id"><button class="grow" @click="show({ kind: 'tool', id: byName(a.name) && addedAs(a.name) === a ? a.name : a.id })"><strong>{{ nameOf(a) }}</strong><span v-if="a.error" class="error">{{ a.error }}</span><span v-else class="dim">{{ byName(a.name)?.use ?? `From the list "${a.from}"` }}</span></button><input type="checkbox" class="switch" role="switch" :aria-label="`Turn ${nameOf(a)} on or off`" :checked="a.on" :disabled="!!busy" @click.prevent="turnTool(a.id, !a.on)" /></article>
             </template>
-            <template v-if="extensions.length"><h3>For Claudus</h3>
-              <article v-for="e in extensions" :key="e.id"><button class="grow" @click="show({ kind: 'ext', id: e.id })"><strong>{{ e.manifest?.name ?? e.id }}</strong><span v-if="e.error" class="error">{{ e.error }}</span><span v-else-if="e.asks.length" class="careful">Off until you allow what it asks for.</span><span v-else class="dim">{{ adds(e.manifest!) }}</span></button><input v-if="e.manifest" type="checkbox" class="switch" role="switch" :aria-label="`Turn ${e.manifest.name} on or off`" :checked="e.on" :disabled="!!busy" @click.prevent="enable(e, !e.on)" /></article>
+            <template v-for="l in lists" :key="l.title"><h3>{{ l.title }}</h3>
+              <article v-for="e in l.all" :key="e.id"><button class="grow" @click="show({ kind: 'ext', id: e.id })"><strong>{{ e.manifest?.name ?? e.id }}</strong><span v-if="e.error" class="error">{{ e.error }}</span><span v-else-if="e.asks.length" class="careful">Off until you allow what it asks for.</span><span v-else class="dim">{{ adds(e.manifest!) }}</span></button><input v-if="e.manifest" type="checkbox" class="switch" role="switch" :aria-label="`Turn ${e.manifest.name} on or off`" :checked="e.on" :disabled="!!busy" @click.prevent="enable(e, !e.on)" /></article>
             </template>
           </div>
 

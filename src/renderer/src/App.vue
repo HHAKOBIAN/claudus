@@ -29,6 +29,8 @@ import { settings } from './settings'
 import { startSpeech } from './speech'
 import { answers, needsYou, state, toast } from './store'
 import { startUpdates } from './updates'
+import { giveBack, gripping, onScreen } from './web'
+import { brief } from '../../shared/web'
 
 if (!settings.guided && state.alone) state.overlay = 'setup'
 startAccount()
@@ -58,6 +60,7 @@ function drag(e: PointerEvent, what: keyof typeof size): void {
   const start = { x: e.clientX, y: e.clientY, v: size[what] }
   const el = e.currentTarget as HTMLElement
   el.setPointerCapture(e.pointerId)
+  gripping.value = true
   const move = (m: PointerEvent): void => {
     const dx = m.clientX - start.x
     if (what === 'agents') size.agents = clamp(start.v + dx, 180, 420)
@@ -69,14 +72,15 @@ function drag(e: PointerEvent, what: keyof typeof size): void {
   el.addEventListener('pointermove', move)
   el.addEventListener('lostpointercapture', () => {
     el.removeEventListener('pointermove', move)
+    gripping.value = false
     localStorage.setItem('sizes', JSON.stringify(size))
   }, { once: true })
 }
 
 window.api.onMenu((action) => act(action))
-startKeys(act)
+startKeys(act, giveBack)
 // A page or a PDF in a tab wants to go there. It doesn't get to do that by itself.
-window.api.onLink((url) => toast(`Open ${url.length > 90 ? `${url.slice(0, 90)}…` : url} in your browser?`, { label: 'Open', run: () => void window.api.openLink(url) }))
+window.api.onLink((url) => toast(`Open ${brief(url)}${settings.browser === 'claudus' ? '' : ' in your browser'}?`, { label: 'Open', run: () => void window.api.openLink(url) }))
 
 /** On top of an open window too, which would else cover it. */
 const toastEl = ref<HTMLElement>()
@@ -141,7 +145,7 @@ function doToast(): void {
     <OpenFolder v-if="state.opening" />
     <RunPanel />
     <PathMenu />
-    <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" role="status">
+    <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" :class="{ up: onScreen }" role="status">
       <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="doToast">{{ state.toast.action.label }}</button>
     </div>
   </div>
@@ -181,5 +185,7 @@ function doToast(): void {
 .grip { flex: none; touch-action: none; }
 .grip.v { width: 6px; cursor: col-resize; }
 .grip.h { height: 6px; cursor: row-resize; }
-.toast { position: fixed; inset: auto auto 22px 50%; margin: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(620px, 90vw); padding: 10px 14px; border-radius: 10px; background: var(--control); border: 1px solid var(--line); color: var(--strong); box-shadow: 0 10px 34px #0006; z-index: 20; }
+.toast { -webkit-app-region: no-drag; position: fixed; inset: auto auto 22px 50%; margin: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(620px, 90vw); padding: 10px 14px; border-radius: 10px; background: var(--control); border: 1px solid var(--line); color: var(--strong); box-shadow: 0 10px 34px #0006; z-index: 20; }
+/* A website is above everything in this window, so it would hide what is said down there. */
+.toast.up { inset: 5px auto auto 50%; padding: 6px 8px 6px 14px; }
 </style>

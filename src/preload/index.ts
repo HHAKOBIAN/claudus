@@ -15,6 +15,7 @@ import type { Heard, Speech, SpeechModelId } from '../shared/speech'
 import type { Spend } from '../shared/spend'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
+import type { WebTab } from '../shared/web'
 import type { Account, Limit, SessionStats } from '../shared/usage'
 import type { Blame, DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, View, WriteResult } from '../shared/types'
 
@@ -147,8 +148,22 @@ const api = {
   updateDownload: () => call<void>('updates:download'),
   updateInstall: () => call<void>('updates:install'),
   setUnsaved: (n: number) => call<void>('app:unsaved', n),
-  /** browser: this one, and not the one from the settings. */
-  openLink: (url: string, browser?: BrowserId) => call<void>('app:open-link', url, browser),
+  /** Opens it where the settings say. browser: in this one, or in the usual one if it is empty. */
+  openLink: (url: string, browser?: BrowserId | '') => call<void>('app:open-link', url, browser),
+  /** The web pages in the tabs of this window. */
+  webList: () => call<WebTab[]>('web:list'),
+  webOpen: (url: string) => call<void>('web:open', url),
+  webGo: (id: string, url: string) => call<void>('web:go', id, url),
+  webAct: (id: string, what: 'back' | 'forward' | 'reload' | 'stop') => call<void>('web:act', id, what),
+  webClose: (id: string) => call<void>('web:close', id),
+  /** Where this page goes, or null when none of them is in sight. */
+  webPlace: (id: string, at: { x: number; y: number; width: number; height: number } | null) => call<void>('web:place', id, at),
+  webPicture: (id: string) => call<string>('web:picture', id),
+  webFocus: (id: string) => call<void>('web:focus', id),
+  /** fresh: this text is new. Empty text ends it. */
+  webSearch: (id: string, text: string, forward: boolean, fresh: boolean) => call<void>('web:search', id, text, forward, fresh),
+  /** Asks, and says whether everything was forgotten. */
+  webForget: () => call<boolean>('web:forget'),
   browsers: () => call<Browser[]>('app:browsers'),
   servers: () => call<string[]>('snippets:servers'),
   /** Asks where, and says where it went. Empty when nothing was saved. */
@@ -179,14 +194,23 @@ const api = {
   onAllowed: (fn: () => void) => on('code:allowed', fn),
   onFolders: (fn: (all: string[]) => void) => on('folders', fn),
   onUpdate: (fn: (u: Update) => void) => on('update', fn),
+  /** Something about a web page changed. front: the person wants to see it. */
+  onWeb: (fn: (t: WebTab, front: boolean) => void) => on('web', fn),
+  onWebGone: (fn: (id: string) => void) => on('web:gone', fn),
+  onWebFound: (fn: (id: string, at: number, of: number) => void) => on('web:found', fn),
+  /** The person chose this text in a page for the message. */
+  onWebText: (fn: (id: string, text: string) => void) => on('web:text', fn),
+  /** A page wanted to save a file. */
+  onWebDownload: (fn: (name: string, url: string) => void) => on('web:download', fn),
+  onWebFull: (fn: () => void) => on('web:full', fn),
   /** A page or a PDF wants to open this address. */
   onLink: (fn: (url: string) => void) => on('link', fn),
   onSelect: (fn: (key: string) => void) => on('select', fn),
   onMenu: (fn: (action: string) => void) => on('menu', fn),
   /** The shortcuts of now. The main process looks for them where this window hears no keys. */
-  setKeys: (chords: string[]) => call<void>('window:keys', chords),
-  /** One of them was pressed in the panel of an extension, a page or a PDF. */
-  onKey: (fn: (chord: string) => void) => on('key', fn),
+  setKeys: (chords: string[], inPages: string[]) => call<void>('window:keys', chords, inPages),
+  /** One of them was pressed in the panel of an extension, a page or a PDF. web: in a web page, which had the keyboard. */
+  onKey: (fn: (chord: string, web?: boolean) => void) => on('key', fn),
   onPtyData: (fn: (id: string, data: string) => void) => on('pty:data', fn),
   onPtyExit: (fn: (e: PtyExit) => void) => on('pty:exit', fn)
 }

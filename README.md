@@ -61,10 +61,11 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Run** starts the project on screen, and turns into **Stop** while it runs. The arrow next to it has build, test, checks and the project's other scripts. Each one shows the command it runs, and nothing runs until you click.
 - It knows JavaScript and TypeScript (npm, pnpm, Yarn, Bun), Python (Django, FastAPI, Flask), Java and Kotlin (Gradle, Maven, Spring Boot, Android), C# (.NET), Go, Rust, PHP (Laravel), Ruby (Rails), Flutter, Swift, C and C++ (CMake, Make) and Docker Compose, also when a project has several parts.
 - Missing packages are installed first, for example in a fresh worktree. If a program such as Go is missing, it says so and where to get it.
-- When a server is up, one click opens it in your browser. When something fails, one click puts the output into your message to Claude.
+- When a server is up, one click opens it in a tab next to the chat, or in your browser. When something fails, one click puts the output into your message to Claude.
 
 **Use what Claude answers**
 - Links open in the browser you chose. The list shows which of your browsers has the Claude extension.
+- **Web pages open in a tab next to the chat**, if you want: right-click a link and choose **Open in a tab here**, click the globe next to the tabs, or choose Claudus as the browser for links. Your own site on localhost works too. You have back, forward, reload, an address bar and a search in the page, you stay signed in, and the tabs are there again after a restart. Select text on a page and add it to your message with a right click. [How this stays safe](#web-pages-in-claudus)
 - Click a command in an answer to copy or run it. You see all of it first, and can change it.
 - Scripts can be copied, downloaded or run.
 - If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
@@ -123,7 +124,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Settings are in tabs: general, look, code, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
 - **Themes in the colors of your stack**: 21 languages and 11 frameworks in the colors of their logos, dark and light. Choose **Project** under **Settings**, **Look**, and each project gets the colors of what it is made with, so you see at once where you are. Dracula, Nord, Catppuccin, Tokyo Night, Gruvbox, Solarized and more are there too.
 - **Your VS Code theme** comes along with one click, also from Cursor, Windsurf and VSCodium. Claudus finds the themes that are on your computer.
-- **Little office**, an extension that comes with Claudus: every agent is a person at a desk. Who needs you turns around and raises a hand, subagents share a bench, and the cat keeps company.
+- **Little office**, next to Files and Changes: every agent is a person at a desk. Who needs you turns around and raises a hand, subagents share a bench, and the cat keeps company. Click someone to open the chat. One switch turns it off.
 - Text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
@@ -152,6 +153,10 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Fix all that can be fixed | ⌥⇧⌘X | Alt+Shift+X |
 | Who changed a line, on or off | ⌥⌘G | Alt+G |
 | Next tab (chat and files) | Ctrl+Tab | Ctrl+Tab |
+| Open a web page | ⌘T | Alt+I |
+| Go to the address of the page | ⌥⇧⌘G | Alt+Shift+G |
+| Back, forward | ⌘[, ⌘] | Alt+←, Alt+→ |
+| Little office | ⌥⇧⌘D | Alt+Shift+D |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
 | Next part of the window | F6 | F6 |
@@ -200,6 +205,20 @@ Under **Settings**, **Accounts**, add another account and sign in to it. With on
 - An account you take off the list keeps its folder, with its chats and its sign-in.
 - On a Mac this needs Claude Code 2.1.326 or newer. Two sign-ins with Anthropic Console, which you pay by use, are not kept apart this way.
 
+## Web pages in Claudus
+
+Claudus can run commands and change files, so a website must never get hold of it. That is why a page in a tab is not a part of the window:
+
+- Each page runs in a view of its own, in Chromium's sandbox, without Node.js and without any code of Claudus in it. There is nothing in the page through which it could ask Claudus for something.
+- Cookies and sign-ins of websites have a store of their own, apart from Claudus. **Settings**, **General**, **Forget what websites stored** empties it.
+- Pages get no camera, microphone, location, notifications or USB devices, can't start other programs, and can't download files. A click opens a download in your browser instead.
+- Pages go to `http` and `https` addresses only, never to files on your computer. A new tab opens only after you clicked or typed in the page. Otherwise Claudus asks you.
+- A page with a wrong certificate stays closed, and your own certificates are not shown to websites.
+- What a page says goes to Claude only when you add it to your message.
+- What Claude writes, and the pages it makes, still can't show other websites inside them.
+
+What is different from your browser: there are no warnings about known dangerous sites, no password manager and no extensions, and the address bar takes addresses, not searches. Some websites, Google among them, may refuse a sign-in here. A message box that a website opens does not say which site it comes from. The button at the right of the address bar opens the page in your browser.
+
 ## Build it yourself
 
 You need Node 22.12 or later.
@@ -217,7 +236,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js and node-pty.
 
-- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). Web pages in tabs are views of their own, with their own storage and no preload script (`web.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `actions.ts` does what a shortcut or a menu item asks for, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files. `shortcuts.ts` has every shortcut with its usual keys.

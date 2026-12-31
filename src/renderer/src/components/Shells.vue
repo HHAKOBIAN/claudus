@@ -3,6 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { again, askClaude, stop } from '../run'
 import { tip } from '../keys'
 import { closeShell, newShell, state, type Pane } from '../store'
+import { linkMenu } from '../paths'
+import { settings } from '../settings'
+import { here } from '../web'
 import Icon from './Icon.vue'
 import TerminalView from './TerminalView.vue'
 
@@ -28,7 +31,8 @@ const link = (url: string): void => void window.api.openLink(url)
       </div>
       <div v-if="shown" class="does">
         <span role="status" :class="failed(shown) ? 'bad' : 'dim'">{{ how(shown) }}</span>
-        <button v-if="shown.url && shown.exit === undefined" class="btn" title="Open it in your browser" @click="link(shown.url)"><Icon name="out" />{{ shown.url.replace(/^https?:\/\/|\/$/g, '') }}</button>
+        <button v-if="shown.url && shown.exit === undefined && settings.browser !== 'claudus'" class="btn" title="Open it in a tab next to the chat" @click="here(shown.url)"><Icon name="globe" />Open here</button>
+        <button v-if="shown.url && shown.exit === undefined" class="btn" :title="`Open it ${settings.browser === 'claudus' ? 'in a tab next to the chat' : 'in your browser'}\nRight-click for more`" @click="link(shown.url)" @contextmenu="linkMenu($event, shown.url)"><Icon :name="settings.browser === 'claudus' ? 'globe' : 'out'" />{{ shown.url.replace(/^https?:\/\/|\/$/g, '') }}</button>
         <button class="btn" :class="{ primary: failed(shown) }" title="Adds what it printed, or what you selected, to your message" @click="askClaude(shown)"><Icon name="spark" />{{ failed(shown) ? 'Ask Claude to fix it' : 'Ask Claude' }}</button>
         <button v-if="shown.exit === undefined" class="btn" @click="stop(shown)"><Icon name="stop" />{{ shown.stopping ? 'End now' : 'Stop' }}</button>
         <button v-else class="btn" @click="again(shown)"><Icon name="refresh" />Again</button>

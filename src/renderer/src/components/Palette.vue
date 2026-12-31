@@ -42,6 +42,7 @@ const app = computed<Item[]>(() => {
     ['go-to-file', 'Go to file', 'Open a file of this folder', !!root.value],
     ['open-folder', 'Open folder', 'Choose a project, here or in a new window'],
     ['new-window', 'New window', 'For another project'],
+    ['web-tab', 'Open a web page', 'In a tab next to the chat, such as the server of this project'],
     ['', 'Open this project in a new window', 'With its agents and files', !!current.value],
     ['scope', state.only ? 'Show the agents of all projects' : 'Show only the agents of this project', 'In the list of this window', !!current.value],
     ['search', 'Search in all chats', 'Find what was said, in any project'],

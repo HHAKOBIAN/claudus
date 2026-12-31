@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { active, goOnline, models, nameOf, seen, type Doc } from '../docs'
 import { MarkdownFile } from '../Markdown'
-import { settings } from '../settings'
+import { inBrowser, settings } from '../settings'
 import Icon from './Icon.vue'
 
 /** A picture, a PDF, a page or a Markdown file in a tab. Each has its own viewer, which keeps its place while another tab is on top. */
@@ -130,7 +130,7 @@ const some = computed(() => {
   const h = view.value.hosts
   return h.length > 3 ? `${h.slice(0, 2).join(', ')} and ${h.length - 2} others` : h.join(' and ')
 })
-const claude = (): void => void (props.doc.page && window.api.openLink(props.doc.page))
+const claude = (): void => void (props.doc.page && inBrowser(props.doc.page))
 </script>
 
 <template>
