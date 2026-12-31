@@ -5,6 +5,7 @@ import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
+import type { Changed, Check, Checked, Helpers, ProjectTool } from '../shared/linters'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
 import type { Found as Path } from '../shared/paths'
@@ -14,7 +15,7 @@ import type { Spend } from '../shared/spend'
 import type { Stack } from '../shared/stacks'
 import type { Update } from '../shared/updates'
 import type { Account, Limit, SessionStats } from '../shared/usage'
-import type { DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, View, WriteResult } from '../shared/types'
+import type { Blame, DiffMode, DirEntry, FileContent, GitInfo, PastChat, ProjectCommand, PtyExit, PtyRequest, SessionsUpdate, View, WriteResult } from '../shared/types'
 
 const call = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args)
 const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void): void => {
@@ -96,6 +97,19 @@ const api = {
   hash: (root: string, path: string) => call<string | null>('files:hash', root, path),
   write: (root: string, path: string, text: string, expected: string | null) =>
     call<WriteResult>('files:write', root, path, text, expected),
+  /** What formats this file and what looks for problems in it. */
+  codeHelpers: (root: string, path: string) => call<Helpers>('code:helpers', root, path),
+  codeProject: (root: string) => call<{ allowed?: boolean; tools: ProjectTool[] }>('code:project', root),
+  /** Whether the tools of this project may run. */
+  codeAllow: (root: string, yes: boolean) => call<void>('code:allow', root, yes),
+  codeLint: (root: string, path: string, text: string) => call<Checked[]>('code:lint', root, path, text),
+  /** What the text is once everything is solved that they can solve by themselves. Nothing is saved. */
+  codeFix: (root: string, path: string, text: string) => call<Changed>('code:fix', root, path, text),
+  codeFormat: (root: string, path: string, text: string) => call<Changed>('code:format', root, path, text),
+  /** Looks for problems in these files as they are saved. */
+  codeCheck: (root: string, paths: string[]) => call<Check>('code:check', root, paths),
+  /** Solves and saves, and says which files are different now. */
+  codeFixFiles: (root: string, paths: string[]) => call<{ changed: string[]; failed: string }>('code:fix-files', root, paths),
   /** A picture, a PDF or a page, from this folder or by its full path. */
   view: (root: string, path: string) => call<View>('view:file', root, path),
   /** The page that a step of the conversation on screen made. */
@@ -113,6 +127,7 @@ const api = {
   gitInfo: (root: string, mode: DiffMode, from: number) => call<GitInfo>('git:info', root, mode, from),
   gitOriginal: (root: string, path: string, mode: DiffMode, from: number) => call<string>('git:original', root, path, mode, from),
   gitFiles: (root: string) => call<string[]>('git:files', root),
+  blame: (root: string, path: string, line: number, text: string) => call<Blame | null>('git:blame', root, path, line, text),
   worktrees: (root: string) => call<string[]>('git:worktrees', root),
   repoStatus: (root: string) => call<RepoStatus>('git:status', root),
   repoCheck: (root: string) => call<RepoCheck>('git:check', root),
@@ -156,6 +171,8 @@ const api = {
   /** One was added, renamed or taken off the list, or a project was used with another one. */
   onAccounts: (fn: (all: Accounts) => void) => on('accounts', fn),
   onSettings: (fn: (all: Settings) => void) => on('settings', fn),
+  /** Another window said whether the tools of a project may run. */
+  onAllowed: (fn: () => void) => on('code:allowed', fn),
   onFolders: (fn: (all: string[]) => void) => on('folders', fn),
   onUpdate: (fn: (u: Update) => void) => on('update', fn),
   /** A page or a PDF wants to open this address. */

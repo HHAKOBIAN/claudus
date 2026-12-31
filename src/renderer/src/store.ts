@@ -6,7 +6,7 @@ import type { Bucket, DiffMode, GitInfo, NewAgent, PastChat, PtyRequest, Session
 
 export type Overlay = 'commands' | 'files' | 'tune' | 'settings' | 'extensions' | 'help' | 'setup' | 'speech' | 'search' | 'spend' | null
 
-export type SettingsTab = 'general' | 'look' | 'chat' | 'start' | 'accounts' | 'shortcuts' | 'video' | 'updates'
+export type SettingsTab = 'general' | 'look' | 'code' | 'chat' | 'start' | 'accounts' | 'shortcuts' | 'video' | 'updates'
 
 /** A terminal shown in the middle (a conversation) or underneath (a shell). */
 export interface Pane {

@@ -32,6 +32,7 @@ const own = ref<Item[]>([])
 const KEYS_ONLY = new Set(['chat', 'commands', 'next-part', 'previous-part', 'next-tab', 'previous-tab', 'files'])
 const PAGES: [SettingsTab, string, string][] = [
   ['general', 'General', 'Notifications, browser for links, windows and projects'], ['look', 'Look', 'Theme, text size, where files open'],
+  ['code', 'Code', 'Format, problems, brackets, who changed a line'],
   ['chat', 'Chat', 'What the chat shows, what Enter does'], ['accounts', 'Accounts', 'Add, rename and sign in to Claude accounts'], ['start', 'New chats', 'Model, effort, permissions, questions, subagents, remote control'],
   ['shortcuts', 'Shortcuts', 'Change the keys of anything'], ['video', 'Videos', 'What is said in your videos'], ['updates', 'Updates', `Claudus ${update.current}`]
 ]

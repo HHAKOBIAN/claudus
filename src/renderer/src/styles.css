@@ -49,6 +49,17 @@ kbd { font: 11px var(--ui); color: var(--dim); background: var(--soft); border-r
 .fact svg { width: 12px; color: var(--dim); }
 .fact.on svg { color: var(--green); }
 
+/* In the editor: what is said behind a line, and what stands out in it. */
+.beside { font-style: italic; opacity: .85; }
+.beside.error { color: var(--red); }
+.beside.warning { color: var(--needs); }
+.beside.info { color: var(--blue); }
+.beside.who { color: var(--faint); opacity: 1; }
+/* The list of ways to fix a problem. */
+.action-widget { border-radius: 9px !important; box-shadow: 0 10px 30px rgb(0 0 0 / .25) !important; }
+.action-widget .monaco-list-row { border-radius: 6px; }
+.todo { border-radius: 3px; background: color-mix(in srgb, var(--violet) 26%, transparent); color: var(--violet) !important; font-weight: 600; }
+
 .dot.ready { border-color: var(--green); }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }

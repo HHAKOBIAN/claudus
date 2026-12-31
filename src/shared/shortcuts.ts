@@ -70,6 +70,16 @@ export const SHORTCUTS: Shortcut[] = [
     ['look', 'Formatted, or as text', 'Shift+Cmd+V', 'Alt+V'],
     ['place', 'Choose where files open', 'Alt+Cmd+P', 'Alt+P']
   ]),
+  ...group('Code', [
+    ['format', 'Format the open file', 'Alt+Shift+Cmd+F', 'Alt+Shift+F'],
+    ['next-problem', 'Go to the next problem in the file', 'F8', 'F8'],
+    ['previous-problem', 'Go to the problem before', 'Shift+F8', 'Shift+F8'],
+    ['quick-fix', 'See how the problem at the cursor can be fixed', 'Alt+Cmd+.', 'Alt+.'],
+    ['fix-problems', 'Fix what can be fixed in the file', 'Alt+Shift+Cmd+X', 'Alt+Shift+X'],
+    ['problems', 'List the problems in the file', 'Alt+Shift+Cmd+M', 'Alt+Shift+M'],
+    ['blame', 'Show or hide who changed a line last', 'Alt+Cmd+G', 'Alt+G'],
+    ['map', 'Show or hide the small map of the file', 'Alt+Cmd+O', 'Alt+Shift+O']
+  ]),
   ...group('Project and terminal', [
     ['open-folder', 'Open a folder', 'Cmd+O', 'Ctrl+Shift+O'],
     ['run', 'Run the project', 'Cmd+R', 'Ctrl+Shift+R'],

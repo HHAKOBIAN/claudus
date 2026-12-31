@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
+import { threads } from './threads.mjs'
 
 export const mac = process.platform === 'darwin'
 const mod = mac ? 'Meta' : 'Control'

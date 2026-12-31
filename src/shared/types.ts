@@ -61,6 +61,8 @@ export interface Change {
 
 /** What the files are compared with: the last commit, how they were when the chat began, or the main branch. */
 export type DiffMode = 'uncommitted' | 'chat' | 'branch'
+/** Who changed a line last. Without a commit, it is not committed yet. */
+export interface Blame { commit: string; who: string; you: boolean; at: number; what: string }
 
 export interface GitInfo {
   isRepo: boolean

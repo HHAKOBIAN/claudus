@@ -1,7 +1,7 @@
 import { isFull } from '../../shared/paths'
-import { addRef, asMention, blank, chatting, insert, submit } from './chat'
+import { addRef, asMention, blank, chatting, insert, newChat, submit } from './chat'
 import { active, editorRef } from './docs'
-import { activePane, root, selected, sendToClaude, state, toast } from './store'
+import { activePane, fail, root, selected, sendToClaude, state, toast } from './store'
 
 /** "src/price.ts#1-3" for the file in the editor, with the selected lines if there are any. */
 export function currentRef(): string | null {
@@ -37,6 +37,12 @@ export async function toConversation(text: string, enter: boolean): Promise<bool
   if (enter) return submit(text)
   insert(text)
   return true
+}
+
+/** Writes this in the chat on screen, or in a new one. The person reads and sends it. */
+export function propose(text: string): void {
+  if (chatting.value || blank.value) toConversation(text, false).catch(fail)
+  else newChat({ prompt: text, root: root.value ?? undefined })
 }
 
 /** These write a message about the selected lines. The person reads and sends it. */

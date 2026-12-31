@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { NO_REPO, parseStatus, published, remoteName, type Branch, type GitAct, type RepoCheck, type RepoStatus } from '../shared/repo'
-import type { Change, DiffMode, GitInfo } from '../shared/types'
+import type { Blame, Change, DiffMode, GitInfo } from '../shared/types'
 import { run, shellEnv } from './env'
 import { allowRoot, checkRoot, isInside, resolveIn } from './roots'
 
@@ -90,6 +90,25 @@ export async function original(root: string, path: string, mode: DiffMode, from 
   const { ref } = await baseOf(root, mode, from)
   if (!ref) return ''
   return git(root, 'show', '--no-textconv', `${ref}:./${path}`).catch(() => '')
+}
+
+/** Who changed a line last. text: the file as it is in the editor, so the line is the right one before it is saved too. */
+export async function blame(root: string, path: string, line: number, text: string): Promise<Blame | null> {
+  await resolveIn(root, path)
+  const env = { ...(await shellEnv()), GIT_OPTIONAL_LOCKS: '0' }
+  const asked = run('git', ['-C', checkRoot(root), '-c', 'core.fsmonitor=false', 'blame', '--porcelain', '-L', `${line},${line}`, '--contents', '-', '--', path], { env, timeout: 20000, windowsHide: true })
+  asked.child.stdin?.on('error', () => {})
+  asked.child.stdin?.end(text)
+  // A new file has no history, and neither has a folder without git.
+  const out = await asked.then((r) => r.stdout, () => '')
+  const says = (key: string): string => new RegExp(`^${key} (.*)$`, 'm').exec(out)?.[1] ?? ''
+  const commit = /^[0-9a-f]{40,64}/.exec(out)?.[0]
+  if (!commit) return null
+  if (/^0+$/.test(commit)) return { commit: '', who: '', you: true, at: 0, what: '' }
+  return {
+    commit: commit.slice(0, 8), who: says('author'), you: says('author-mail') === `<${await quiet(root, 'config', 'user.email')}>`,
+    at: Number(says('author-time')) * 1000, what: says('summary')
+  }
 }
 
 export async function files(root: string): Promise<string[]> {

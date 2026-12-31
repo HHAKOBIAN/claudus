@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 
-const PARTS = ['conversation', 'ask', 'ask-slow', 'chats', 'archive', 'commands', 'paths', 'files', 'layout', 'viewer', 'markdown', 'videos', 'speech', 'tasks', 'windows', 'setup', 'git', 'agents', 'follow', 'find', 'accounts', 'run', 'models', 'shortcuts', 'extensions', 'tools', 'updates', 'quit']
+const PARTS = ['conversation', 'ask', 'ask-slow', 'chats', 'archive', 'commands', 'paths', 'files', 'layout', 'viewer', 'markdown', 'code', 'format', 'reading', 'videos', 'speech', 'tasks', 'windows', 'setup', 'git', 'agents', 'follow', 'find', 'accounts', 'run', 'models', 'shortcuts', 'extensions', 'tools', 'updates', 'quit']
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : PARTS
 const LIMIT = 1000 * Number(process.env.E2E_LIMIT ?? 90) * Number(process.env.E2E_PATIENCE ?? 1)
 

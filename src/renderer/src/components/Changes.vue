@@ -8,6 +8,7 @@ import { active, docs, openFile } from '../docs'
 import { go, nextCommit, push, run } from '../git'
 import { pathMenu } from '../paths'
 import { began, groupIn, message as words, root, seeCommitted, state } from '../store'
+import ChangesCheck from './ChangesCheck.vue'
 import Icon from './Icon.vue'
 
 const split = (p: string): [string, string] => {
@@ -68,6 +69,9 @@ async function write(): Promise<void> {
   }
 }
 
+/** Problems by file, from the tools of the project. */
+const found = ref<Record<string, { n: number; error: boolean }>>({})
+
 const sure = ref('')
 async function discard(c: Change): Promise<void> {
   sure.value = ''
@@ -86,13 +90,14 @@ async function discard(c: Change): Promise<void> {
         <input v-if="canCommit" type="checkbox" :checked="!next.without.includes(ch.path)" :aria-label="`Commit ${ch.path}`" @change="toggle(ch.path)" />
         <button class="open" :title="ch.path" @click="openFile(ch.path, true)" @contextmenu="pathMenu($event, `./${ch.path}`)">
           <span class="ellipsis"><span class="n">{{ split(ch.path)[0] }}</span> <span class="dim">{{ split(ch.path)[1] }}</span></span>
-          <span class="counts"><i v-if="ch.status !== 'M'" :class="ch.status === 'D' ? 'r' : 'a'">{{ WORD[ch.status] }}</i><template v-else><i v-if="ch.added" class="a">+{{ ch.added }}</i><i v-if="ch.removed" class="r">−{{ ch.removed }}</i><i v-if="!ch.added && !ch.removed" class="dim">Edited</i></template></span>
+          <span class="counts"><i v-if="found[ch.path]" class="found" :class="{ r: found[ch.path].error }" :title="found[ch.path].n === 1 ? '1 problem' : `${found[ch.path].n} problems`"><Icon name="warn" />{{ found[ch.path].n }}</i><i v-if="ch.status !== 'M'" :class="ch.status === 'D' ? 'r' : 'a'">{{ WORD[ch.status] }}</i><template v-else><i v-if="ch.added" class="a">+{{ ch.added }}</i><i v-if="ch.removed" class="r">−{{ ch.removed }}</i><i v-if="!ch.added && !ch.removed" class="dim">Edited</i></template></span>
         </button>
         <button v-if="canCommit" class="icon-btn undo" :title="ch.status === 'D' ? 'Bring this file back' : 'Undo the changes to this file. The version you undo goes to the trash.'" :aria-label="`Undo the changes to ${ch.path}`" @click="sure = ch.path"><Icon name="undo" /></button>
         <div v-if="sure === ch.path" class="sure"><span>{{ ch.status === 'D' ? 'Bring it back?' : ch.status === 'M' ? 'Undo these changes?' : 'Delete this new file?' }}</span><button class="btn" @click="sure = ''">Keep</button><button class="btn primary" @click="discard(ch)">{{ ch.status === 'D' ? 'Bring back' : ch.status === 'M' ? 'Undo' : 'Delete' }}</button></div>
       </div>
     </div>
 
+    <ChangesCheck v-if="state.git.isRepo" @counts="found = $event" />
     <form v-if="canCommit" class="commit" @submit.prevent="commit(false)" @keydown.enter.meta.prevent="commit(false)" @keydown.enter.ctrl.prevent="commit(false)">
       <div class="box">
         <textarea ref="box" v-model="next.message" rows="2" aria-label="Commit message" placeholder="What changed?" />
@@ -131,6 +136,8 @@ input[type='checkbox'] { flex: none; width: 14px; height: 14px; margin: 0; accen
 .n { color: var(--strong); }
 .counts { display: flex; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
 i { font-style: normal; }
+.found { display: flex; align-items: center; gap: 2px; color: var(--needs); }
+.found svg { width: 13px; height: 13px; }
 .a { color: var(--green); } .r { color: var(--red); }
 .undo { position: absolute; right: 2px; top: 0; height: 27px; opacity: 0; background: var(--hover); }
 .change:hover .undo, .undo:focus-visible { opacity: 1; }

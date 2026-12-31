@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isFull, sizeText } from '../../../shared/paths'
+import { allow, askToFix, asksFor, format, formatter } from '../code'
 import { active, editor, editorRef, inFront, keepMine, models, reload, save, showText, tabs, toggleDiff } from '../docs'
-import { editorOptions, monaco, textSize } from '../monaco'
+import { editorOptions, monaco, reading, textSize } from '../monaco'
 import { settings } from '../settings'
 import { ASKS, askAbout, mention } from '../mention'
 import { savePath } from '../paths'
 import { tip } from '../keys'
 import FileTabs from './FileTabs.vue'
 import Icon from './Icon.vue'
+import Problems from './Problems.vue'
 import Viewer from './Viewer.vue'
 
 const plainEl = ref<HTMLElement>()
@@ -76,9 +78,9 @@ let stopWatching: (() => void) | undefined
 onMounted(async () => {
   await document.fonts.load('13px "JetBrains Mono"')
   if (!plainEl.value || !diffEl.value) return
-  plain = monaco.editor.create(plainEl.value, { ...editorOptions, ...textSize(), model: null })
+  plain = monaco.editor.create(plainEl.value, { ...editorOptions, ...reading(true), ...textSize(), model: null })
   diff = monaco.editor.createDiffEditor(diffEl.value, {
-    ...editorOptions, ...textSize(), renderSideBySide: false, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false
+    ...editorOptions, ...reading(false), ...textSize(), renderSideBySide: false, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false
   })
   for (const e of [plain, diff.getModifiedEditor()]) {
     e.addAction({
@@ -89,12 +91,13 @@ onMounted(async () => {
       id: 'claudus.mention', label: 'Add to the Message', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
       run: () => void mention()
     })
-    for (const [i, [id, label, text]] of ASKS.entries()) e.addAction({ id: `claudus.${id}`, label, contextMenuGroupId: 'navigation', contextMenuOrder: i + 1, run: () => askAbout(text) })
+    for (const [i, [id, label, text]] of ASKS.entries()) e.addAction({ id: `claudus.${id}`, label, contextMenuGroupId: 'navigation', contextMenuOrder: i + 1, run: () => (id === 'fix' ? askToFix() : askAbout(text)) })
   }
   const stops = [
     watch([() => active.value?.key, () => active.value?.diff, looking], show, { immediate: true, flush: 'post' }),
     // It came on top of the chat, so the keys go here now.
     watch(inFront, (on) => { if (on) void nextTick(() => editorRef.value?.focus()) }, { immediate: true, flush: 'post' }),
+    watch(() => [settings.brackets, settings.sticky, settings.map], () => { plain.updateOptions(reading(true)); diff.updateOptions(reading(false)) }),
     watch(() => settings.codeSize, () => { plain.updateOptions(textSize()); diff.updateOptions(textSize()) })
   ]
   stopWatching = () => stops.forEach((stop) => stop())
@@ -108,8 +111,10 @@ onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.valu
     <div v-if="active" class="tools">
       <span class="ellipsis dim path" :title="active.path">{{ active.path }}</span>
       <span v-if="looking" class="dim size">{{ sizeText(active.view!.size) }}</span>
+      <Problems v-if="!looking" />
       <button v-if="active.dirty" class="btn primary" :title="tip('Save', 'save')" @click="save(active)">Save</button>
       <div v-if="active.view && active.text" class="which" role="radiogroup" aria-label="What to show"><button role="radio" :aria-checked="looking" @click="turn(false)">{{ ways[0] }}</button><button role="radio" :aria-checked="!looking" @click="turn(true)">{{ ways[1] }}</button></div>
+      <button v-if="formatter" class="btn quiet" :title="tip(formatter.name ? `Format it with ${formatter.name}` : 'Format it', 'format')" aria-label="Format" @click="format"><Icon name="format" /><span class="word">Format</span></button>
       <button v-if="active.text && !looking && !active.fixed" class="btn quiet" :class="{ on: active.diff }" :disabled="active.gone" :title="active.gone ? 'This file was deleted' : tip('Compare with the last commit', 'diff')" :aria-pressed="active.diff" aria-label="Show changes" @click="toggleDiff(active)"><Icon name="diff" /><span class="word">Show changes</span></button>
       <button v-if="looking && fullPath && (!isMarkdown || active.fixed)" class="btn quiet" title="Choose where to put a copy of it" @click="savePath(fullPath)"><Icon name="save" />Save a copy…</button>
       <button v-if="active.page" class="btn quiet" title="Open it in your browser" @click="onClaude"><Icon name="out" />Open on claude.ai</button>
@@ -119,6 +124,11 @@ onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.valu
       <span>This file changed on disk while you were editing it.</span>
       <button class="btn" @click="reload(active)">Use the disk version</button>
       <button class="btn" @click="keepMine(active)">Keep mine</button>
+    </div>
+    <div v-if="asksFor && !looking" class="conflict tools-ask" role="group" aria-label="Tools of this project">
+      <span>This project has {{ asksFor }}. Use {{ asksFor.includes(' and ') ? 'them' : 'it' }} here? <small>Settings of a project can run code, also when Claude changed them.</small></span>
+      <button class="btn" @click="allow(false)">No</button>
+      <button class="btn primary" @click="allow(true)">Use {{ asksFor.includes(' and ') ? 'them' : 'it' }}</button>
     </div>
     <div ref="host" class="host">
       <div v-show="active && !looking && !active.diff" ref="plainEl" class="fill" />
@@ -139,10 +149,13 @@ onBeforeUnmount(() => { editor.turn = () => {}; stopWatching?.(); editorRef.valu
 .which button:hover { color: var(--strong); }
 .which [aria-checked='true'] { background: var(--control-hover); color: var(--strong); }
 @container (max-width: 380px) { .path { visibility: hidden; } }
-/* Next to the switch there is no room for these words. */
-@container (max-width: 430px) { .which ~ .btn .word { display: none; } }
+/* Where there is no room for these words, the icons are enough. */
+@container (max-width: 560px) { .which ~ .btn .word { display: none; } }
+@container (max-width: 520px) { .tools .word { display: none; } }
 .conflict { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 8px 6px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--needs-soft); color: var(--strong); }
 .conflict span { flex: 1 1 180px; }
+.tools-ask { background: var(--raised); }
+.tools-ask small { display: block; font-size: 12px; color: var(--dim); }
 .host { position: relative; flex: 1; min-height: 0; }
 .fill { position: absolute; inset: 0; user-select: text; }
 </style>

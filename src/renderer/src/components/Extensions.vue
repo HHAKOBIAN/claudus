@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { byName, CATALOG, outdated, PARTS, type Added } from '../../../shared/catalog'
 import { adds, type ExtensionInfo, type InstallFrom, type Manifest, type Preview, type StarterKind } from '../../../shared/extensions'
 import { extensions, running } from '../settings'
-import { dispatch, fail, openFolder, state, toast } from '../store'
+import { dispatch, fail, openFolder, openSettings, state, toast } from '../store'
 import { added, addedAs, got, holder, letClaudeInstall, loadParts, loadTools, onlyHere, parts, toolsError } from '../tools'
 import AccountPick from './AccountPick.vue'
 import ExtDetail from './ExtDetail.vue'
@@ -178,6 +178,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
               <p class="have"><span v-for="p in PARTS.filter((x) => !gaps.includes(x))" :key="p.id" :title="p.about"><Icon name="check" />{{ p.name }} <span class="dim">{{ versionOf(p.id) === 'installed' ? '' : versionOf(p.id) }}</span></span></p>
             </section>
             <p class="dim more">Claude Code's own list has hundreds more, from many makers. Claudus has not looked at those. Send <span class="mono">/plugin</span> on Claude Code's own screen to see them.</p>
+            <p class="dim">ESLint, Prettier and other tools for code belong to your project. The <button class="link" @click="close(), openSettings('code')">settings</button> show which ones it has.</p>
           </div>
 
           <div v-else-if="tab === 'yours'">

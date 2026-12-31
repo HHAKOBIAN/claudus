@@ -10,6 +10,7 @@ import { now } from '../account'
 import { REMOTE } from '../words'
 import Accounts from './Accounts.vue'
 import BrowserPicker from './BrowserPicker.vue'
+import CodeSettings from './CodeSettings.vue'
 import Icon, { type IconName } from './Icon.vue'
 import Modal from './Modal.vue'
 import PlacePicker from './PlacePicker.vue'
@@ -21,6 +22,7 @@ import ViewOptions from './ViewOptions.vue'
 const TABS: { key: SettingsTab; name: string; icon: IconName }[] = [
   { key: 'general', name: 'General', icon: 'settings' },
   { key: 'look', name: 'Look', icon: 'layout' },
+  { key: 'code', name: 'Code', icon: 'code' },
   { key: 'chat', name: 'Chat', icon: 'mention' },
   { key: 'start', name: 'New chats', icon: 'plus' },
   { key: 'accounts', name: 'Accounts', icon: 'user' },
@@ -111,6 +113,8 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
             <h3 class="part">Where files open</h3>
             <PlacePicker />
           </template>
+
+          <CodeSettings v-else-if="tab === 'code'" @done="close" />
 
           <template v-else-if="tab === 'chat'">
             <h3>What the chat shows</h3>

@@ -16,6 +16,7 @@ import * as archive from './archive'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
+import * as code from './code'
 import * as extensions from './extensions'
 import * as files from './files'
 import * as git from './git'
@@ -218,6 +219,17 @@ handle('files:read', files.read)
 handle('files:hash', files.hashOf)
 handle('files:write', files.write)
 handle('files:commands', files.projectCommands)
+handle('code:helpers', code.helpers)
+handle('code:project', code.project)
+handleIn('code:allow', async (w, root: string, yes: boolean) => {
+  await code.allow(root, yes)
+  windows.sendOthers(w, 'code:allowed')
+})
+handle('code:lint', code.lint)
+handle('code:fix', code.fix)
+handle('code:format', code.format)
+handle('code:check', code.check)
+handle('code:fix-files', code.fixFiles)
 handle('view:file', view.file)
 handleIn('view:page', (w, use: string) => view.page(transcript.entriesOf(w.id), use))
 handle('view:online', view.allow)
@@ -236,6 +248,7 @@ handleIn('paths:save', async (w, path: string) => {
 handle('git:info', (root: string, mode: DiffMode, from: number) => git.info(root, mode, from))
 handle('git:original', (root: string, path: string, mode: DiffMode, from: number) => git.original(root, path, mode, from))
 handle('git:files', git.files)
+handle('git:blame', git.blame)
 handle('git:worktrees', git.worktrees)
 handle('git:status', (root: string) => git.status(root))
 handle('git:check', (root: string) => git.check(root))
@@ -356,6 +369,22 @@ function menu(): void {
         item('Next Chat', 'next-chat'),
         item('Previous Chat', 'previous-chat'),
         item('Mark Chat as Ended', 'end-chat')
+      ]
+    },
+    {
+      label: 'Code',
+      submenu: [
+        item('Format File', 'format'),
+        line,
+        item('Next Problem', 'next-problem'),
+        item('Previous Problem', 'previous-problem'),
+        item('Problems in This File…', 'problems'),
+        item('Fixes for This Problem…', 'quick-fix'),
+        item('Fix What Can Be Fixed', 'fix-problems'),
+        item('Ask Claude to Fix Them', 'ask-fix'),
+        line,
+        item('Who Changed a Line', 'blame'),
+        item('Map of the File', 'map')
       ]
     },
     {
@@ -498,6 +527,7 @@ app.on('will-quit', (e) => {
   // Whoever starts it again now gets a new one, and not this one that ends.
   app.releaseSingleInstanceLock()
   speech.hush(() => true)
+  code.close()
   if (hurry || !pty.anyOpen()) return
   e.preventDefault()
   void pty.endAll().then(() => {

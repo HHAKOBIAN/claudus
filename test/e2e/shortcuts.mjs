@@ -257,7 +257,7 @@ await step('gives a command and an extension keys of their own', async () => {
 await step('goes through the settings with the keyboard', async () => {
   await w.settings('General')
   const tabs = settings.getByRole('tab')
-  assert.deepEqual(await tabs.allTextContents(), ['General', 'Look', 'Chat', 'New chats', 'Accounts', 'Shortcuts', 'Videos', 'Updates'])
+  assert.deepEqual(await tabs.allTextContents(), ['General', 'Look', 'Code', 'Chat', 'New chats', 'Accounts', 'Shortcuts', 'Videos', 'Updates'])
   const heights = new Set()
   for (const name of await tabs.allTextContents()) {
     await settings.getByRole('tab', { name, exact: true, selected: true }).waitFor()

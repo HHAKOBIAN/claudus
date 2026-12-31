@@ -72,6 +72,20 @@ export interface Settings {
   languages: string[]
   /** Empty means the one that suits the languages. */
   speechModel: SpeechModelId | ''
+  /** A file is formatted before it is saved, if the project has a tool for that. */
+  formatOnSave: boolean
+  /** What the tools of the project find is shown in the file, and in the list of changes. */
+  problems: boolean
+  /** Each pair of brackets has its own color. */
+  brackets: boolean
+  /** The function and the block on screen stay in view at the top. */
+  sticky: boolean
+  /** The whole file, small, at its right. */
+  map: boolean
+  /** TODO and FIXME stand out. */
+  todos: boolean
+  /** Who changed the line with the cursor last. */
+  blame: boolean
   /** Before a big task, new chats ask whether subagents should share the work. */
   subagents: boolean
   /** Ask GitHub now and then whether there is a newer version. */
@@ -86,13 +100,15 @@ export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
   theme: 'dark', codeSize: 13, notify: true, finished: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
-  model: '', effort: '', permissionMode: '', remote: true, speech: 'ask', languages: [], speechModel: '', choices: true, subagents: true, updates: true, keys: {}, guided: false
+  model: '', effort: '', permissionMode: '', remote: true, speech: 'ask', languages: [], speechModel: '', choices: true, subagents: true, updates: true,
+  formatOnSave: false, problems: true, brackets: true, sticky: true, map: false, todos: true, blame: true, keys: {}, guided: false
 }
 
 /** The file can be edited by hand, so anything unusable falls back to the default. */
 export function cleanSettings(value: unknown): Settings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Settings, unknown>>
-  const yes = (k: 'only' | 'notify' | 'finished' | 'reasoning' | 'edits' | 'output' | 'tasks' | 'times' | 'follow' | 'enterSends' | 'remote' | 'choices' | 'subagents' | 'updates' | 'guided'): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+  type Switch = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
+  const yes = (k: Switch): boolean => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
   const one = <T extends string>(x: unknown, list: readonly T[], other: T): T => (list.includes(x as T) ? (x as T) : other)
   return {
     theme: typeof v.theme === 'string' && v.theme.length < 200 ? v.theme : DEFAULTS.theme,
@@ -113,6 +129,7 @@ export function cleanSettings(value: unknown): Settings {
     finished: typeof v.finished === 'boolean' ? v.finished : yes('notify'),
     only: yes('only'), notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), subagents: yes('subagents'), updates: yes('updates'), guided: yes('guided'),
+    formatOnSave: yes('formatOnSave'), problems: yes('problems'), brackets: yes('brackets'), sticky: yes('sticky'), map: yes('map'), todos: yes('todos'), blame: yes('blame'),
     model: isModel(v.model) ? v.model : '', effort: one(v.effort, EFFORTS, ''), permissionMode: one(v.permissionMode, PERMISSION_MODES, '')
   }
 }

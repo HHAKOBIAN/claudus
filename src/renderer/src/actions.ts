@@ -5,6 +5,7 @@ import { bucketOf, canAttach } from '../../shared/sessions'
 import { account } from './account'
 import { several } from './accounts'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
+import { askToFix, fixProblems, flip, format, nextProblem, quickFix } from './code'
 import { canSend, runCommand } from './commands'
 import { closeDoc, cycle, editor, editorRef, inFront, save, seen, sharing, toggleDiff } from './docs'
 import { finder } from './find'
@@ -140,7 +141,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   write: toMessage,
   add: chatMenu('add'),
   mention,
-  ...Object.fromEntries(ASKS.map(([id, , text]) => [`ask-${id}`, () => askAbout(text)])),
+  ...Object.fromEntries(ASKS.map(([id, , text]) => [`ask-${id}`, () => (id === 'fix' ? askToFix() : askAbout(text))])),
 
   model: chatMenu('model'),
   effort: chatMenu('model', 'input[type="range"]'),
@@ -173,6 +174,15 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   diff: withFile((d) => (d.text && !d.fixed && !d.gone ? toggleDiff(d) : toast('There are no changes to show for this file.'))),
   look: withFile((d) => (d.view && d.text ? editor.turn(!d.code) : toast('This file can only be seen in one way.'))),
   place: () => openMenu('place') || openSettings('look'),
+
+  format,
+  'next-problem': () => nextProblem(1),
+  'previous-problem': () => nextProblem(-1),
+  'quick-fix': quickFix,
+  'fix-problems': fixProblems,
+  problems: withFile(() => openMenu('problems') || toast('There are no problems in this file.')),
+  blame: () => flip('blame', 'Behind a line you see who changed it last.', 'Who changed a line is hidden.'),
+  map: () => flip('map', 'The map of a file is at its right side.', 'The map of the file is hidden.'),
 
   'open-folder': openProject,
   run: () => runTask('run'),

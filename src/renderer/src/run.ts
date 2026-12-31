@@ -1,8 +1,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { usual, type Role, type Stack, type Task } from '../../shared/stacks'
-import { blank, chatting, newChat } from './chat'
-import { toConversation } from './mention'
-import { addShell, fail, outputs, project, root, showShell, state, toast, type Pane } from './store'
+import { newChat } from './chat'
+import { propose } from './mention'
+import { addShell, outputs, project, root, showShell, state, toast, type Pane } from './store'
 
 /** What the folder on screen is made with, and what can be done with it. */
 export const stacks = ref<Stack[]>([])
@@ -93,9 +93,12 @@ export function askClaude(p: Pane): void {
   const { command } = p.task!
   const place = p.req.kind === 'command' && p.req.server ? ` on ${p.req.server}` : ''
   const said = `${failed ? `This failed${place} with code ${p.exit}` : `This is what it printed${place}`}: \`${command.includes('\n') ? p.task!.name : command}\`\n\n${fence}\n${text}\n${fence}\n\n${failed ? 'Find out why and fix it.' : ''}`.trimEnd()
-  if (p.root === root.value && (chatting.value || blank.value)) toConversation(`${said}\n`, false).catch(fail)
+  if (p.root === root.value) propose(`${said}\n`)
   else newChat({ prompt: said, root: p.root })
 }
+
+/** The task that gets the packages of this project. */
+export const installer = computed(() => taskList.value.find((t) => t.role === 'install'))
 
 export function letClaudeFind(): void {
   newChat({ prompt: 'Find out how this project is started, built and tested. Tell me what is missing for that and install it if I agree. Then start it, check that it works, and write the commands down in the README.', root: root.value ?? undefined })

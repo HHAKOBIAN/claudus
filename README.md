@@ -82,6 +82,18 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Never force-pushes. Changes you throw away go to the trash.
 - Never overwrites Claude's edit. If a file changed on disk while you were editing, it asks which version to keep.
 
+**Format and check code**
+- **Uses what your project already has:** ESLint, Prettier, Biome, Ruff, Black, rustfmt and gofmt, with the versions and settings of the project. If it has none, one click asks Claude to add them.
+- **Problems are marked while you type**, with the message at the end of the line. Fix one, fix everything the tool can solve, or put them into your message to Claude.
+- **Changes counts the problems in the files Claude edited**, before you commit.
+- **Format** puts a file in the shape your project wants. **Format when I save** does it each time, and is off at first.
+- These settings can run code, so Claudus asks once for each project and runs nothing before that.
+
+**Easier to read**
+- Each pair of brackets has its own color, the function you are in stays at the top, and TODO and FIXME are marked.
+- Behind the line with the cursor: who changed it last, when and why, from git.
+- A small map of the file, off at first. Each of these has a switch under **Settings**, **Code**.
+
 **Lose less time**
 - Each chat works in the background, so you can start the next task meanwhile. Chats that wait for you come first, and you get a notification.
 - When Claude asks something, the answers are buttons in the chat, with the one it recommends marked. Pick one, several, or write your own. Permissions and plans work the same way, and Claude Code's own screen stays one click away, so everything it can do works.
@@ -108,7 +120,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 **Yours to change**
 - **Everything has a shortcut**, also each model, the effort and when Claude asks you. Change any of them under **Settings**, **Shortcuts**: click it and press the keys you want. Claudus says when keys are taken or belong to your system. Claude Code's commands and what extensions add can have one too.
 - Shortcuts go by the letters on your keyboard, so they also work on a French or a Russian one.
-- Settings are in tabs: general, look, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
+- Settings are in tabs: general, look, code, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
 - Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
@@ -131,6 +143,11 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Stop the answer | ⌘. or Esc | Ctrl+Shift+. or Esc |
 | Review the changes | ⇧⌘D | Ctrl+Shift+D |
 | Commit | ⇧⌘K | Alt+K |
+| Format the file | ⌥⇧⌘F | Alt+Shift+F |
+| Next or previous problem | F8, ⇧F8 | F8, Shift+F8 |
+| Ways to fix the problem here | ⌥⌘. | Alt+. |
+| Fix all that can be fixed | ⌥⇧⌘X | Alt+Shift+X |
+| Who changed a line, on or off | ⌥⌘G | Alt+G |
 | Next tab (chat and files) | Ctrl+Tab | Ctrl+Tab |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
@@ -158,7 +175,10 @@ Hold ⌘ (Ctrl on Linux and Windows) to see the numbers of the chats. In a menu,
 - Claude Code does not say that a chat has Opus + Sonnet, only which of the two is at work. If you choose it on Claude Code's own screen, Claudus shows that model instead.
 - The context percentage and the figures that update while Claude works need an agent started in Claudus. For others you see the number of tokens.
 - A connector you added on claude.ai itself, such as Context7, is not recognized as something you have already.
-- No language servers beyond Monaco's built-in ones.
+- ESLint, Prettier and the other tools must be part of the project or installed on your computer. Claudus brings none. Yarn's Plug'n'Play is not supported.
+- Once you allow the tools of a project, their settings also run after Claude changed them. You can take that back under **Settings**, **Code**.
+- Biome only checks what is saved. Changes checks up to 300 files, none of them larger than 1 MB.
+- No language servers beyond Monaco's built-in ones, so completion and "go to definition" don't work across files. Extensions of VS Code don't run here.
 
 ## Your account
 

@@ -185,9 +185,20 @@ export function closeDoc(doc: Doc): void {
   toast(`${nameOf(doc)} has unsaved changes.`, { label: 'Close without saving', run: () => drop(doc) })
 }
 
-export async function save(doc: Doc): Promise<void> {
+/** Set by code.ts, which puts a file in shape before it is saved, when the person wants that. */
+export const before = { save: async (_doc: Doc): Promise<void> => {} }
+const saving = new Map<string, Promise<void>>()
+/** One after the other: a second one would find the file different from what it was. */
+export function save(doc: Doc): Promise<void> {
+  const next = (saving.get(doc.key) ?? Promise.resolve()).then(() => saveNow(doc))
+  saving.set(doc.key, next)
+  return next
+}
+async function saveNow(doc: Doc): Promise<void> {
+  if (!models.has(doc.key) || doc.gone || !doc.dirty) return
+  await before.save(doc)
   const m = models.get(doc.key)
-  if (!m || doc.gone || !doc.dirty) return
+  if (!m || !doc.dirty) return
   const version = m.model.getAlternativeVersionId()
   try {
     const r = await window.api.write(doc.root, doc.path, m.model.getValue(), doc.hash)

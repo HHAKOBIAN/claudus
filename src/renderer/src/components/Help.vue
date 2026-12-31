@@ -6,7 +6,7 @@ import { FILE_MANAGER } from '../words'
 import Modal from './Modal.vue'
 
 /** The ones worth knowing first. All of them are in the settings. */
-const FIRST = ['commands', 'new-chat', 'find', 'search', 'next', 'chat', 'write', 'mention', 'model', 'effort-up', 'effort-down', 'ultracode', 'mode', 'stop', 'changes', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
+const FIRST = ['commands', 'new-chat', 'find', 'search', 'next', 'chat', 'write', 'mention', 'model', 'effort-up', 'effort-down', 'ultracode', 'mode', 'stop', 'changes', 'format', 'next-problem', 'go-to-file', 'files', 'terminal', 'run', 'next-tab', 'next-part', 'settings']
 const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) && chordOf(s.id)).sort((x, y) => FIRST.indexOf(x.id) - FIRST.indexOf(y.id)).map((s) => [s.name, keyText(s.id)]))
 </script>
 
@@ -35,6 +35,8 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>
       <li>For a big task, Claude can ask whether subagents should share the work. That is faster and uses more of your plan. You can turn this off in the settings.</li>
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
+      <li>If your project has ESLint, Prettier, Biome, Ruff, Black, rustfmt or gofmt, Claudus uses them once you allow it: problems are marked in the file and counted in Changes, and Format puts a file in shape. The <button class="link" @click="openSettings('code')">settings</button> say what was found.</li>
+      <li>Behind the line with the cursor you see who changed it last, when and why. Each of the reading aids has a switch in the same place.</li>
       <li>Run starts the project on screen. The arrow next to it has build, test and the rest, and shows the command of each. If one fails, hand its output to Claude.</li>
       <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>
       <li>Search in all chats finds what you or Claude said, in any project, also in chats that ended long ago. It is next to New chat.</li>
