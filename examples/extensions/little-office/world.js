@@ -103,6 +103,16 @@ const JOINTS = ['chest', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR
 
 const HAND = { task: '#ffffff', done: '#7fd4a0', talk: '#8fc1ff', you: '#ffd479' }
 
+/** From simple to beautiful: how many dots for one of the window, and whether things have a shadow. */
+const LOOKS = [{ dots: 0.6 }, { dots: 1 }, { dots: 1, shadow: true }, { dots: 2, shadow: true }]
+/** Computers without a graphics card, for example virtual ones, can draw this too, but it takes all of their power. */
+function drawnByProcessor() {
+  const g = document.createElement('canvas').getContext('webgl2'), more = g?.getExtension('WEBGL_debug_renderer_info')
+  const name = more ? String(g.getParameter(more.UNMASKED_RENDERER_WEBGL)) : ''
+  g?.getExtension('WEBGL_lose_context')?.loseContext()
+  return /swiftshader|basic render|warp|llvmpipe|softpipe|software/i.test(name)
+}
+
 /**
  * box: the element it goes into. help: what the flat office has too, so that everyone looks the same in both.
  * Throws when this computer can't draw in 3D.
@@ -111,7 +121,8 @@ export function open(box, help) {
   const { person, screen, sky, bubble, stateOf, says, go, calm, colors } = help
   const canvas = Object.assign(document.createElement('canvas'), { tabIndex: 0 })
   canvas.setAttribute('aria-label', 'The office in 3D. Drag to turn it, scroll to come closer. With the keyboard: arrow keys, plus, minus and 0.')
-  const context = canvas.getContext('webgl2', { antialias: true, alpha: true, powerPreference: 'low-power' })
+  const weak = drawnByProcessor()
+  const context = canvas.getContext('webgl2', { antialias: !weak, alpha: true, powerPreference: 'low-power' })
   if (!context) throw new Error('This computer has no WebGL')
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true })
   renderer.shadowMap.enabled = true
@@ -124,7 +135,6 @@ export function open(box, help) {
 
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 1, 200)
   const day = new T.HemisphereLight('#ffffff', '#8a7a68', 1), sun = new T.DirectionalLight('#ffffff', 1)
-  sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.bias = -0.0006
   sun.shadow.normalBias = 0.02
@@ -879,14 +889,32 @@ export function open(box, help) {
 
   const shown = () => !document.hidden && document.body.clientWidth > 0 && !box.hidden
   let last = 0, asked = 0, ticks = 0, stopped = false
+  // How long one picture takes until it is there, in milliseconds. drawing: the one that is not there yet.
+  let takes = 0, before = 0, drawing = null, slow = 0, level = weak ? 1 : 3
+  /** Only one picture at a time, and most of the time is left for everything else on this computer. */
+  function ready(now) {
+    if (drawing) {
+      const took = Math.min(1000, Math.max(0, performance.now() - drawing.from))
+      if (context.getSyncParameter(drawing.sync, context.SYNC_STATUS) !== context.SIGNALED && performance.now() - drawing.from < 5000) return false
+      // One that took long can have another reason, for example a computer that slept. Two in a row have not.
+      takes += (Math.min(took, before) - takes) * (takes ? 0.3 : 1)
+      before = took
+      done()
+      // It stays slow: a simpler picture, for as long as this office is open.
+      slow = takes > 60 ? slow + (takes > 250 ? 3 : 1) : 0
+      if (slow > 4 && level) { level--; slow = takes = 0; size() }
+    }
+    return now - last >= Math.max(frame.lively ? 30 : 62, takes + Math.max(0, takes - 35) * 3)
+  }
+  const done = () => { if (drawing) context.deleteSync(drawing.sync); drawing = null }
   function wake() { if (!asked && !stopped) asked = requestAnimationFrame(frame) }
   function frame(now) {
     asked = 0
     if (stopped) return
-    if (!shown() || !place) { last = 0; return void setTimeout(wake, 500) }
+    if (!shown() || !place) { last = 0; done(); return void setTimeout(wake, 500) }
     // Half of what a screen can show is enough for this, and a quarter while everyone only sits. It saves power.
-    if (now - last < (frame.lively ? 30 : 62)) return wake()
-    const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016)
+    if (!ready(now)) return wake()
+    const dt = Math.min(0.5, last ? (now - last) / 1000 : 0.016)
     last = now
     for (const f of [...folk.values()]) move(f, dt)
     moveSheets(dt)
@@ -907,12 +935,15 @@ export function open(box, help) {
     name(moving || now - settled > 300)
     if (moving || now - settled > 300) settled = now
     renderer.render(scene, camera)
+    drawing = { sync: context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0), from: performance.now() }
+    context.flush()
     // Without movement one picture in a while is enough.
     if (calm.matches && !moving) setTimeout(wake, 1000); else wake()
   }
   function size() {
     if (!box.clientWidth || !box.clientHeight) return
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+    renderer.setPixelRatio(Math.min(LOOKS[level].dots, devicePixelRatio))
+    sun.castShadow = !!LOOKS[level].shadow
     renderer.setSize(box.clientWidth, box.clientHeight, false)
     camera.aspect = box.clientWidth / box.clientHeight
     if (!place) return
@@ -944,6 +975,6 @@ export function open(box, help) {
       box.replaceChildren()
     },
     /** For the tests. */
-    state: () => ({ people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named })), rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
+    state: () => ({ people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named })), rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, takes: Math.round(takes), level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
   }
 }

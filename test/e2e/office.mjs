@@ -161,6 +161,18 @@ if (can) await step('draws nothing while nobody can see it, and is still in 3D l
   assert.equal((await world()).frames, frames)
   await tab.click()
   await until('it goes on', async () => (await world()).frames > frames)
+  const { takes, level } = await world()
+  console.log(`      ${takes} ms for a picture, look ${level}`)
+  // On a slow computer it draws less, and leaves most of the time to everything else. Here each picture takes 150 ms.
+  await frame().evaluate(() => {
+    const all = WebGL2RenderingContext.prototype, { fenceSync, getSyncParameter } = all, since = new WeakMap()
+    all.fenceSync = function (...a) { const s = fenceSync.apply(this, a); since.set(s, performance.now()); return s }
+    all.getSyncParameter = function (s, what) { return performance.now() - since.get(s) < 150 ? this.UNSIGNALED : getSyncParameter.call(this, s, what) }
+  })
+  await until('a simpler picture', async () => (await world()).level === 0)
+  const from = (await world()).frames
+  await page.waitForTimeout(1500)
+  assert.ok((await world()).frames - from <= 6, `${(await world()).frames - from} pictures in 1.5 seconds`)
   await page.reload()
   await tab.click()
   await until('3D again', async () => frame() && (await world().catch(() => null))?.calls > 20)
