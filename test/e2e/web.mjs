@@ -294,12 +294,12 @@ await step('gives the keyboard to what a shortcut opens, and back to the page af
   const cmd = mac ? ['meta'] : ['control', 'shift']
   await press(`${base}/`, '.', cmd)
   await toast.getByText('Claude is not answering right now.').waitFor()
-  // The shortcut before this one may still be giving it back too.
-  await until('back to the page', async () => /^window(,page)+$/.test(await went()))
+  // The page may only now get it back from the shortcut before this one, so what counts is the end of the list.
+  await until('back to the page', async () => /window(,page)+$/.test(await went()))
   await press(`${base}/`, 'K', cmd)
   await page.getByRole('dialog').waitFor()
   await page.waitForTimeout(400)
-  assert.match(await went(), /^window(,page)+(,window)+$/)
+  assert.match(await went(), /,window$/)
   await page.keyboard.press('Escape')
   await shows(`${base}/`)
   await until('back to the page, once the search is closed', async () => (await went()).endsWith(',page'))

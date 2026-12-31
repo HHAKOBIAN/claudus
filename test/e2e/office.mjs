@@ -5,8 +5,8 @@ import { changeList } from '../fake-list.mjs'
 import { mac, open } from './world.mjs'
 
 const ID = 'little-office'
-// Someone added it with an earlier Claudus, when it was not a part of it yet.
-const w = await open('office', { env: (at) => { cpSync(`examples/extensions/${ID}`, at(`profile/extensions/${ID}`), { recursive: true }); return {} } })
+// Someone added it with Claudus 0.1.22, when it was not a part of it yet. These are the files from then.
+const w = await open('office', { env: (at) => { cpSync('test/little-office-0.1.22', at(`profile/extensions/${ID}`), { recursive: true }); return {} } })
 const { app, page, step, until, agent, menu, shot, at, repo, state, refresh, write } = w
 const own = (file = '') => at(`profile/extensions/${ID}/${file}`)
 const NODE = '44444444-0000-4000-8000-000000000000'
@@ -21,7 +21,7 @@ const detail = page.locator('dialog .detail')
 await step('is there from the start, and puts everyone at a desk', async () => {
   await agent('Price currency').click()
   await tab.waitFor()
-  // The copy from before is the same, so the one of Claudus takes its place.
+  // Nobody changed that copy, so the one of Claudus takes its place.
   assert.equal(existsSync(own()), false)
   await page.keyboard.press(mac ? 'Alt+Shift+Meta+d' : 'Alt+Shift+d')
   await office.getByRole('heading', { name: 'shop-api' }).waitFor()
@@ -59,6 +59,29 @@ await step('follows what happens', async () => {
   await see(desk('Upgrade to Node 24').getByText('Has an answer for you'))
   await office.getByText('1 new answer').waitFor()
   await shot('office-answer')
+})
+await step('stays where it was scrolled to when someone comes or goes', async () => {
+  const size = (h) => app.evaluate(({ BrowserWindow }, h) => { const b = BrowserWindow.getAllWindows()[0]; b.setMinimumSize(400, 300); b.setContentSize(b.getContentSize()[0], h) }, h)
+  const [, high] = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())
+  await size(430)
+  const y = () => frame().evaluate(() => Math.round(scrollY))
+  await until('it is long enough', () => frame().evaluate(() => document.documentElement.scrollHeight > innerHeight + 150))
+  await desk('Upgrade to Node 24').getByRole('button').focus()
+  await frame().evaluate(() => scrollTo(0, 1e6))
+  const at = await y()
+  assert.ok(at > 140, `only ${at}`)
+  // The oldest one sits at the first desk, so all others move on by one.
+  for (const [to, n] of [[{ state: 'working', status: 'busy', pid: 6 }, 1], [{ state: 'stopped', status: undefined, pid: undefined }, 0]]) {
+    change('Old task', to)
+    await until('who is there', async () => { await refresh(); return (await desk('Old task').count()) === n })
+    assert.ok((await y()) >= at - 2, `it went from ${at} to ${await y()}`)
+    assert.match(await frame().evaluate(() => document.activeElement.textContent), /^Upgrade to Node 24/)
+  }
+  // The same after a look at the files.
+  await page.getByRole('tab', { name: 'Files' }).click()
+  await tab.click()
+  await until('back where it was', async () => (await y()) >= at - 2)
+  await size(high)
 })
 await step('can be turned off, and changed in a copy', async () => {
   await page.getByRole('button', { name: 'Manage Little office' }).click()

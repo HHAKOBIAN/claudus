@@ -288,35 +288,45 @@ function build() {
   })
   if (!next.length) next = [{ id: '', name: '', cells: [] }]
   $('empty').hidden = agents.length > 0
-  // Only what is new gets new buttons, so the keyboard stays where it was.
-  const key = JSON.stringify(next.map((r) => [r.id, r.cells.map((c) => [c.key, c.more, c.subs?.map((s) => s.id)])]))
+  const key = JSON.stringify(next.map((r) => [r.id, r.cells.map(signOf)]))
   if (key === build.key) next.forEach((r, i) => r.cells.forEach((c, n) => Object.assign(rooms[i].cells[n], c)))
   else {
     build.key = key
-    rooms = next
-    $('office').replaceChildren(...rooms.map(roomView))
+    rooms = next.map((r) => {
+      const room = rooms.find((x) => x.id === r.id) ?? roomView(r)
+      const before = new Map(room.cells.map((c) => [signOf(c), c]))
+      room.cells = r.cells.map((c) => Object.assign(before.get(signOf(c)) ?? cellView(c), c))
+      fill(room.desks, room.cells.map((c) => c.view))
+      return room
+    })
+    fill($('office'), rooms.map((r) => r.section))
     sizes()
   }
   label()
 }
-function roomView(r) {
-  r.canvas = make('canvas')
-  r.desks = make('div', { className: 'desks' }, ...r.cells.map((c) => {
-    if (c.subs) {
-      c.text = make('p', {}, make('span', { textContent: c.more > 0 ? `${c.subs.length + c.more} subagents` : c.subs.length > 1 ? `${c.subs.length} subagents` : c.subs[0].name }), make('span', { className: 'says', textContent: `for ${c.agent.name}` }))
-      return make('div', { className: 'desk bench' }, make('div', { className: 'helpers' }, ...c.subs.map((s) => {
-        const b = make('button', { title: s.name, onclick: () => go(c.agent.id, s.id) })
-        b.setAttribute('aria-label', `${s.name}, works for ${c.agent.name}`)
-        Object.assign(b.style, { width: `${12 * DOT}px`, height: `${26 * DOT}px` })
-        return b
-      })), c.text)
-    }
-    c.name = make('span', { className: 'name' })
-    c.says = make('span', { className: 'says' })
-    c.view = make('div', { className: 'desk' }, make('button', { onclick: () => go(c.agent.id) }, c.name, c.says))
-    return c.view
-  }))
-  return make('section', {}, ...(r.name ? [make('h2', { textContent: r.name, title: r.id })] : []), (r.view = make('div', { className: 'room' }, r.canvas, r.desks)))
+/** The same sign, the same desk. A bench is another one when others sit on it. */
+const signOf = (c) => JSON.stringify([c.key, c.more, c.subs && c.agent.name, c.subs?.map((s) => s.id)])
+/** Touches only what is new or gone. If everything was taken away for a moment, the page would scroll to the top and lose the keyboard. */
+function fill(parent, views) {
+  for (const v of [...parent.children]) if (!views.includes(v)) v.remove()
+  views.forEach((v, i) => { if (parent.children[i] !== v) parent.insertBefore(v, parent.children[i] ?? null) })
+}
+function roomView({ id, name }) {
+  const canvas = make('canvas'), desks = make('div', { className: 'desks' }), view = make('div', { className: 'room' }, canvas, desks)
+  return { id, name, cells: [], canvas, desks, view, section: make('section', {}, ...(name ? [make('h2', { textContent: name, title: id })] : []), view) }
+}
+function cellView(c) {
+  if (c.subs) {
+    const text = make('p', {}, make('span', { textContent: c.more > 0 ? `${c.subs.length + c.more} subagents` : c.subs.length > 1 ? `${c.subs.length} subagents` : c.subs[0].name }), make('span', { className: 'says', textContent: `for ${c.agent.name}` }))
+    return { view: make('div', { className: 'desk bench' }, make('div', { className: 'helpers' }, ...c.subs.map((s) => {
+      const b = make('button', { title: s.name, onclick: () => go(c.agent.id, s.id) })
+      b.setAttribute('aria-label', `${s.name}, works for ${c.agent.name}`)
+      Object.assign(b.style, { width: `${12 * DOT}px`, height: `${26 * DOT}px` })
+      return b
+    })), text) }
+  }
+  const name = make('span', { className: 'name' }), says = make('span', { className: 'says' })
+  return { name, says, view: make('div', { className: 'desk' }, make('button', { onclick: () => go(c.agent.id) }, name, says)) }
 }
 /** Names and states, which change more often than who is here. */
 function label() {

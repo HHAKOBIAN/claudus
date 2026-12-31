@@ -237,19 +237,25 @@ export async function edit(id: string): Promise<string> {
   return join(dir(), id)
 }
 
-/** Every file with what is in it. */
+const sha1 = (text: string): string => createHash('sha1').update(text, 'latin1').digest('hex')
+/** Every file with what is in it. Windows can end the lines in its own way. */
 async function contents(folder: string, at = ''): Promise<string[]> {
-  const all = await Promise.all((await readdir(join(folder, at), { withFileTypes: true })).filter((e) => !SKIP.has(e.name)).map(async (e) =>
-    e.isDirectory() ? contents(folder, join(at, e.name)) : [`${join(at, e.name)} ${createHash('sha1').update(await readFile(join(folder, at, e.name))).digest('hex')}`]))
+  const all = await Promise.all((await readdir(join(folder, at), { withFileTypes: true })).filter((e) => !SKIP.has(e.name)).map(async (e) => {
+    const name = at + e.name
+    return e.isDirectory() ? contents(folder, `${name}/`) : [`${name} ${sha1((await readFile(join(folder, name), 'latin1')).replaceAll('\r\n', '\n'))}`]
+  }))
   return all.flat().sort()
 }
+const signOf = async (folder: string): Promise<string> => sha1((await contents(folder)).join('\n'))
+/** What they were in the versions that let people add them. */
+const EARLIER = new Set(['94124aa3ac4a38edd4e43f138aff6236edce031a'])
 /** It was added by hand before it became a part of Claudus. As long as nobody changed that copy, it is not needed, and would never be updated. */
 async function merge(): Promise<void> {
   for (const id of BUILT_IN) {
     const own = join(dir(), id)
     if (!existsSync(own)) continue
-    const [mine, theirs] = await Promise.all([contents(own), contents(join(examplesDir(), id))])
-    if (mine.join('\n') === theirs.join('\n')) await rm(own, { recursive: true, force: true })
+    const [mine, theirs] = await Promise.all([signOf(own), signOf(join(examplesDir(), id))])
+    if (mine === theirs || EARLIER.has(mine)) await rm(own, { recursive: true, force: true })
   }
 }
 let merged: Promise<void> | undefined
