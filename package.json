@@ -1,7 +1,7 @@
 {
   "name": "claudus",
   "productName": "Claudus",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "An open-source code editor that shows what Claude Code does and helps you work faster with it.",
   "license": "MIT",
   "author": "Claudus contributors",
