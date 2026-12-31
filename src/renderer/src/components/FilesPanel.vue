@@ -39,7 +39,7 @@ function pick(e: Event): void {
       <button v-else-if="root" class="icon-btn folder" :title="`${root}\nCopy its path, or open it in ${FILE_MANAGER}`" aria-label="This folder" @click="pathMenu($event, root)" @contextmenu="pathMenu($event, root)"><Icon name="more" /></button>
     </header>
 
-    <template v-for="p in panels" :key="`${p.key}:${p.ext.rev}`"><div v-if="opened.has(p.key)" v-show="tab === p.key" class="ext"><ExtensionPanel :ext="p.ext" :panel="p.panel" /></div></template>
+    <template v-for="p in panels" :key="`${p.key}:${p.ext.rev}`"><div v-if="opened.has(p.key)" v-show="tab === p.key" class="ext"><ExtensionPanel :ext="p.ext" :panel="p.panel" :shown="tab === p.key" /></div></template>
 
     <template v-if="!tab.startsWith('ext:')">
       <p v-if="!root" class="note">Files appear here when you pick an agent or a folder.</p>

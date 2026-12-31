@@ -95,7 +95,9 @@ export async function open(part, { signedIn = true, settings = {}, sessions: som
   const built = process.env.CLAUDUS_APP
   const how = {
     executablePath: built ? resolve(built) : electronPath,
-    args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')])],
+    args: [...(process.getuid?.() === 0 || process.env.NO_SANDBOX ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, ...(built ? [] : [resolve('.')]),
+      // For example "-AppleShowScrollBars Always", which is how a Mac with a mouse looks.
+      ...(process.env.E2E_ARGS?.split(' ') ?? [])],
     env: {
       ...process.env, CLAUDUS_CLAUDE: resolve(process.env.FAKE_CLAUDE ?? 'test/fake-claude.mjs'), FAKE_CLAUDE_DIR: state, CLAUDE_CONFIG_DIR: state, SHELL: '/bin/bash',
       // Its browsers and its servers stay out of it too.

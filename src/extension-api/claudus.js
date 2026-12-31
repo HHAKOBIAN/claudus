@@ -18,10 +18,26 @@
   // The first theme comes with the address, so the panel is never drawn in the wrong colors.
   try { paint(JSON.parse(new URLSearchParams(location.search).get('theme'))) } catch { /* Keep the default colors. */ }
 
+  // Behind another panel this one has no size, and the browser puts it back to its top. So it goes to its place again.
+  let place = 0
+  /** Frames in which that can still happen. */
+  let settles = 0
+  addEventListener('scroll', () => { if (!settles) place = scrollY }, { passive: true })
+  const settle = () => {
+    if (settles === Infinity || !settles) return
+    if (scrollY !== place) scrollTo({ top: place, behavior: 'instant' })
+    if (--settles) requestAnimationFrame(settle)
+  }
+  const shown = (now) => {
+    settles = now ? 12 : Infinity
+    if (now) requestAnimationFrame(settle)
+  }
+
   addEventListener('message', (e) => {
     const m = e.data
     if (e.source !== parent || !m || m.claudus !== 1) return
     if (m.event === 'theme') paint(m.data)
+    if (m.event === 'shown') return shown(m.data)
     if (m.event) return void listeners.get(m.event)?.forEach((fn) => fn(m.data))
     const w = waiting.get(m.id)
     waiting.delete(m.id)

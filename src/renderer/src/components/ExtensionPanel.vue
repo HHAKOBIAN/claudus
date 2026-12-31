@@ -3,9 +3,9 @@ import { ref } from 'vue'
 import type { ExtensionInfo, PanelDef } from '../../../shared/extensions'
 import { connect, panelUrl } from '../bridge'
 
-const props = defineProps<{ ext: ExtensionInfo; panel: PanelDef }>()
+const props = defineProps<{ ext: ExtensionInfo; panel: PanelDef; shown: boolean }>()
 const frame = ref<HTMLIFrameElement>()
-connect(frame, props.ext)
+connect(frame, props.ext, () => props.shown)
 // Set once: a new theme is sent as a message, so the panel keeps its state.
 const src = panelUrl(props.ext, props.panel.page)
 </script>

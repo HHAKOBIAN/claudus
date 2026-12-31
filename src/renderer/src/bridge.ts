@@ -90,7 +90,7 @@ export const panelUrl = (ext: ExtensionInfo, page: string): string =>
   `ext://${ext.id}/${page}?${new URLSearchParams({ v: ext.rev, theme: JSON.stringify({ type: theme.value.type, vars: cssVars(theme.value) }) })}`
 
 /** Answers one panel. The panel runs in a sandboxed frame and can only send messages. */
-export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: ExtensionInfo): void {
+export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: ExtensionInfo, shown: () => boolean): void {
   const manifest = ext.manifest!
   const watched = new Set<string>()
   const me = { id: ext.id, saved: (data: unknown): void => { if (watched.has('saved')) post({ event: 'saved', data }) } }
@@ -123,5 +123,7 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
   const full = manifest.permissions.includes('activity')
   watch(() => JSON.stringify(agents(full)), () => { if (watched.has('agents')) post({ event: 'agents', data: agents(full) }) })
   watch([root, () => state.git], () => { if (watched.has('changes')) post({ event: 'changes', data: changes() }) })
+  // It has to know before it is hidden, so that it doesn't take what happens to it then for the wish of the person.
+  watch(shown, (data) => post({ event: 'shown', data }), { flush: 'sync' })
   watch(theme, (t) => post({ event: 'theme', data: { type: t.type, vars: cssVars(t) } }))
 }

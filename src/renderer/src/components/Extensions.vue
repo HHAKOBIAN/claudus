@@ -148,7 +148,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
           <button class="btn quiet back" @click="goBack"><Icon name="chevron" />{{ page.kind === 'settings' ? infoOf(page.id)?.manifest?.name : 'Back' }}</button>
           <ToolDetail v-if="page.kind === 'tool'" :id="page.id" :busy="busy" @add="addTool" @enable="turnTool" @remove="removeTool" @close="close" />
           <template v-else-if="page.kind === 'settings'">
-            <div v-if="setUp" class="setup"><ExtensionPanel :key="setUp.rev" :ext="setUp" :panel="{ title: 'Settings', page: setUp.manifest.settings }" /></div>
+            <div v-if="setUp" class="setup"><ExtensionPanel shown :key="setUp.rev" :ext="setUp" :panel="{ title: 'Settings', page: setUp.manifest.settings }" /></div>
             <p v-else class="dim">These settings are here while the extension is on.</p>
           </template>
           <ExtDetail v-else :manifest="shown.manifest" :info="shown.info" :preview="shown.preview" :busy="busy" @install="install" @enable="(on) => enable(shown.info!, on)" @remove="remove(shown.info!)" @edit="edit(shown.info!, close)" @settings="show({ kind: 'settings', id: shown.info!.id })" @update="prepare(shown.info!.id, { kind: 'link', url: shown.info!.source! })" @close="close" />

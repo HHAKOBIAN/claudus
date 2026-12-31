@@ -77,10 +77,14 @@ await step('stays where it was scrolled to when someone comes or goes', async ()
     assert.ok((await y()) >= at - 2, `it went from ${at} to ${await y()}`)
     assert.match(await frame().evaluate(() => document.activeElement.textContent), /^Upgrade to Node 24/)
   }
-  // The same after a look at the files.
-  await page.getByRole('tab', { name: 'Files' }).click()
-  await tab.click()
-  await until('back where it was', async () => (await y()) >= at - 2)
+  // The same after a look at the files. With scrollbars that take up room, the browser would put it back to its top.
+  for (const ms of [0, 600]) {
+    await page.getByRole('tab', { name: 'Files' }).click()
+    await page.waitForTimeout(ms)
+    await tab.click()
+    await page.waitForTimeout(400)
+    assert.ok((await y()) >= at - 2, `after ${ms} ms it was at ${await y()}, and not at ${at}`)
+  }
   await size(high)
 })
 await step('can be turned off, and changed in a copy', async () => {
