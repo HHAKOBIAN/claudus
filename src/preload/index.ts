@@ -4,6 +4,7 @@ import type { Excerpt, Results } from '../shared/archive'
 import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
+import type { EditorTheme } from '../shared/editor-theme'
 import type { ExtensionInfo, InstallFrom, Manifest, Preview, StarterKind } from '../shared/extensions'
 import type { Changed, Check, Checked, Helpers, ProjectTool } from '../shared/linters'
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
@@ -82,6 +83,9 @@ const api = {
   extRemove: (id: string) => call<void>('ext:remove', id),
   extCreate: (name: string, kind: StarterKind) => call<string>('ext:create', name, kind),
   extEdit: (id: string) => call<string>('ext:edit', id),
+  editorThemes: () => call<EditorTheme[]>('editors:themes'),
+  /** Keeps one of them. Gives what the settings call it. */
+  editorUse: (id: string) => call<string>('editors:use', id),
   extLoad: (id: string) => call<unknown>('ext:load', id),
   extSave: (id: string, value: unknown) => call<void>('ext:save', id, value),
   tools: (root: string, account: string) => call<{ added: Added[]; found: Found[] }>('tools:list', root, account),

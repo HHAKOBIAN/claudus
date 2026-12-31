@@ -6,6 +6,7 @@ import { runCommand } from '../commands'
 import { change, settings } from '../settings'
 import { openSettings, state } from '../store'
 import Icon from './Icon.vue'
+import ThemeSwatch from './ThemeSwatch.vue'
 
 /** An extension of Claudus: before it is installed, or with everything it added. */
 const props = defineProps<{ manifest?: Manifest; info?: ExtensionInfo; preview?: Preview; busy: string }>()
@@ -17,6 +18,7 @@ const asking = computed(() => !!props.preview || !props.info || !!props.info.ask
 const could = computed(() => m.value?.permissions ?? [])
 /** It added something that has a place in the settings, or settings of its own. */
 const hasMore = computed(() => !!m.value && !!(m.value.settings || m.value.themes.length || m.value.panels.length || m.value.commands.length || m.value.templates.length))
+const onlyThemes = computed(() => !!m.value?.themes.length && !m.value.panels.length && !m.value.commands.length && !m.value.templates.length)
 const sure = ref(false)
 const RUN = { here: 'Sent to the chat on screen', type: 'Typed, and you send it', 'new-agent': 'Opens a new chat' }
 
@@ -66,10 +68,14 @@ function start({ prompt, model, effort, permissionMode }: Template): void {
       <button class="btn" @click="openSettings('shortcuts', m.name)"><Icon name="keyboard" />Set shortcuts</button>
     </div>
 
-    <div v-if="m" class="tries" :class="{ off: !on }">
+    <div v-if="m?.themes.length">
+      <h4>{{ m.themes.length === 1 ? 'Its theme' : `Its ${m.themes.length} themes` }}</h4>
+      <div class="themes"><button v-for="t in m.themes" :key="t.name" :disabled="!on" :title="t.name" :aria-pressed="on && settings.theme === `${m.id}/${t.name}`" @click="change({ theme: `${m.id}/${t.name}` })"><ThemeSwatch :theme="t" /><span>{{ t.name }}</span></button></div>
+    </div>
+
+    <div v-if="m && !onlyThemes" class="tries" :class="{ off: !on }">
       <h4>{{ on ? 'Use it' : 'What it adds' }}</h4>
       <button v-for="(p, i) in m.panels" :key="p.page" :disabled="!on" @click="panel(i)"><span class="grow"><strong>{{ p.title }}</strong><span class="dim">A panel next to Files and Changes</span></span><span v-if="on" class="do">Show</span></button>
-      <button v-for="t in m.themes" :key="t.name" :disabled="!on" @click="change({ theme: `${m.id}/${t.name}` })"><i v-for="c in (['panel', 'text', 'accent'] as const)" :key="c" :style="{ background: t.colors[c] }" /><span class="grow"><strong>{{ t.name }}</strong><span class="dim">Colors for the whole window</span></span><span v-if="on" class="do">{{ settings.theme === `${m.id}/${t.name}` ? 'In use' : 'Use' }}</span></button>
       <button v-for="t in m.templates" :key="t.title" :disabled="!on" :title="t.prompt" @click="start(t)"><span class="grow"><strong>{{ t.title }}</strong><span class="dim">{{ t.about || 'A start for a new chat' }}</span></span><span v-if="on" class="do">Start</span></button>
       <button v-for="c in m.commands" :key="c.title" :disabled="!on" :title="c.text" @click="$emit('close'), runCommand(c)"><span class="grow"><strong>{{ c.title }}</strong><span class="dim">{{ c.about ? `${c.about}. ` : '' }}{{ RUN[c.run] }}</span></span><span v-if="on" class="do">Run</span></button>
       <p v-if="on && m.commands.length" class="dim">These are also in “Commands and files” at the top of the window.</p>

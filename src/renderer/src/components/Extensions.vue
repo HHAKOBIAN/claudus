@@ -167,7 +167,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
             </section>
             <section>
               <h3>For Claudus</h3><p class="dim">Panels, colors and ready-made messages for this window.</p>
-              <div class="cards"><button v-for="m in examples" :key="m.id" class="card" @click="show({ kind: 'ext', id: m.id })"><span class="top"><strong>{{ m.name }}</strong><span v-if="infoOf(m.id)" class="got"><Icon name="check" />Added</span></span><span>{{ m.description }}</span><small>{{ m.author }} · {{ adds(m) }}</small></button></div>
+              <div class="cards"><button v-for="m in examples" :key="m.id" class="card" @click="show({ kind: 'ext', id: m.id })"><span class="top"><strong>{{ m.name }}</strong><span v-if="infoOf(m.id)" class="got"><Icon name="check" />Added</span></span><span>{{ m.description }}</span><span v-if="m.themes.length" class="dots"><i v-for="t in [...m.themes].sort((a, b) => Number(a.type === 'light') - Number(b.type === 'light')).slice(0, 21)" :key="t.name" :style="{ background: t.colors.accent }" /></span><small>{{ m.author }} · {{ adds(m) }}</small></button></div>
               <form class="row" @submit.prevent="prepare('link', { kind: 'link', url: link })"><input v-model="link" type="text" spellcheck="false" placeholder="One from the internet: github.com/owner/repo" aria-label="Link to a git repository" /><button class="btn" :disabled="!link.trim() || !!busy">{{ busy === 'link' ? 'Downloading…' : 'Continue' }}</button><button type="button" class="btn" :disabled="!!busy" title="A folder with a claudus.json in it" @click="prepare('folder', { kind: 'folder' })">Choose folder…</button></form>
             </section>
             <section v-if="parts.length" :class="{ first: gaps.some((g) => g.needed) }" aria-label="Your computer">
@@ -248,6 +248,8 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
 .card:hover { background: var(--hover); }
 .card small { margin-top: auto; padding-top: 2px; font-size: 12px; color: var(--dim); }
 .top { display: flex; justify-content: space-between; gap: 8px; }
+.dots { display: flex; gap: 4px; padding: 3px 0; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; }
 .got { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--green); }
 .got svg { width: 13px; }
 .row { display: flex; gap: 8px; margin-top: 8px; }

@@ -1,6 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 import type * as Monaco from 'monaco-editor'
-import type { Theme } from '../../shared/theme'
+import { codeColors, type Theme } from '../../shared/theme'
 
 /** Turns the app's palette (shared/theme.ts) into what the terminal and the editor expect. */
 export function terminalTheme({ colors: c, type }: Theme): ITheme {
@@ -14,7 +14,9 @@ export function terminalTheme({ colors: c, type }: Theme): ITheme {
   }
 }
 
-export function editorTheme({ colors: c, type }: Theme): Monaco.editor.IStandaloneThemeData {
+export function editorTheme(theme: Theme): Monaco.editor.IStandaloneThemeData {
+  const { colors: c, type } = theme
+  const code = codeColors(theme)
   const rule = (color: string, ...tokens: string[]): Monaco.editor.ITokenThemeRule[] =>
     tokens.map((token) => ({ token, foreground: color.slice(1) }))
   return {
@@ -22,14 +24,17 @@ export function editorTheme({ colors: c, type }: Theme): Monaco.editor.IStandalo
     inherit: true,
     rules: [
       ...rule(c.text, ''),
-      ...rule(c.faint, 'comment'),
-      ...rule(c.cyan, 'keyword'),
-      ...rule(c.magenta, 'string', 'attribute.value', 'string.value.json'),
-      ...rule(c.orange, 'string.escape', 'regexp', 'attribute.name'),
-      ...rule(c.yellow, 'number'),
-      ...rule(c.blue, 'type', 'type.identifier', 'tag', 'string.key.json'),
+      ...rule(code.name, 'identifier'),
+      ...rule(code.comment, 'comment'),
+      ...rule(code.keyword, 'keyword'),
+      ...rule(code.string, 'string', 'attribute.value', 'string.value.json'),
+      ...rule(code.escape, 'string.escape', 'regexp'),
+      ...rule(code.attribute, 'attribute.name'),
+      ...rule(code.number, 'number'),
+      ...rule(code.type, 'type', 'type.identifier', 'string.key.json'),
+      ...rule(code.tag, 'tag'),
       ...rule(c.violet, 'metatag', 'annotation', 'variable'),
-      ...rule(c.dim, 'delimiter')
+      ...rule(code.punctuation, 'delimiter')
     ],
     colors: {
       'editor.background': c.panel,

@@ -12,6 +12,8 @@ export interface Stack {
   /** Inside the project, empty for the project itself. */
   dir: string
   name: string
+  /** What it is written in, where that is known. */
+  language?: string
   tasks: Task[]
   /** The programs it starts. */
   needs: string[]
@@ -54,6 +56,8 @@ export const PROGRAMS: Record<string, { name: string; get: string }> = {
 type Draft = [Role, string, string]
 interface Found {
   name: string
+  /** Where its kind does not say it. */
+  language?: string
   needs: string[]
   tasks: (Draft | false | '' | undefined)[]
   /** Serves the whole app. A package.json next to it is only for its pages. */
@@ -119,7 +123,8 @@ function node({ here, top }: Place): Found | undefined {
     !!Object.keys(deps).length && ['install', 'Install packages', `${pm} install`],
     ...names.filter((n) => !known.includes(n) && !byItself(n)).map((n): Draft => ['more', n, by(n)])
   ]
-  return { name: FRAMEWORKS.find(([d]) => d in deps)?.[1] ?? 'Node.js', needs: [pm], tasks }
+  const typed = 'typescript' in deps || [here, top].some((l) => has(l, 'tsconfig.json'))
+  return { name: FRAMEWORKS.find(([d]) => d in deps)?.[1] ?? 'Node.js', language: typed ? 'TypeScript' : 'JavaScript', needs: [pm], tasks }
 }
 
 function python({ here, top, win }: Place): Found | undefined {
@@ -214,12 +219,13 @@ function gradle({ here, below, win }: Place): Found | undefined {
   const own = has(here, win ? 'gradlew.bat' : 'gradlew')
   const g = own ? (win ? '.\\gradlew' : './gradlew') : 'gradle'
   const needs = ['java', ...(own ? [] : ['gradle'])]
+  const language = /kotlin/i.test(text) ? 'Kotlin' : 'Java'
   if (/com\.android\.application|plugins\.android\.application/.test(text))
-    return { name: 'Android', needs, tasks: [['run', 'Install on a device', `${g} installDebug`], ['build', 'Build', `${g} assembleDebug`], ['test', 'Test', `${g} test`], ['check', 'Lint', `${g} lint`]] }
+    return { name: 'Android', language, needs, tasks: [['run', 'Install on a device', `${g} installDebug`], ['build', 'Build', `${g} assembleDebug`], ['test', 'Test', `${g} test`], ['check', 'Lint', `${g} lint`]] }
   const spring = text.includes('org.springframework.boot')
   const app = /id\s*\(?\s*['"]application['"]|^\s*`?application`?\s*$|apply plugin:\s*['"]application['"]/m.test(text)
   return {
-    name: spring ? 'Spring Boot' : /kotlin/.test(text) ? 'Kotlin' : 'Java', needs,
+    name: spring ? 'Spring Boot' : language, language, needs,
     tasks: [spring ? ['run', 'Run', `${g} bootRun`] : app && ['run', 'Run', `${g} run`], ['build', 'Build', `${g} build`], ['test', 'Test', `${g} test`]]
   }
 }
@@ -338,7 +344,7 @@ function cmake({ here, win }: Place): Found | undefined {
   const build = 'cmake -B build && cmake --build build'
   const program = /^\s*add_executable\s*\(\s*([\w.-]+)/im.exec(text)?.[1]
   return {
-    name: 'C and C++', needs: ['cmake'],
+    name: 'C and C++', language: here.names.some((n) => /\.(cpp|cc|cxx|hpp)$/.test(n)) || !here.names.some((n) => n.endsWith('.c')) ? 'C++' : 'C', needs: ['cmake'],
     tasks: [
       program && ['run', 'Run', `${build} && ${win ? `build\\Debug\\${program}` : `./build/${program}`}`],
       ['build', 'Build', build],
@@ -376,6 +382,7 @@ function docker({ here, top }: Place): Found | undefined {
 }
 
 const KINDS = { node, python, go, rust, gradle, maven, dotnet, php, ruby, dart, swift, cmake, docker, make }
+const LANGUAGES: Partial<Record<keyof typeof KINDS, string>> = { python: 'Python', go: 'Go', rust: 'Rust', maven: 'Java', dotnet: 'C#', php: 'PHP', ruby: 'Ruby', dart: 'Dart', swift: 'Swift' }
 /** Their folders are built from the top, so a folder of its own would only repeat it. */
 const FROM_TOP = ['rust', 'gradle', 'maven', 'dotnet', 'cmake', 'make']
 /** Parts of an app made with Flutter or React Native. They are built from there. */
@@ -392,19 +399,19 @@ export function stacksIn(looks: Look[], platform: string): Stack[] {
     const nested = here !== top
     const whole: Stack[] = []
     const parts: Stack[] = []
-    for (const [kind, find] of Object.entries(KINDS)) {
+    for (const [kind, find] of Object.entries(KINDS) as [keyof typeof KINDS, (p: Place) => Found | undefined][]) {
       if (nested && FROM_TOP.includes(kind) && atTop.has(kind)) continue
       const found = find({ here, top: nested ? top : undefined, below: nested ? [] : below, win: platform === 'win32', mac: platform === 'darwin' })
       const tasks = (found?.tasks ?? []).filter((t): t is Draft => !!t)
       if (!found || !tasks.length) continue
       if (!nested) atTop.add(kind)
-      ;(found.whole ? whole : parts).push({ dir: here.dir, name: found.name, needs: found.needs, tasks: tasks.map(([role, name, command]) => ({ id: `${here.dir}|${kind}|${role}|${name}`, role, name, command })) })
+      ;(found.whole ? whole : parts).push({ dir: here.dir, name: found.name, language: found.language ?? LANGUAGES[kind], needs: found.needs, tasks: tasks.map(([role, name, command]) => ({ id: `${here.dir}|${kind}|${role}|${name}`, role, name, command })) })
     }
     out.push(...whole, ...parts)
   }
   if (!out.length && has(top, 'index.html')) {
     const py = platform === 'win32' ? 'python' : 'python3'
-    out.push({ dir: '', name: 'Website', needs: [py], tasks: [{ id: '|site|run|Run', role: 'run', name: 'Run', command: `${py} -m http.server 8000 --bind 127.0.0.1` }] })
+    out.push({ dir: '', name: 'Website', language: 'HTML', needs: [py], tasks: [{ id: '|site|run|Run', role: 'run', name: 'Run', command: `${py} -m http.server 8000 --bind 127.0.0.1` }] })
   }
   return out
 }

@@ -11,6 +11,7 @@ import {
   isExtensionId, MANIFEST, parseManifest, repoUrl, toId,
   type ExtensionInfo, type InstallFrom, type Manifest, type Permission, type Preview, type StarterKind
 } from '../shared/extensions'
+import type { Theme } from '../shared/theme'
 import { run, shellEnv } from './env'
 import { isInside } from './roots'
 import { starter } from './starter'
@@ -199,6 +200,22 @@ export async function create(name: string, kind: StarterKind): Promise<string> {
   setEntry(id, { enabled: true, granted: permissions })
   changed()
   return join(dir(), id)
+}
+
+/** Keeps a theme from another editor. They are all in one extension, which people can change and share like any other. */
+export async function keepTheme(theme: Theme): Promise<string> {
+  const id = 'vscode-themes'
+  const folder = join(dir(), id)
+  const old = existsSync(join(folder, MANIFEST)) ? await readManifest(folder) : undefined
+  const themes = [...(old?.themes.filter((t) => t.name !== theme.name) ?? []), theme]
+  const about = { name: 'VS Code themes', version: '1.0.0', description: 'Themes you brought from VS Code or an editor made from it. They belong to the people who made them.' }
+  const next = { ...about, ...old, id, themes }
+  // Says what is wrong before anything is written, such as too many themes.
+  parseManifest(JSON.stringify(next))
+  writeJson(join(folder, MANIFEST), next)
+  setEntry(id, { ...entries()[id], enabled: true, granted: entries()[id]?.granted ?? [] })
+  changed()
+  return `${id}/${theme.name}`
 }
 
 export async function pathOf(id: string): Promise<string> {

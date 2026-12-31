@@ -55,7 +55,7 @@ const app = computed<Item[]>(() => {
     ['updates', 'Check for updates', `Claudus ${update.current}`],
     ['help', 'Help', 'How Claudus works']
   ]
-  const themes = [{ key: 'system', name: 'same as the system' }, ...themeChoices.value.map((t) => ({ key: t.key, name: t.theme.name }))]
+  const themes = [{ key: 'system', name: 'like the system' }, { key: 'project', name: 'like the project' }, ...themeChoices.value.map((t) => ({ key: t.key, name: t.theme.name }))]
   const above = list.map(([id]) => id)
   const typing = !!query.value.trim()
   return [

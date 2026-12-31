@@ -139,7 +139,7 @@ await step('opens and forgets a folder', async () => {
 })
 await step('changes theme and text size, and keeps them', async () => {
   await w.settings('Look')
-  await page.getByRole('radio', { name: 'Light' }).click()
+  await page.getByRole('button', { name: 'Light', exact: true }).click()
   await until('light', () => page.evaluate(() => getComputedStyle(document.body).backgroundColor === 'rgb(230, 232, 236)'))
   await page.getByRole('button', { name: 'Larger text' }).click()
   await page.getByText('14 px').waitFor()

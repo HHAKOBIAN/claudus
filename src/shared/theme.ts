@@ -9,10 +9,17 @@ export const COLOR_KEYS = [
 ] as const
 export type Palette = Record<(typeof COLOR_KEYS)[number], string>
 
+/** What code is made of. A theme can color each part, and what it leaves out gets one of the colors above. */
+export const CODE_KEYS = ['comment', 'keyword', 'string', 'escape', 'number', 'type', 'tag', 'attribute', 'name', 'punctuation'] as const
+export type CodeColors = Record<(typeof CODE_KEYS)[number], string>
+
 export interface Theme {
   name: string
   type: 'dark' | 'light'
   colors: Palette
+  code?: Partial<CodeColors>
+  /** What the projects it fits are made with, in the names of shared/stacks.ts. */
+  for?: string[]
 }
 
 export const DARK: Theme = {
@@ -36,6 +43,29 @@ export const LIGHT: Theme = {
     magenta: '#9a2f8c', cyan: '#0b6f68', orange: '#9a4b12', violet: '#5b45b8'
   }
 }
+
+/**
+ * The theme for a project: the first part of it that has one, by its framework and else by its language. Someone who has only
+ * the themes for languages gets the one of TypeScript for Vue.
+ */
+export function fitting<T extends { theme: Theme }>(themes: readonly T[], made: readonly { name: string; language?: string }[], type: Theme['type']): T | undefined {
+  const fits = (name?: string): T | undefined => (name ? themes.find((t) => t.theme.type === type && t.theme.for?.includes(name)) : undefined)
+  for (const m of made) {
+    const t = fits(m.name) ?? fits(m.language)
+    if (t) return t
+  }
+  return undefined
+}
+/** Its sister in the other brightness, as "Vue light" is to "Vue": from the same extension, and its name begins with the same word. */
+export function sister<T extends { from: string; theme: Theme }>(themes: readonly T[], of: T): T | undefined {
+  const first = (t: T): string => t.theme.name.split(' ')[0]
+  return of.from ? themes.find((t) => t.from === of.from && t.theme.type !== of.theme.type && first(t) === first(of)) : undefined
+}
+
+export const codeColors = ({ colors: c, code }: Theme): CodeColors => ({
+  comment: c.faint, keyword: c.cyan, string: c.magenta, escape: c.orange, number: c.yellow, type: c.blue, tag: code?.keyword ?? c.blue,
+  attribute: c.orange, name: c.text, punctuation: c.dim, ...code
+})
 
 const channel = (hex: string, at: number): number => parseInt(hex.slice(at, at + 2), 16)
 

@@ -121,7 +121,10 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Everything has a shortcut**, also each model, the effort and when Claude asks you. Change any of them under **Settings**, **Shortcuts**: click it and press the keys you want. Claudus says when keys are taken or belong to your system. Claude Code's commands and what extensions add can have one too.
 - Shortcuts go by the letters on your keyboard, so they also work on a French or a Russian one.
 - Settings are in tabs: general, look, code, chat, new chats, accounts, shortcuts, videos and updates. The search at the top finds them too.
-- Themes, text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
+- **Themes in the colors of your stack**: 21 languages and 11 frameworks in the colors of their logos, dark and light. Choose **Project** under **Settings**, **Look**, and each project gets the colors of what it is made with, so you see at once where you are. Dracula, Nord, Catppuccin, Tokyo Night, Gruvbox, Solarized and more are there too.
+- **Your VS Code theme** comes along with one click, also from Cursor, Windsurf and VSCodium. Claudus finds the themes that are on your computer.
+- **Little office**, an extension that comes with Claudus: every agent is a person at a desk. Who needs you turns around and raises a hand, subagents share a bench, and the cat keeps company.
+- Text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
 | :- | :- | :- |

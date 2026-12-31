@@ -20,7 +20,7 @@ import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
 import { arrived, bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
 import { commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
-import { contrast, DARK, LIGHT, type Theme } from '../src/shared/theme'
+import { codeColors, contrast, DARK, fitting, LIGHT, luminance, sister, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels, PLANNER } from '../src/shared/models'
 import { explainUpdate } from '../src/shared/updates'
@@ -361,11 +361,17 @@ describe('extensions', () => {
   it('fills in what is left out', () => {
     expect(read({ commands: [{ title: 'Hi', text: 'Hi' }] }).commands[0]).toEqual({ title: 'Hi', about: '', text: 'Hi', run: 'here' })
     expect(read({ themes: [{ name: 'T', type: 'light', colors: { accent: '#112233' } }] }).themes[0].colors).toEqual({ ...LIGHT.colors, accent: '#112233' })
+    const [t] = read({ themes: [{ name: 'T', for: ['Vue'], code: { keyword: '#445566' } }] }).themes
+    expect(t.for).toEqual(['Vue'])
+    expect(codeColors(t)).toMatchObject({ keyword: '#445566', tag: '#445566', comment: DARK.colors.faint, string: DARK.colors.magenta })
   })
   it('names the field that is wrong', () => {
     expect(() => read({ id: '../x' })).toThrow('"id"')
     expect(() => read({ permissions: ['everything'] })).toThrow('"permissions"')
     expect(() => read({ themes: [{ name: 'T', colors: { panel: 'red; }' } }] })).toThrow('"themes[0].colors.panel"')
+    expect(() => read({ themes: [{ name: 'T', code: { keyword: 'blue' } }] })).toThrow('"themes[0].code.keyword"')
+    expect(() => read({ themes: [{ name: 'T', code: { loop: '#112233' } }] })).toThrow('"themes[0].code')
+    expect(() => read({ themes: [{ name: 'T', for: 'Vue' }] })).toThrow('"themes[0].for"')
     expect(() => read({ panels: [{ title: 'P', page: '../../x.html' }] })).toThrow('"panels[0].page"')
     expect(() => read({ settings: 'https://example.com/x.html' })).toThrow('"settings"')
     expect(() => read({ settings: '../x.html' })).toThrow('"settings"')
@@ -395,13 +401,50 @@ describe('included extensions and themes', () => {
   const dir = join(import.meta.dirname, '../examples/extensions')
   const all = readdirSync(dir).map((d) => ({ d, m: parseManifest(readFileSync(join(dir, d, MANIFEST), 'utf8')) }))
   it('are valid and in a folder with their id', () => all.forEach(({ d, m }) => expect(m.id).toBe(d)))
-  const themes: [string, Theme][] = [DARK, LIGHT, ...all.flatMap((x) => x.m.themes)].map((t) => [t.name, t])
-  it.each(themes)('%s is easy to read', (_, { colors: c }) => {
+  // The well-known ones are softer. People choose them for the colors they know.
+  const themes = [{ d: '', m: { themes: [DARK, LIGHT] } }, ...all].flatMap(({ d, m }) => m.themes.map((t): [string, Theme, boolean] => [t.name, t, d === 'well-known-themes']))
+  it.each(themes)('%s is easy to read', (_, t, soft) => {
+    const c = t.colors
     for (const back of [c.panel, c.raised, c.selected]) {
-      expect(contrast(c.text, back)).toBeGreaterThan(7)
-      expect(contrast(c.dim, back)).toBeGreaterThan(4)
+      expect(contrast(c.text, back)).toBeGreaterThan(soft ? 4.5 : 7)
+      expect(contrast(c.dim, back)).toBeGreaterThan(soft ? 3.5 : 4)
     }
-    for (const k of ['needs', 'red', 'green', 'accent'] as const) expect(contrast(c[k], c.panel)).toBeGreaterThan(4.5)
+    for (const k of ['needs', 'red', 'green', 'accent'] as const) expect(contrast(c[k], c.panel)).toBeGreaterThan(soft ? 3 : 4.5)
+    for (const [part, color] of Object.entries(codeColors(t))) expect(contrast(color, c.panel), part).toBeGreaterThan(part === 'comment' ? 2.8 : soft ? 3 : 4.5)
+    expect(luminance(c.panel) > 0.5 ? 'light' : 'dark').toBe(t.type)
+  })
+  it('have a dark and a light one for each language and framework, with a name of its own', () => {
+    for (const id of ['language-themes', 'framework-themes']) {
+      const of = all.find((x) => x.d === id)!.m.themes.map((theme) => ({ from: id, theme }))
+      expect(new Set(of.map((t) => t.theme.name)).size).toBe(of.length)
+      for (const t of of) {
+        expect(t.theme.for?.length, t.theme.name).toBeGreaterThan(0)
+        const other = sister(of, t)!
+        expect(other.theme.for, t.theme.name).toEqual(t.theme.for)
+        expect(sister(of, other), t.theme.name).toBe(t)
+      }
+    }
+  })
+  it('fit a project by its framework, and else by its language', () => {
+    const of = (...ids: string[]) => all.filter((x) => ids.includes(x.d)).flatMap((x) => x.m.themes.map((theme) => ({ theme })))
+    const both = of('language-themes', 'framework-themes')
+    const name = (...a: Parameters<typeof fitting>): string | undefined => fitting(...a)?.theme.name
+    const nuxt = { name: 'Nuxt', language: 'TypeScript' }
+    expect(name(both, [nuxt], 'dark')).toBe('Vue')
+    expect(name(both, [nuxt], 'light')).toBe('Vue light')
+    expect(name(of('language-themes'), [nuxt], 'dark')).toBe('TypeScript')
+    expect(name(both, [{ name: 'FastAPI', language: 'Python' }, nuxt], 'dark')).toBe('Python')
+    // The first part that has one, so a Makefile at the top does not take the colors away.
+    expect(name(both, [{ name: 'Make' }, { name: 'Rust', language: 'Rust' }], 'dark')).toBe('Rust')
+    expect(name(both, [{ name: 'Make' }], 'dark')).toBeUndefined()
+    expect(name([], [nuxt], 'dark')).toBeUndefined()
+  })
+  it('only leads to a sister of the same family', () => {
+    const known = all.find((x) => x.d === 'well-known-themes')!.m.themes.map((theme) => ({ from: 'well-known-themes', theme }))
+    const other = (n: string): string | undefined => sister(known, known.find((t) => t.theme.name === n)!)?.theme.name
+    expect(other('Solarized dark')).toBe('Solarized light')
+    expect(other('Catppuccin Latte')).toBe('Catppuccin Mocha')
+    expect(other('Dracula')).toBeUndefined()
   })
 })
 describe('settings', () => {

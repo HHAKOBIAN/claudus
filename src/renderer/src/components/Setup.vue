@@ -147,7 +147,7 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 
           <template v-else-if="step === 'look'">
             <h2 ref="title" tabindex="-1">How should it look?</h2>
-            <p class="dim">You see each one right away. More colors come with extensions.</p>
+            <p class="dim">You see each one right away, and can change it later.</p>
             <ThemePicker />
             <div class="row">
               <div class="grow"><strong>Text size</strong><p class="dim">For conversations, code and terminals. {{ settings.codeSize }} px.</p></div>

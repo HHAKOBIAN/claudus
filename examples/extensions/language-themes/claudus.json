@@ -1,0 +1,219 @@
+{
+  "id": "language-themes",
+  "name": "Language themes",
+  "version": "1.0.0",
+  "description": "21 languages in the colors of their logos, each dark and light. Not made by the makers of these languages.",
+  "author": "Claudus",
+  "themes": [
+    {
+      "name": "JavaScript", "type": "dark", "for": ["JavaScript"],
+      "colors": { "window": "#0d0c0a", "panel": "#191815", "raised": "#24231f", "hover": "#272623", "selected": "#3a3514", "line": "#32322e", "text": "#dddcda", "strong": "#f5f5f4", "dim": "#9f9e9a", "faint": "#73726d", "accent": "#f7df1e", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#f7df1e", "type": "#f2b35c", "string": "#a9d98b", "number": "#7fc8f0", "attribute": "#f0c9a0", "tag": "#f7df1e", "escape": "#f0c9a0", "comment": "#73726d", "punctuation": "#9f9e9a" }
+    },
+    {
+      "name": "JavaScript light", "type": "light", "for": ["JavaScript"],
+      "colors": { "window": "#e8e6e0", "panel": "#fcfbf9", "raised": "#f4f3ee", "hover": "#f1f0eb", "selected": "#fdf0a0", "line": "#d9d7d1", "text": "#363531", "strong": "#171613", "dim": "#65635d", "faint": "#7e7c76", "accent": "#2b2a22", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#9a5b00", "type": "#b0452a", "string": "#3f7a2a", "number": "#2a6fa8", "attribute": "#80581d", "tag": "#9a5b00", "escape": "#80581d", "comment": "#7e7c76", "punctuation": "#65635d" }
+    },
+    {
+      "name": "TypeScript", "type": "dark", "for": ["TypeScript"],
+      "colors": { "window": "#050d17", "panel": "#0f1926", "raised": "#182432", "hover": "#1c2736", "selected": "#21354d", "line": "#273242", "text": "#d6dde6", "strong": "#f2f5fa", "dim": "#92a0b1", "faint": "#657385", "accent": "#3f86d5", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#5aa0ee", "type": "#7fd3f2", "string": "#f0c987", "number": "#b9a6f5", "attribute": "#9fc1ea", "tag": "#5aa0ee", "escape": "#9fc1ea", "comment": "#657385", "punctuation": "#92a0b1" }
+    },
+    {
+      "name": "TypeScript light", "type": "light", "for": ["TypeScript"],
+      "colors": { "window": "#dee7f2", "panel": "#f9fbfe", "raised": "#eef3fb", "hover": "#eaf1fa", "selected": "#d0e5fe", "line": "#cfd8e4", "text": "#30363d", "strong": "#12161b", "dim": "#5c646e", "faint": "#757d88", "accent": "#2c74c1", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#2d74be", "type": "#217c98", "string": "#9a6834", "number": "#7966af", "attribute": "#4b75a5", "tag": "#2d74be", "escape": "#4b75a5", "comment": "#757d88", "punctuation": "#5c646e" }
+    },
+    {
+      "name": "Python", "type": "dark", "for": ["Python"],
+      "colors": { "window": "#010d1b", "panel": "#071a2b", "raised": "#102437", "hover": "#14283b", "selected": "#3d3313", "line": "#1f3347", "text": "#d2deea", "strong": "#f0f6fc", "dim": "#8aa1b8", "faint": "#5c748c", "accent": "#ffd43b", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#6fb1ea", "type": "#8fd0d8", "string": "#ffd95a", "number": "#ff9f7d", "attribute": "#a6c6ee", "tag": "#6fb1ea", "escape": "#a6c6ee", "comment": "#5c748c", "punctuation": "#8aa1b8" }
+    },
+    {
+      "name": "Python light", "type": "light", "for": ["Python"],
+      "colors": { "window": "#dde8f2", "panel": "#f8fcff", "raised": "#edf4fb", "hover": "#e9f1fa", "selected": "#fff0b8", "line": "#ced9e4", "text": "#30363d", "strong": "#12171b", "dim": "#5b646e", "faint": "#747d87", "accent": "#3776ab", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#2f6ea8", "type": "#0d7f86", "string": "#9a6200", "number": "#b8482a", "attribute": "#456f9f", "tag": "#2f6ea8", "escape": "#456f9f", "comment": "#747d87", "punctuation": "#5b646e" }
+    },
+    {
+      "name": "Java", "type": "dark", "for": ["Java"],
+      "colors": { "window": "#050e13", "panel": "#0e1a21", "raised": "#18252c", "hover": "#1b2830", "selected": "#462e17", "line": "#26343c", "text": "#d6dee3", "strong": "#f2f6f8", "dim": "#92a1aa", "faint": "#64747e", "accent": "#f89820", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#f8a23c", "type": "#79b3dc", "string": "#b5d49a", "number": "#e8776f", "attribute": "#9cc4e0", "tag": "#f8a23c", "escape": "#9cc4e0", "comment": "#64747e", "punctuation": "#92a1aa" }
+    },
+    {
+      "name": "Java light", "type": "light", "for": ["Java"],
+      "colors": { "window": "#dbe8f1", "panel": "#f7fcff", "raised": "#ebf4fa", "hover": "#e7f2f9", "selected": "#fedacb", "line": "#ccdae3", "text": "#2e373c", "strong": "#11171b", "dim": "#59656d", "faint": "#737e86", "accent": "#bc4e00", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#a46304", "type": "#3a77a0", "string": "#5f7b42", "number": "#b94d47", "attribute": "#38779f", "tag": "#a46304", "escape": "#38779f", "comment": "#737e86", "punctuation": "#59656d" }
+    },
+    {
+      "name": "Kotlin", "type": "dark", "for": ["Kotlin"],
+      "colors": { "window": "#0e0917", "panel": "#1b1526", "raised": "#251f32", "hover": "#292235", "selected": "#372e4b", "line": "#342e41", "text": "#dedae6", "strong": "#f6f4fa", "dim": "#a19ab1", "faint": "#756d85", "accent": "#a97bff", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#a98bff", "type": "#f0709a", "string": "#f7b26a", "number": "#d58af0", "attribute": "#e58fd0", "tag": "#a98bff", "escape": "#e58fd0", "comment": "#756d85", "punctuation": "#a19ab1" }
+    },
+    {
+      "name": "Kotlin light", "type": "light", "for": ["Kotlin"],
+      "colors": { "window": "#e8e4f1", "panel": "#fcfaff", "raised": "#f4f1fa", "hover": "#f1eef9", "selected": "#e6ddfe", "line": "#d9d5e3", "text": "#36343c", "strong": "#17151b", "dim": "#65616d", "faint": "#7e7a86", "accent": "#8353d3", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#7c5bcb", "type": "#bc416e", "string": "#a3640f", "number": "#9951b2", "attribute": "#a35391", "tag": "#7c5bcb", "escape": "#a35391", "comment": "#7e7a86", "punctuation": "#65616d" }
+    },
+    {
+      "name": "Swift", "type": "dark", "for": ["Swift", "Xcode"],
+      "colors": { "window": "#110a08", "panel": "#1e1613", "raised": "#29211e", "hover": "#2d2421", "selected": "#4a2a24", "line": "#382f2c", "text": "#e1dbd9", "strong": "#f7f4f3", "dim": "#a79c98", "faint": "#7a6f6b", "accent": "#f05138", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#ff6f4e", "type": "#ffb257", "string": "#f5938a", "number": "#e6cf7a", "attribute": "#d9b8ff", "tag": "#ff6f4e", "escape": "#d9b8ff", "comment": "#7a6f6b", "punctuation": "#a79c98" }
+    },
+    {
+      "name": "Swift light", "type": "light", "for": ["Swift", "Xcode"],
+      "colors": { "window": "#f2e3dd", "panel": "#fffaf8", "raised": "#faf0ed", "hover": "#f9ede9", "selected": "#fed9d2", "line": "#e3d4ce", "text": "#3c3330", "strong": "#1b1412", "dim": "#6d605b", "faint": "#877974", "accent": "#cf2f17", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#c93c1a", "type": "#a36400", "string": "#b0554f", "number": "#9c662d", "attribute": "#8364a5", "tag": "#c93c1a", "escape": "#8364a5", "comment": "#877974", "punctuation": "#6d605b" }
+    },
+    {
+      "name": "Go", "type": "dark", "for": ["Go"],
+      "colors": { "window": "#000f13", "panel": "#051c20", "raised": "#0e272c", "hover": "#122b2f", "selected": "#113947", "line": "#1e363b", "text": "#d2dfe2", "strong": "#f0f7f8", "dim": "#8aa4a9", "faint": "#5c777d", "accent": "#00add8", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#22c4ec", "type": "#7fe0d0", "string": "#f5d98c", "number": "#f79ac0", "attribute": "#a5d8ea", "tag": "#22c4ec", "escape": "#a5d8ea", "comment": "#5c777d", "punctuation": "#8aa4a9" }
+    },
+    {
+      "name": "Go light", "type": "light", "for": ["Go"],
+      "colors": { "window": "#d9eaed", "panel": "#f7fcfd", "raised": "#eaf5f7", "hover": "#e6f3f6", "selected": "#c4eaf9", "line": "#cadbdf", "text": "#2d373a", "strong": "#101819", "dim": "#57666a", "faint": "#6f7f82", "accent": "#007c9b", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#037d99", "type": "#0a8174", "string": "#986836", "number": "#a95479", "attribute": "#227c96", "tag": "#037d99", "escape": "#227c96", "comment": "#6f7f82", "punctuation": "#57666a" }
+    },
+    {
+      "name": "Rust", "type": "dark", "for": ["Rust"],
+      "colors": { "window": "#130a06", "panel": "#201610", "raised": "#2b201a", "hover": "#2f231e", "selected": "#492b1e", "line": "#3b2f28", "text": "#e2dbd7", "strong": "#f8f4f2", "dim": "#a99b94", "faint": "#7d6e67", "accent": "#ce6a3a", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#e8804a", "type": "#dea584", "string": "#b9bf78", "number": "#d99a9a", "attribute": "#c9b08c", "tag": "#e8804a", "escape": "#c9b08c", "comment": "#7d6e67", "punctuation": "#a99b94" }
+    },
+    {
+      "name": "Rust light", "type": "light", "for": ["Rust"],
+      "colors": { "window": "#f1e3dc", "panel": "#fffaf8", "raised": "#faf1ec", "hover": "#f9eee8", "selected": "#fedacb", "line": "#e3d4cd", "text": "#3c332f", "strong": "#1b1411", "dim": "#6d605a", "faint": "#867973", "accent": "#b55421", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#b65316", "type": "#9e6441", "string": "#9a6733", "number": "#a35e5f", "attribute": "#996838", "tag": "#b65316", "escape": "#996838", "comment": "#867973", "punctuation": "#6d605a" }
+    },
+    {
+      "name": "Ruby", "type": "dark", "for": ["Ruby"],
+      "colors": { "window": "#170708", "panel": "#261113", "raised": "#321b1e", "hover": "#361f21", "selected": "#4b2a25", "line": "#422a2c", "text": "#e7d8d9", "strong": "#fbf3f3", "dim": "#b39698", "faint": "#86696b", "accent": "#e94937", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#ff6257", "type": "#f59aa8", "string": "#f3c08c", "number": "#c9a0f0", "attribute": "#ffaf9a", "tag": "#ff6257", "escape": "#ffaf9a", "comment": "#86696b", "punctuation": "#b39698" }
+    },
+    {
+      "name": "Ruby light", "type": "light", "for": ["Ruby"],
+      "colors": { "window": "#f2e2e2", "panel": "#fefafa", "raised": "#fbf0f0", "hover": "#faeced", "selected": "#fed9d2", "line": "#e4d3d4", "text": "#3c3233", "strong": "#1b1414", "dim": "#6e5f60", "faint": "#877879", "accent": "#d02e1f", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#ce312d", "type": "#aa5766", "string": "#976835", "number": "#8760aa", "attribute": "#a65e4b", "tag": "#ce312d", "escape": "#a65e4b", "comment": "#877879", "punctuation": "#6e5f60" }
+    },
+    {
+      "name": "PHP", "type": "dark", "for": ["PHP"],
+      "colors": { "window": "#0a0b15", "panel": "#161723", "raised": "#20222f", "hover": "#242533", "selected": "#313246", "line": "#2f303e", "text": "#dadce4", "strong": "#f4f5f9", "dim": "#9b9dae", "faint": "#6e7081", "accent": "#7a7fb8", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#9a9fe0", "type": "#b9bdf2", "string": "#d5cf8f", "number": "#e79ab5", "attribute": "#a9b7da", "tag": "#9a9fe0", "escape": "#a9b7da", "comment": "#6e7081", "punctuation": "#9b9dae" }
+    },
+    {
+      "name": "PHP light", "type": "light", "for": ["PHP"],
+      "colors": { "window": "#e3e5f2", "panel": "#fafbfe", "raised": "#f1f2fb", "hover": "#eeeffa", "selected": "#dfe1f7", "line": "#d5d6e4", "text": "#34353d", "strong": "#15161c", "dim": "#61626e", "faint": "#7a7b88", "accent": "#6a6ea8", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#696daa", "type": "#6a6da7", "string": "#996838", "number": "#a25b75", "attribute": "#5d71a9", "tag": "#696daa", "escape": "#5d71a9", "comment": "#7a7b88", "punctuation": "#61626e" }
+    },
+    {
+      "name": "C#", "type": "dark", "for": ["C#", ".NET", "ASP.NET"],
+      "colors": { "window": "#110816", "panel": "#1e1324", "raised": "#291d30", "hover": "#2d2134", "selected": "#3e2c46", "line": "#382c40", "text": "#e0d9e5", "strong": "#f7f3fa", "dim": "#a698af", "faint": "#796b83", "accent": "#ae63cc", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#c583e2", "type": "#6fcfb9", "string": "#e8a58a", "number": "#b9d79a", "attribute": "#d3a8e6", "tag": "#c583e2", "escape": "#d3a8e6", "comment": "#796b83", "punctuation": "#a698af" }
+    },
+    {
+      "name": "C# light", "type": "light", "for": ["C#", ".NET", "ASP.NET"],
+      "colors": { "window": "#eae3ef", "panel": "#fcfafe", "raised": "#f5f1f9", "hover": "#f3eef7", "selected": "#efdaf8", "line": "#dcd4e1", "text": "#38333b", "strong": "#18151a", "dim": "#67606b", "faint": "#807985", "accent": "#994fb6", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#9555b0", "type": "#0d816d", "string": "#a16248", "number": "#5e7a3f", "attribute": "#8a629c", "tag": "#9555b0", "escape": "#8a629c", "comment": "#807985", "punctuation": "#67606b" }
+    },
+    {
+      "name": "C", "type": "dark", "for": ["C"],
+      "colors": { "window": "#070d13", "panel": "#121920", "raised": "#1c242c", "hover": "#202730", "selected": "#2f353b", "line": "#2b323b", "text": "#d8dde2", "strong": "#f3f5f8", "dim": "#979faa", "faint": "#69737d", "accent": "#a8b9cc", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#a3b8d2", "type": "#6f93d6", "string": "#d8c48f", "number": "#8fc7b9", "attribute": "#b9c3d0", "tag": "#a3b8d2", "escape": "#b9c3d0", "comment": "#69737d", "punctuation": "#979faa" }
+    },
+    {
+      "name": "C light", "type": "light", "for": ["C"],
+      "colors": { "window": "#dee7f2", "panel": "#f9fbfe", "raised": "#edf4fb", "hover": "#e9f1fa", "selected": "#dde4eb", "line": "#cfd9e4", "text": "#30363d", "strong": "#12161b", "dim": "#5c646e", "faint": "#747d88", "accent": "#4874a4", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#4c75a5", "type": "#5072b3", "string": "#996838", "number": "#21806e", "attribute": "#4d74a5", "tag": "#4c75a5", "escape": "#4d74a5", "comment": "#747d88", "punctuation": "#5c646e" }
+    },
+    {
+      "name": "C++", "type": "dark", "for": ["C++", "C and C++"],
+      "colors": { "window": "#010d1a", "panel": "#081a29", "raised": "#112535", "hover": "#152839", "selected": "#1f364c", "line": "#203445", "text": "#d3dee9", "strong": "#f0f6fb", "dim": "#8ca1b5", "faint": "#5e7489", "accent": "#4087c9", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#5b9ee0", "type": "#8fbdea", "string": "#e0c08a", "number": "#8fd0c0", "attribute": "#a9bcd8", "tag": "#5b9ee0", "escape": "#a9bcd8", "comment": "#5e7489", "punctuation": "#8ca1b5" }
+    },
+    {
+      "name": "C++ light", "type": "light", "for": ["C++", "C and C++"],
+      "colors": { "window": "#dde8f2", "panel": "#f8fcff", "raised": "#ecf4fb", "hover": "#e9f1f9", "selected": "#cfe6fe", "line": "#ced9e4", "text": "#2f363c", "strong": "#12171b", "dim": "#5b656e", "faint": "#737e87", "accent": "#2d76b6", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#3276b4", "type": "#4475a3", "string": "#986837", "number": "#21806e", "attribute": "#5274a8", "tag": "#3276b4", "escape": "#5274a8", "comment": "#737e87", "punctuation": "#5b656e" }
+    },
+    {
+      "name": "Dart", "type": "dark", "for": ["Dart"],
+      "colors": { "window": "#000f16", "panel": "#031c25", "raised": "#0b2730", "hover": "#0f2a34", "selected": "#153849", "line": "#1b3640", "text": "#d0dfe5", "strong": "#eff7fa", "dim": "#87a4af", "faint": "#597783", "accent": "#0fa8e0", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#2fb8f0", "type": "#5fdcd0", "string": "#a8dd9a", "number": "#ffb47a", "attribute": "#8fc5ea", "tag": "#2fb8f0", "escape": "#8fc5ea", "comment": "#597783", "punctuation": "#87a4af" }
+    },
+    {
+      "name": "Dart light", "type": "light", "for": ["Dart"],
+      "colors": { "window": "#dae9ef", "panel": "#f7fcfe", "raised": "#ebf5f9", "hover": "#e7f2f8", "selected": "#c6e9fc", "line": "#cbdae1", "text": "#2e373b", "strong": "#10171a", "dim": "#58666c", "faint": "#707e84", "accent": "#007ba6", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#007ba5", "type": "#038178", "string": "#4d7e40", "number": "#a56125", "attribute": "#38779f", "tag": "#007ba5", "escape": "#38779f", "comment": "#707e84", "punctuation": "#58666c" }
+    },
+    {
+      "name": "HTML", "type": "dark", "for": ["HTML", "Website"],
+      "colors": { "window": "#0a0c10", "panel": "#15191d", "raised": "#1f2328", "hover": "#23272c", "selected": "#4a2a22", "line": "#2e3237", "text": "#dadce0", "strong": "#f4f5f7", "dim": "#9a9fa5", "faint": "#6d7278", "accent": "#e45028", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#ff7448", "type": "#5fb0ee", "string": "#f0d080", "number": "#b99af5", "attribute": "#ffab7a", "tag": "#ff7448", "escape": "#ffab7a", "comment": "#6d7278", "punctuation": "#9a9fa5" }
+    },
+    {
+      "name": "HTML light", "type": "light", "for": ["HTML", "Website"],
+      "colors": { "window": "#e0e7f0", "panel": "#f9fbfe", "raised": "#eef3fa", "hover": "#ebf1f8", "selected": "#fedad0", "line": "#d1d8e2", "text": "#31363c", "strong": "#13161b", "dim": "#5d646c", "faint": "#767d86", "accent": "#cc3804", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#c74008", "type": "#2077b1", "string": "#996736", "number": "#8060b6", "attribute": "#aa5d2c", "tag": "#c74008", "escape": "#aa5d2c", "comment": "#767d86", "punctuation": "#5d646c" }
+    },
+    {
+      "name": "Scala", "type": "dark", "for": ["Scala"],
+      "colors": { "window": "#0e0c0b", "panel": "#1a1817", "raised": "#252222", "hover": "#282625", "selected": "#4b2a25", "line": "#343131", "text": "#dedcdc", "strong": "#f6f5f5", "dim": "#a19d9d", "faint": "#747170", "accent": "#ed4431", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#ff6a58", "type": "#e8c0b8", "string": "#a9cf9a", "number": "#efb56a", "attribute": "#d9a39a", "tag": "#ff6a58", "escape": "#d9a39a", "comment": "#747170", "punctuation": "#a19d9d" }
+    },
+    {
+      "name": "Scala light", "type": "light", "for": ["Scala"],
+      "colors": { "window": "#eae5e4", "panel": "#fcfbfa", "raised": "#f5f2f1", "hover": "#f3efef", "selected": "#fed9d2", "line": "#dcd6d5", "text": "#383434", "strong": "#181515", "dim": "#676261", "faint": "#807b7a", "accent": "#d32717", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#ca382b", "type": "#a26053", "string": "#567c46", "number": "#a2641e", "attribute": "#a35f55", "tag": "#ca382b", "escape": "#a35f55", "comment": "#807b7a", "punctuation": "#676261" }
+    },
+    {
+      "name": "Elixir", "type": "dark", "for": ["Elixir"],
+      "colors": { "window": "#0f0915", "panel": "#1b1523", "raised": "#261f2f", "hover": "#2a2333", "selected": "#3c2d46", "line": "#352e3f", "text": "#dedae5", "strong": "#f6f4f9", "dim": "#a39aae", "faint": "#766d81", "accent": "#9b70ba", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#b98ad8", "type": "#e59fd8", "string": "#a5d6a0", "number": "#f0b878", "attribute": "#a7b0ec", "tag": "#b98ad8", "escape": "#a7b0ec", "comment": "#766d81", "punctuation": "#a39aae" }
+    },
+    {
+      "name": "Elixir light", "type": "light", "for": ["Elixir"],
+      "colors": { "window": "#e9e3f0", "panel": "#fcfafe", "raised": "#f4f1f9", "hover": "#f2eef8", "selected": "#ebdcf8", "line": "#dad5e2", "text": "#37343b", "strong": "#17151a", "dim": "#66616c", "faint": "#7f7a86", "accent": "#8a5fa8", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#8b5ea8", "type": "#9b5a90", "string": "#4f7d4b", "number": "#9a6725", "attribute": "#676ea8", "tag": "#8b5ea8", "escape": "#676ea8", "comment": "#7f7a86", "punctuation": "#66616c" }
+    },
+    {
+      "name": "Haskell", "type": "dark", "for": ["Haskell"],
+      "colors": { "window": "#0c0a15", "panel": "#181623", "raised": "#22212f", "hover": "#262433", "selected": "#353046", "line": "#312f3f", "text": "#dcdbe5", "strong": "#f5f4f9", "dim": "#9e9cae", "faint": "#716f82", "accent": "#8f7fc0", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#a998dc", "type": "#c9bdf0", "string": "#9fcfe0", "number": "#f0b7a0", "attribute": "#b7a8d8", "tag": "#a998dc", "escape": "#b7a8d8", "comment": "#716f82", "punctuation": "#9e9cae" }
+    },
+    {
+      "name": "Haskell light", "type": "light", "for": ["Haskell"],
+      "colors": { "window": "#e6e4f2", "panel": "#fbfaff", "raised": "#f2f2fb", "hover": "#f0eff9", "selected": "#e4dff8", "line": "#d7d6e4", "text": "#35343c", "strong": "#16151b", "dim": "#63626e", "faint": "#7c7a87", "accent": "#7868a8", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#7968a8", "type": "#7969a4", "string": "#227c96", "number": "#a16248", "attribute": "#7c68a2", "tag": "#7968a8", "escape": "#7c68a2", "comment": "#7c7a87", "punctuation": "#63626e" }
+    },
+    {
+      "name": "Lua", "type": "dark", "for": ["Lua"],
+      "colors": { "window": "#060a1f", "panel": "#10162f", "raised": "#1a213c", "hover": "#1d2440", "selected": "#2c324e", "line": "#28304c", "text": "#d6dcee", "strong": "#f2f5fe", "dim": "#939dbe", "faint": "#667092", "accent": "#6f7fe8", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#8796f2", "type": "#a9c4ff", "string": "#d8d6e8", "number": "#f0c48a", "attribute": "#9aa8e0", "tag": "#8796f2", "escape": "#9aa8e0", "comment": "#667092", "punctuation": "#939dbe" }
+    },
+    {
+      "name": "Lua light", "type": "light", "for": ["Lua"],
+      "colors": { "window": "#e2e6f3", "panel": "#fafbfe", "raised": "#f0f2fb", "hover": "#ecf0fa", "selected": "#dae2ff", "line": "#d3d7e5", "text": "#33353d", "strong": "#14161c", "dim": "#5f636f", "faint": "#787c88", "accent": "#5b68cf", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#5f6bc3", "type": "#5971a7", "string": "#756ba5", "number": "#996838", "attribute": "#626fa8", "tag": "#5f6bc3", "escape": "#626fa8", "comment": "#787c88", "punctuation": "#5f636f" }
+    },
+    {
+      "name": "R", "type": "dark", "for": ["R"],
+      "colors": { "window": "#0b0c0e", "panel": "#17181a", "raised": "#212325", "hover": "#252728", "selected": "#23354d", "line": "#303234", "text": "#dbdcde", "strong": "#f4f5f6", "dim": "#9c9fa1", "faint": "#707274", "accent": "#3e83db", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#5a9bea", "type": "#c3c7ce", "string": "#a9d08e", "number": "#eab077", "attribute": "#9ab8dc", "tag": "#5a9bea", "escape": "#9ab8dc", "comment": "#707274", "punctuation": "#9c9fa1" }
+    },
+    {
+      "name": "R light", "type": "light", "for": ["R"],
+      "colors": { "window": "#e3e7ea", "panel": "#fafbfc", "raised": "#f1f3f5", "hover": "#eef0f3", "selected": "#d2e5ff", "line": "#d4d8dc", "text": "#343638", "strong": "#151618", "dim": "#616467", "faint": "#797d80", "accent": "#276dc3", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#3274be", "type": "#5572a6", "string": "#587c3d", "number": "#9c672e", "attribute": "#4b75a5", "tag": "#3274be", "escape": "#4b75a5", "comment": "#797d80", "punctuation": "#616467" }
+    },
+    {
+      "name": "Zig", "type": "dark", "for": ["Zig"],
+      "colors": { "window": "#0f0b07", "panel": "#1c1711", "raised": "#27221b", "hover": "#2b261f", "selected": "#443015", "line": "#363129", "text": "#dfdcd7", "strong": "#f6f5f2", "dim": "#a49d95", "faint": "#777068", "accent": "#f7a41d", "needs": "#f0b660", "red": "#fe9498", "green": "#7ccd8e", "yellow": "#d6b35a", "blue": "#75bffc", "magenta": "#e19cda", "cyan": "#6ccac4", "orange": "#efa46b", "violet": "#b9aafb" },
+      "code": { "keyword": "#f7a93a", "type": "#f0cf8a", "string": "#a7d3a0", "number": "#8fc4ea", "attribute": "#e0b984", "tag": "#f7a93a", "escape": "#e0b984", "comment": "#777068", "punctuation": "#a49d95" }
+    },
+    {
+      "name": "Zig light", "type": "light", "for": ["Zig"],
+      "colors": { "window": "#ede5d9", "panel": "#fefbf7", "raised": "#f8f2ea", "hover": "#f6efe6", "selected": "#fddbc8", "line": "#dfd6ca", "text": "#3a342d", "strong": "#191510", "dim": "#6a6257", "faint": "#837b71", "accent": "#b55600", "needs": "#9b6800", "red": "#a43944", "green": "#21763c", "yellow": "#7b5f03", "blue": "#1868a0", "magenta": "#874882", "cyan": "#03736e", "orange": "#92500b", "violet": "#65559f" },
+      "code": { "keyword": "#a06600", "type": "#9a6835", "string": "#517d4a", "number": "#3a77a0", "attribute": "#996838", "tag": "#a06600", "escape": "#996838", "comment": "#837b71", "punctuation": "#6a6257" }
+    }
+  ]
+}

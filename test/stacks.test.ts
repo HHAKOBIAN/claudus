@@ -27,6 +27,22 @@ describe('stacks', () => {
     expect(stacks({ 'package.json': '{"type":"module"}' })).toEqual([])
     expect(stacks({ 'package.json': '{ broken' })).toEqual([])
   })
+  it('knows what a project is written in', () => {
+    const language = (...a: Parameters<typeof stacks>): string | undefined => stacks(...a)[0]?.language
+    const vue = pkg({ dev: 'vite' }, { vue: '3' })
+    expect(language({ 'package.json': vue })).toBe('JavaScript')
+    expect(language({ 'package.json': vue, 'tsconfig.json': null })).toBe('TypeScript')
+    expect(language({ 'package.json': pkg({ dev: 'vite' }, { vue: '3', typescript: '5' }) })).toBe('TypeScript')
+    expect(language({ 'manage.py': null, 'requirements.txt': 'Django==6' })).toBe('Python')
+    expect(language({ 'go.mod': 'module x', 'main.go': 'package main\nfunc main() {}' })).toBe('Go')
+    expect(language({ 'Cargo.toml': '[package]\nname = "x"' })).toBe('Rust')
+    expect(language({ 'build.gradle.kts': 'plugins { kotlin("jvm") }' })).toBe('Kotlin')
+    expect(language({ 'build.gradle': "plugins { id 'java' }" })).toBe('Java')
+    expect(language({ 'CMakeLists.txt': 'add_executable(x main.c)', 'main.c': null })).toBe('C')
+    expect(language({ 'CMakeLists.txt': 'add_executable(x main.cpp)', 'main.cpp': null })).toBe('C++')
+    expect(language({ 'index.html': null })).toBe('HTML')
+    expect(language({ Makefile: 'all:\n\ttrue\n' })).toBeUndefined()
+  })
   it('knows the parts of a project', () => {
     const all = stacks({ 'package.json': pkg({ lint: 'x' }), 'pnpm-workspace.yaml': null, node_modules: null }, 'linux',
       at('apps/api', { 'package.json': pkg({ dev: 'x' }, { '@nestjs/core': '1' }) }), at('apps/web', { 'package.json': pkg({ dev: 'x' }, { nuxt: '1' }) }),

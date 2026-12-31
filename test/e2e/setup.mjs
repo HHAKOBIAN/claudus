@@ -66,10 +66,10 @@ await step('signs in with Claude Code itself', async () => {
 })
 await step('sets the look, where files open and how chats work', async () => {
   await heading('How should it look?')
-  await guide.getByRole('radio', { name: 'Light' }).click()
+  await guide.getByRole('button', { name: 'Light', exact: true }).click()
   await until('light', () => page.evaluate(() => document.documentElement.style.colorScheme === 'light'))
   await shot('setup-look')
-  await guide.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await guide.getByRole('button', { name: 'Dark', exact: true }).click()
   await next.click()
   await heading('Where should files open?')
   assert.equal(await guide.getByRole('radio', { name: /^Tab/ }).getAttribute('aria-checked'), 'true')

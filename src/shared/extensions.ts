@@ -1,9 +1,10 @@
-import { DARK, LIGHT, COLOR_KEYS, type Theme } from './theme'
+import { CODE_KEYS, COLOR_KEYS, DARK, LIGHT, type Theme } from './theme'
 import { EFFORTS, MODELS, PERMISSION_MODES } from './types'
 
 /** What a panel may do, in the words shown before installing. */
 export const PERMISSIONS = {
   agents: 'See your agents: their names, folders and status',
+  activity: 'See what each agent is doing right now, and its subagents',
   files: 'Read the files and changes of the folder on screen',
   type: 'Write text for Claude, which you still send yourself',
   network: 'Connect to the internet'
@@ -131,14 +132,22 @@ export function parseManifest(json: string): Manifest {
     description: text(root, 'description', '', 300),
     author: text(root, 'author', '', 80),
     permissions: [...new Set(permissions as Permission[])],
-    themes: list('themes', 20, (o, at) => {
+    themes: list('themes', 60, (o, at) => {
       const type = oneOf(o, 'type', at, ['dark', 'light'] as const, 'dark')
-      const given = object(o.colors ?? {}, `${at}colors`)
-      for (const [k, v] of Object.entries(given)) {
-        if (!(COLOR_KEYS as readonly string[]).includes(k)) bad(`${at}colors.${k}`, `is not a color. Use: ${COLOR_KEYS.join(', ')}`)
-        if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) bad(`${at}colors.${k}`, 'must be a color like #1a2b3c')
+      const colors = (key: string, names: readonly string[]): Record<string, string> => {
+        const given = object(o[key] ?? {}, at + key)
+        for (const [k, v] of Object.entries(given)) {
+          if (!names.includes(k)) bad(`${at}${key}.${k}`, `is not a color. Use: ${names.join(', ')}`)
+          if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) bad(`${at}${key}.${k}`, 'must be a color like #1a2b3c')
+        }
+        return given as Record<string, string>
       }
-      return { name: text(o, 'name', at, 40, true), type, colors: { ...(type === 'light' ? LIGHT : DARK).colors, ...given } }
+      const fits = o.for ?? []
+      if (!Array.isArray(fits) || fits.length > 30 || fits.some((f) => typeof f !== 'string' || !f || f.length > 40)) bad(`${at}for`, 'must be a list of names, such as ["Vue", "Nuxt"]')
+      return {
+        name: text(o, 'name', at, 40, true), type, colors: { ...(type === 'light' ? LIGHT : DARK).colors, ...colors('colors', COLOR_KEYS) },
+        ...(o.code === undefined ? {} : { code: colors('code', CODE_KEYS) }), ...(o.for === undefined ? {} : { for: fits as string[] })
+      }
     }),
     commands: list('commands', 100, (o, at) => {
       const run = oneOf(o, 'run', at, ['here', 'type', 'new-agent'] as const, 'here')

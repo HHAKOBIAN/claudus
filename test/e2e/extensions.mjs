@@ -65,7 +65,7 @@ await step('adds themes, commands and templates, while open panels stay as they 
     if (name !== 'Extra themes') await page.keyboard.press('Escape')
     else {
       await detail.getByRole('button', { name: /^Forest/ }).click()
-      await detail.getByRole('button', { name: /^Forest.*In use/ }).waitFor()
+      await detail.getByRole('button', { name: 'Forest', pressed: true }).waitFor()
       await shot('themes')
       await page.keyboard.press('Escape')
     }

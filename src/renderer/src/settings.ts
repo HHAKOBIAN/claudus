@@ -1,8 +1,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { ExtensionInfo } from '../../shared/extensions'
 import { CODE_SIZES, DEFAULTS, type Settings } from '../../shared/settings'
-import { cssVars, DARK, LIGHT, type Theme } from '../../shared/theme'
-import { fail } from './store'
+import type { Stack } from '../../shared/stacks'
+import { cssVars, DARK, fitting, LIGHT, sister, type Theme } from '../../shared/theme'
+import { fail, project, root } from './store'
 
 export const settings = reactive<Settings>({ ...DEFAULTS })
 export const extensions = ref<ExtensionInfo[]>([])
@@ -23,11 +24,34 @@ const systemLight = matchMedia('(prefers-color-scheme: light)')
 const light = ref(systemLight.matches)
 systemLight.addEventListener('change', () => (light.value = systemLight.matches))
 
+/** What each folder is made with. Kept, so that a window starts in the colors of its project, before anyone looked at its files. */
+const made = reactive<Record<string, Pick<Stack, 'name' | 'language'>[]>>({})
+try { Object.assign(made, JSON.parse(localStorage.getItem('made') ?? '{}')) } catch { /* Nothing was kept yet. */ }
+export function madeWith(at: string, stacks: Stack[]): void {
+  const now = stacks.map(({ name, language }) => ({ name, language }))
+  if (JSON.stringify(now) === JSON.stringify(made[at] ?? [])) return
+  made[at] = now
+  // The oldest ones go, as every worktree is a folder too.
+  for (const old of Object.keys(made).slice(0, -200)) delete made[old]
+  localStorage.setItem('made', JSON.stringify(made))
+}
+export const byProject = computed(() => /^project(-light)?$/.test(settings.theme))
+/** The theme that fits the project on screen. */
+export const fits = computed(() => (byProject.value ? fitting(themeChoices.value, made[root.value ?? ''] ?? made[project.value ?? ''] ?? [], settings.theme === 'project' ? 'dark' : 'light') : undefined))
+
 export const theme = computed<Theme>(() => {
   if (settings.theme === 'system') return light.value ? LIGHT : DARK
+  if (byProject.value) return fits.value?.theme ?? (settings.theme === 'project' ? DARK : LIGHT)
   // A theme whose extension is gone falls back to Dark, and comes back with it.
   return themeChoices.value.find((t) => t.key === settings.theme)?.theme ?? DARK
 })
+
+/** From dark to light and back, in the same family of colors where there is one. */
+export function otherTheme(): string {
+  if (byProject.value) return settings.theme === 'project' ? 'project-light' : 'project'
+  const now = themeChoices.value.find((t) => t.key === settings.theme)
+  return (now && sister(themeChoices.value, now)?.key) ?? (theme.value.type === 'dark' ? 'light' : 'dark')
+}
 
 function paint(t: Theme): void {
   const root = document.documentElement

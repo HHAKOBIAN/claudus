@@ -17,6 +17,7 @@ import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
 import * as code from './code'
+import * as editors from './editors'
 import * as extensions from './extensions'
 import * as files from './files'
 import * as git from './git'
@@ -201,6 +202,12 @@ handle('ext:edit', async (id: string) => {
   const path = await extensions.pathOf(id)
   addFolder(path)
   return path
+})
+handle('editors:themes', () => editors.themes())
+handle('editors:use', async (id: string) => {
+  const found = (await editors.themes()).find((t) => t.id === id)
+  if (!found) throw new Error('This theme is not on this computer any more.')
+  return extensions.keepTheme(found.theme)
 })
 handle('ext:load', (id: string) => extensions.loadData(id))
 handleIn('ext:save', (w, id: string, value: unknown) => {

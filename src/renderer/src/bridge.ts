@@ -7,7 +7,7 @@ import { newChat } from './chat'
 import { openFile } from './docs'
 import { theme } from './settings'
 import { toConversation } from './mention'
-import { groupIn, root, state, toast } from './store'
+import { groupIn, openSubagent, root, select, state, subsOf, toast } from './store'
 
 /** The open pages of extensions, which hear what another page of theirs keeps. */
 const pages = new Set<{ id: string; saved: (value: unknown) => void }>()
@@ -26,16 +26,32 @@ const folder = (): string => {
   if (!root.value) throw new Error('No folder is open')
   return root.value
 }
-const agents = (): object[] =>
+/** full: also what they do, which a panel has to ask for by itself. */
+const agents = (full: boolean): object[] =>
   state.sessions.map((s) => ({
-    id: keyOf(s), name: displayName(s), group: groupIn(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt
+    id: keyOf(s), name: displayName(s), group: groupIn(s), folder: s.cwd, waitingFor: s.waitingFor ?? null, startedAt: s.startedAt,
+    ...(full ? {
+      doing: s.doing?.text ?? null, done: s.doing?.done ?? null, total: s.doing?.total ?? null, unread: !!s.unread, failed: s.state === 'failed' || !!s.unread?.failed,
+      subagents: subsOf(s).map(({ id, parent, name, working }) => ({ id, parent, name, working }))
+    } : {})
   }))
 const changes = (): object => ({ folder: root.value, branch: state.git.branch, files: state.git.changes.map((c) => ({ ...c })) })
 
 /** Everything a panel can ask for. Nothing here starts Claude: the person always presses Enter or Start. */
 function methodsFor(ext: ExtensionInfo, name: string, me: object): Map<string, Method> {
+  const full = ext.manifest!.permissions.includes('activity')
   return new Map<string, Method>(Object.entries({
-    agents: { needs: 'agents', run: agents },
+    agents: { needs: 'agents', run: () => agents(full) },
+    openAgent: {
+      needs: 'agents',
+      run: (id, subagent) => {
+        const s = state.sessions.find((x) => keyOf(x) === id)
+        if (!s) throw new Error('This agent is not there any more')
+        if (subagent !== undefined && !subsOf(s).some((a) => a.id === subagent)) throw new Error('This subagent is not there any more')
+        if (subagent === undefined) select(keyOf(s))
+        else openSubagent(keyOf(s), subagent as string)
+      }
+    },
     changes: { needs: 'files', run: changes },
     files: { needs: 'files', run: () => window.api.gitFiles(folder()) },
     readFile: { needs: 'files', run: async (path) => (await window.api.read(folder(), str(path, 'The path'))).text },
@@ -104,7 +120,8 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
   onMounted(() => { addEventListener('message', listen); pages.add(me) })
   onBeforeUnmount(() => { removeEventListener('message', listen); pages.delete(me) })
 
-  watch(() => JSON.stringify(agents()), () => { if (watched.has('agents')) post({ event: 'agents', data: agents() }) })
+  const full = manifest.permissions.includes('activity')
+  watch(() => JSON.stringify(agents(full)), () => { if (watched.has('agents')) post({ event: 'agents', data: agents(full) }) })
   watch([root, () => state.git], () => { if (watched.has('changes')) post({ event: 'changes', data: changes() }) })
   watch(theme, (t) => post({ event: 'theme', data: { type: t.type, vars: cssVars(t) } }))
 }

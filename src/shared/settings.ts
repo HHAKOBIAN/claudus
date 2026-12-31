@@ -27,7 +27,7 @@ export const OPEN_IN = { ask: 'Ask each time', here: 'In this window', new: 'In 
 export type OpenIn = keyof typeof OPEN_IN
 
 export interface Settings {
-  /** 'system', 'dark', 'light' or the key of a theme from an extension. */
+  /** 'system', 'dark', 'light', 'project' and 'project-light' for the one that fits each project, or the key of a theme from an extension. */
   theme: string
   /** Text size of code, conversations and terminals. */
   codeSize: number

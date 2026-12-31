@@ -102,10 +102,9 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
           </template>
 
           <template v-else-if="tab === 'look'">
-            <h3>Theme</h3>
-            <ThemePicker />
+            <ThemePicker><h3>Theme</h3></ThemePicker>
             <p v-if="themeFrom" class="dim more">{{ themeFrom.on ? `${themeFrom.theme} comes with the extension ${themeFrom.name}.` : `You chose ${themeFrom.theme}, but its extension ${themeFrom.name} is off.` }} <button class="link" @click="openExtension(themeFrom.id)">Manage it</button></p>
-            <p v-else class="dim more">More themes come with <button class="link" @click="openExtension('')">extensions</button>.</p>
+            <p v-else class="dim more">You can <button class="link" @click="openExtension('')">make your own</button>, or add one from the internet.</p>
           <div class="field">
             <div><strong>Text size</strong><p class="dim">For conversations, code and terminals. {{ settings.codeSize }} px.</p></div>
             <div class="step"><button class="btn" aria-label="Smaller text" :disabled="settings.codeSize <= CODE_SIZES.min" @click="resizeCode(-1)">A−</button><button class="btn" aria-label="Larger text" :disabled="settings.codeSize >= CODE_SIZES.max" @click="resizeCode(1)">A+</button></div>

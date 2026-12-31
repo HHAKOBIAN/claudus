@@ -15,7 +15,7 @@ import { ASKS, askAbout, mention, toConversation } from './mention'
 import { inSight, openMenu } from './menus'
 import { models } from './models'
 import { act as runTask, menu as runMenu, stopUsual } from './run'
-import { change, resizeCode, running, settings, theme } from './settings'
+import { change, otherTheme, resizeCode, running, settings } from './settings'
 import { activePane, checkRepo, endChat, focusPane, listOrder, newShell, nextWaiting, openSettings, project, reviewChanges, select, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates } from './updates'
 import { openProject, openWindow } from './windows'
@@ -206,7 +206,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   'close-window': () => window.close(),
   'text-larger': () => resizeCode(1),
   'text-smaller': () => resizeCode(-1),
-  theme: () => change({ theme: theme.value.type === 'dark' ? 'light' : 'dark' }),
+  theme: () => change({ theme: otherTheme() }),
   settings: () => openSettings(),
   shortcuts: () => openSettings('shortcuts'),
   extensions: show('extensions'),

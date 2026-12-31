@@ -2,6 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { usual, type Role, type Stack, type Task } from '../../shared/stacks'
 import { newChat } from './chat'
 import { propose } from './mention'
+import { madeWith } from './settings'
 import { addShell, outputs, project, root, showShell, state, toast, type Pane } from './store'
 
 /** What the folder on screen is made with, and what can be done with it. */
@@ -11,8 +12,9 @@ const stackOf = (t: Task): Stack | undefined => stacks.value.find((s) => s.tasks
 
 export async function look(fresh = false): Promise<void> {
   const at = root.value
-  const found = at ? await window.api.stacks(at, fresh).catch(() => []) : []
-  if (root.value === at && JSON.stringify(found) !== JSON.stringify(stacks.value)) stacks.value = found
+  const found = at ? await window.api.stacks(at, fresh).catch(() => null) : []
+  if (at && found) madeWith(at, found)
+  if (found && root.value === at && JSON.stringify(found) !== JSON.stringify(stacks.value)) stacks.value = found
 }
 watch(root, () => { stacks.value = [] })
 // Claude may just have written the file that says how it starts.

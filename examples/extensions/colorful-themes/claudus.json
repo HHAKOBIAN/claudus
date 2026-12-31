@@ -1,0 +1,74 @@
+{
+  "id": "colorful-themes",
+  "name": "Colorful themes",
+  "version": "1.0.0",
+  "description": "Neon, Midnight, Deep sea, Ember, Espresso, Phosphor, Amber, Sakura, Mint, Lavender, Citrus, and Blue and orange for people who mix up red and green.",
+  "author": "Claudus",
+  "themes": [
+    {
+      "name": "Neon", "type": "dark",
+      "colors": { "window": "#0d0718", "panel": "#170f29", "raised": "#22173b", "hover": "#261a42", "selected": "#43206b", "line": "#33235a", "text": "#e6dcff", "strong": "#ffffff", "dim": "#ac9bd6", "faint": "#7a68a8", "accent": "#ff4fc3", "needs": "#ffd23f", "red": "#ff5f7e", "green": "#3df5b0", "yellow": "#ffe66d", "blue": "#4cc9f0", "magenta": "#ff4fc3", "cyan": "#36f9f6", "orange": "#ff9e4f", "violet": "#b78bff" },
+      "code": { "comment": "#7a68a8", "tag": "#ff5fc8", "escape": "#b78bff", "punctuation": "#ac9bd6", "keyword": "#ff5fc8", "type": "#36f9f6", "string": "#ffe66d", "number": "#ff9e4f", "attribute": "#b78bff" }
+    },
+    {
+      "name": "Midnight", "type": "dark",
+      "colors": { "window": "#04060f", "panel": "#0a0f20", "raised": "#121930", "hover": "#141c35", "selected": "#1f2f63", "line": "#1d2745", "text": "#d5dcf5", "strong": "#f5f7ff", "dim": "#93a0c8", "faint": "#626e98", "accent": "#7c96ff", "needs": "#ffc46b", "red": "#ff7a90", "green": "#6fe0a8", "yellow": "#f5d67b", "blue": "#7fb4ff", "magenta": "#d79bff", "cyan": "#6fdcea", "orange": "#ffa872", "violet": "#a89bff" },
+      "code": { "comment": "#626e98", "tag": "#8ea4ff", "escape": "#c9a8ff", "punctuation": "#93a0c8", "keyword": "#8ea4ff", "type": "#7fd5f0", "string": "#a6e3b8", "number": "#ffb48a", "attribute": "#c9a8ff" }
+    },
+    {
+      "name": "Deep sea", "type": "dark",
+      "colors": { "window": "#021012", "panel": "#07191d", "raised": "#0e262b", "hover": "#102a30", "selected": "#0f4149", "line": "#17373e", "text": "#cfe6e8", "strong": "#f0fcfc", "dim": "#86adb2", "faint": "#577b81", "accent": "#2dd4bf", "needs": "#ffb870", "red": "#ff8585", "green": "#7be0a0", "yellow": "#efd98a", "blue": "#6fc3ef", "magenta": "#f0a3cf", "cyan": "#4fe0dc", "orange": "#ff9f7a", "violet": "#a9b4f5" },
+      "code": { "comment": "#577b81", "tag": "#3fdcc8", "escape": "#a9c9e8", "punctuation": "#86adb2", "keyword": "#3fdcc8", "type": "#7fc9f2", "string": "#ffc9a3", "number": "#ff9f8f", "attribute": "#a9c9e8" }
+    },
+    {
+      "name": "Ember", "type": "dark",
+      "colors": { "window": "#120705", "panel": "#1d0e0a", "raised": "#2b1610", "hover": "#301912", "selected": "#55230f", "line": "#42241a", "text": "#f3ddd2", "strong": "#fff6f0", "dim": "#c09a8a", "faint": "#8d6a5c", "accent": "#ff7a35", "needs": "#ffd166", "red": "#ff6b5e", "green": "#a5d67a", "yellow": "#ffd166", "blue": "#8fc0e8", "magenta": "#ff9fb2", "cyan": "#7fd3c0", "orange": "#ff9a4d", "violet": "#d8a8f0" },
+      "code": { "comment": "#8d6a5c", "tag": "#ff8547", "escape": "#e0c08a", "punctuation": "#c09a8a", "keyword": "#ff8547", "type": "#ffd166", "string": "#f5b09a", "number": "#ff9fb2", "attribute": "#e0c08a" }
+    },
+    {
+      "name": "Espresso", "type": "dark",
+      "colors": { "window": "#15100c", "panel": "#211a15", "raised": "#2e251e", "hover": "#322920", "selected": "#4d3a29", "line": "#403328", "text": "#ead9c5", "strong": "#fdf3e5", "dim": "#b8a28b", "faint": "#857261", "accent": "#dba86a", "needs": "#f2c261", "red": "#ec8878", "green": "#a9c98a", "yellow": "#ecce8a", "blue": "#9dbdd0", "magenta": "#dba3b4", "cyan": "#94c7b8", "orange": "#e8a070", "violet": "#c4aee0" },
+      "code": { "comment": "#857261", "tag": "#e0a868", "escape": "#d9b9a0", "punctuation": "#b8a28b", "keyword": "#e0a868", "type": "#a8c4ae", "string": "#c9cf97", "number": "#e89a84", "attribute": "#d9b9a0" }
+    },
+    {
+      "name": "Phosphor", "type": "dark",
+      "colors": { "window": "#000400", "panel": "#030d05", "raised": "#0a1a0d", "hover": "#0c1f10", "selected": "#0f3a1b", "line": "#144022", "text": "#7df5a0", "strong": "#d2ffdd", "dim": "#4cc472", "faint": "#2f8f4b", "accent": "#39ff7a", "needs": "#ffe45c", "red": "#ff8a6b", "green": "#39ff7a", "yellow": "#7df5a0", "blue": "#4cc472", "magenta": "#d2ffdd", "cyan": "#39ff7a", "orange": "#ffe45c", "violet": "#7df5a0" },
+      "code": { "comment": "#2f8f4b", "tag": "#39ff7a", "escape": "#7df5a0", "punctuation": "#4cc472", "keyword": "#39ff7a", "type": "#d2ffdd", "string": "#4cc472", "number": "#d2ffdd", "attribute": "#7df5a0" }
+    },
+    {
+      "name": "Amber", "type": "dark",
+      "colors": { "window": "#080300", "panel": "#120a02", "raised": "#211404", "hover": "#261805", "selected": "#4a2f06", "line": "#4d3308", "text": "#ffc566", "strong": "#fff0cc", "dim": "#d99a35", "faint": "#a87420", "accent": "#ffb000", "needs": "#9fe8ff", "red": "#ff7f5c", "green": "#ffb000", "yellow": "#ffc566", "blue": "#d99a35", "magenta": "#fff0cc", "cyan": "#ffb000", "orange": "#9fe8ff", "violet": "#ffc566" },
+      "code": { "comment": "#a87420", "tag": "#ffb000", "escape": "#ffc566", "punctuation": "#d99a35", "keyword": "#ffb000", "type": "#fff0cc", "string": "#d99a35", "number": "#fff0cc", "attribute": "#ffc566" }
+    },
+    {
+      "name": "Blue and orange", "type": "dark",
+      "colors": { "window": "#0c0d10", "panel": "#17191e", "raised": "#22252c", "hover": "#252830", "selected": "#372f52", "line": "#30343d", "text": "#dfe2e8", "strong": "#ffffff", "dim": "#a0a6b2", "faint": "#727986", "accent": "#b8a1ff", "needs": "#f5e663", "red": "#ff9142", "green": "#56b4f5", "yellow": "#f5e663", "blue": "#56b4f5", "magenta": "#cfa8ff", "cyan": "#9bd3f8", "orange": "#ff9142", "violet": "#b8a1ff" },
+      "code": { "comment": "#727986", "tag": "#56b4f5", "escape": "#9bd3f8", "punctuation": "#a0a6b2", "keyword": "#56b4f5", "type": "#f5e663", "string": "#ffb27a", "number": "#cfa8ff", "attribute": "#9bd3f8" }
+    },
+    {
+      "name": "Blue and orange light", "type": "light",
+      "colors": { "window": "#e4e6ea", "panel": "#ffffff", "raised": "#f3f4f6", "hover": "#eef0f3", "selected": "#e5defa", "line": "#d4d7dd", "text": "#23262c", "strong": "#0c0e12", "dim": "#565d6b", "faint": "#737a88", "accent": "#6a48c4", "needs": "#7a6400", "red": "#b84a00", "green": "#0a63ad", "yellow": "#7a6400", "blue": "#0a63ad", "magenta": "#8a3fb0", "cyan": "#1f6d94", "orange": "#b84a00", "violet": "#6a48c4" },
+      "code": { "comment": "#737a88", "tag": "#0a63ad", "escape": "#1f6d94", "punctuation": "#565d6b", "keyword": "#0a63ad", "type": "#7a6400", "string": "#b84a00", "number": "#8a3fb0", "attribute": "#1f6d94" }
+    },
+    {
+      "name": "Sakura", "type": "light",
+      "colors": { "window": "#f7dde5", "panel": "#fff8fa", "raised": "#fdeef2", "hover": "#fcebf0", "selected": "#fbd3df", "line": "#f0cdd8", "text": "#43303a", "strong": "#22131b", "dim": "#765a66", "faint": "#94757f", "accent": "#c92d6b", "needs": "#a55a00", "red": "#c22a3c", "green": "#2f7d4f", "yellow": "#8a6200", "blue": "#3a68b8", "magenta": "#b03a8e", "cyan": "#177a7a", "orange": "#b3501c", "violet": "#7d4bc0" },
+      "code": { "comment": "#94757f", "tag": "#c92d6b", "escape": "#3a68b8", "punctuation": "#765a66", "keyword": "#c92d6b", "type": "#7d4bc0", "string": "#2f7d5c", "number": "#b3501c", "attribute": "#3a68b8" }
+    },
+    {
+      "name": "Mint", "type": "light",
+      "colors": { "window": "#d5ece2", "panel": "#f8fefb", "raised": "#eaf7f1", "hover": "#e7f5ee", "selected": "#c8ecdc", "line": "#c5e0d4", "text": "#26382f", "strong": "#0e1c15", "dim": "#50685c", "faint": "#6d8579", "accent": "#0a7d55", "needs": "#9a5c00", "red": "#b83040", "green": "#0a7d55", "yellow": "#7d6500", "blue": "#22689f", "magenta": "#a03a80", "cyan": "#0b7377", "orange": "#a85018", "violet": "#6350b0" },
+      "code": { "comment": "#6d8579", "tag": "#0a7d55", "escape": "#6350b0", "punctuation": "#50685c", "keyword": "#0a7d55", "type": "#22689f", "string": "#a85018", "number": "#a03a80", "attribute": "#6350b0" }
+    },
+    {
+      "name": "Lavender", "type": "light",
+      "colors": { "window": "#e3def5", "panel": "#fcfbff", "raised": "#f3f0fc", "hover": "#f0edfb", "selected": "#ddd4fa", "line": "#d6cfee", "text": "#322d45", "strong": "#171326", "dim": "#5f5878", "faint": "#7e7698", "accent": "#6b46d0", "needs": "#9a5c00", "red": "#b82e50", "green": "#2a7a48", "yellow": "#7d6000", "blue": "#2f62b8", "magenta": "#a0389a", "cyan": "#12737f", "orange": "#a84d20", "violet": "#6b46d0" },
+      "code": { "comment": "#7e7698", "tag": "#6b46d0", "escape": "#2f62b8", "punctuation": "#5f5878", "keyword": "#6b46d0", "type": "#a0389a", "string": "#2a7a5a", "number": "#a84d20", "attribute": "#2f62b8" }
+    },
+    {
+      "name": "Citrus", "type": "light",
+      "colors": { "window": "#f7e9c4", "panel": "#fffdf5", "raised": "#fdf6e0", "hover": "#fcf3d8", "selected": "#ffe49a", "line": "#efdca8", "text": "#3b3320", "strong": "#1c170b", "dim": "#6a5f42", "faint": "#877b5a", "accent": "#c24a00", "needs": "#8f6200", "red": "#c22f2a", "green": "#4a7a10", "yellow": "#8a6500", "blue": "#22689f", "magenta": "#a83a70", "cyan": "#12756a", "orange": "#c24a00", "violet": "#7050b0" },
+      "code": { "comment": "#877b5a", "tag": "#c24a00", "escape": "#22689f", "punctuation": "#6a5f42", "keyword": "#c24a00", "type": "#4a7a10", "string": "#8a6500", "number": "#a83a70", "attribute": "#22689f" }
+    }
+  ]
+}

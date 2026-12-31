@@ -31,6 +31,7 @@
 
   window.claudus = Object.freeze({
     agents: () => call('agents'),
+    openAgent: (id, subagent) => call('openAgent', ...(subagent === undefined ? [id] : [id, subagent])),
     changes: () => call('changes'),
     files: () => call('files'),
     readFile: (path) => call('readFile', path),

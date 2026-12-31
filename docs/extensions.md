@@ -92,11 +92,17 @@ Only `title` and `prompt` are needed.
 
 ```json
 "themes": [
-  { "name": "Forest", "type": "dark", "colors": { "window": "#0a100d", "panel": "#131b17", "accent": "#5cc8a0" } }
+  {
+    "name": "Forest",
+    "type": "dark",
+    "for": ["Vue", "Nuxt"],
+    "colors": { "window": "#0a100d", "panel": "#131b17", "accent": "#5cc8a0" },
+    "code": { "keyword": "#5cc8a0", "string": "#e6c07b" }
+  }
 ]
 ```
 
-`type` is `dark` or `light`. Colors you leave out come from the built-in theme of that type. Write each as `#rrggbb`.
+`type` is `dark` or `light`. Colors you leave out come from the built-in theme of that type. Write each as `#rrggbb`. An extension can have 60 themes.
 
 | Color | Used for |
 | :- | :- |
@@ -108,6 +114,12 @@ Only `title` and `prompt` are needed.
 | `accent` | Main buttons, links and focus |
 | `needs` | Agents that wait for you, and warnings |
 | `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `orange`, `violet` | Code, terminal and changes |
+
+`code` is optional and colors the parts of code: `comment`, `keyword`, `string`, `escape`, `number`, `type`, `tag`, `attribute`, `name` and `punctuation`. What you leave out gets one of the colors above.
+
+`for` is optional too. It names what a project has to be made with for this theme to fit. People who chose **Project** as their theme then get it in those projects. Use the names under the **Run** button, such as `Nuxt`, `Django` or `Spring Boot`, or a language: `TypeScript`, `JavaScript`, `Python`, `Go`, `Rust`, `Java`, `Kotlin`, `C#`, `C`, `C++`, `PHP`, `Ruby`, `Dart`, `Swift` or `HTML`. A theme for the framework wins over one for the language.
+
+A dark and a light theme of your extension belong together when their names begin with the same word, such as `Forest` and `Forest light`. The switch between dark and light then goes from one to the other.
 
 The new theme is under **Settings**, **Look**. There, people also find the way back to the page of your extension.
 
@@ -158,7 +170,8 @@ Every call returns a promise. It fails with a clear message if something is not 
 
 | Call | Permission | What it does |
 | :- | :- | :- |
-| `claudus.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt }`. `group` is `needs`, `working`, `ready` or `ended`. |
+| `claudus.agents()` | `agents` | List of `{ id, name, group, folder, waitingFor, startedAt }`. `group` is `needs`, `working`, `ready` or `ended`. With `activity`, each also has `doing` (a few words), `done` and `total` (its tasks, such as 5 of 8), `unread`, `failed`, and `subagents`, a list of `{ id, parent, name, working }`. |
+| `claudus.openAgent(id, subagent)` | `agents` | Shows this chat, or one of its subagents |
 | `claudus.changes()` | `files` | `{ folder, branch, files }` of the folder on screen. Each file has `path`, `status` (`M` edited, `A` or `?` new, `D` deleted), `added` and `removed`. |
 | `claudus.files()` | `files` | Paths of all files in that folder, without those git ignores |
 | `claudus.readFile(path)` | `files` | The text of one file |
@@ -179,6 +192,7 @@ People see these before they install:
 | Permission | What they read |
 | :- | :- |
 | `agents` | See your agents: their names, folders and status |
+| `activity` | See what each agent is doing right now, and its subagents |
 | `files` | Read the files and changes of the folder on screen |
 | `type` | Write text for Claude, which you still send yourself |
 | `network` | Connect to the internet |
@@ -217,8 +231,11 @@ You can also send the folder itself: **Add**, **Choose folder**.
 
 ## Examples
 
-Claudus's repository has three in `examples/extensions`:
+Claudus's repository has these in `examples/extensions`:
 
-- `extra-themes`: themes only
+- `extra-themes`, `colorful-themes`: themes only
+- `language-themes`, `framework-themes`: themes that also color code, and fit projects
+- `well-known-themes`: Dracula, Nord, Catppuccin and others, with the licenses of their makers
 - `everyday-prompts`: commands and templates
+- `little-office`: a panel that draws every agent at a desk, in the colors of the theme
 - `review-checklist`: a panel that lists changed files, remembers which you reviewed, and writes a question for Claude, with a settings page
