@@ -110,7 +110,8 @@ if (can) await step('sits in the 3D office too, and walks where you click', asyn
   await until('you walk', async () => (await you()).busy > 0)
   await until('you are there', async () => { const p = await you(); return !p.busy && Math.hypot(p.x - before.x, p.z - before.z) > 0.8 })
   const thing = async (id) => (await world()).things.find((t) => t.id === id)
-  await click((await thing('cat')).on)
+  // The cat walks about, so it can be gone before the click. Once it noticed you, it waits.
+  await until('the cat waits for you', async () => { await click((await thing('cat')).on); await page.waitForTimeout(300); return (await world()).happy })
   await until('you pet the cat', async () => (await you()).pose === 'pet' && (await world()).happy)
   await shot('character-cat')
   await click((await thing('coffee')).on)

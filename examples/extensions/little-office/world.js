@@ -1104,7 +1104,8 @@ export function open(box, help) {
   function moveCat(dt, now) {
     if (!place) return
     const p = cat.at.position, first = [...folk.values()].find((f) => f.away && !f.todo.length)
-    purr.visible = time < cat.happy
+    // It waits while you are on your way to it, however far that is.
+    purr.visible = time < cat.happy || !!me?.todo.some((s) => s.pose === 'pet')
     if (purr.visible) { cat.way = []; cat.next = Math.max(cat.next, now + 2000); purr.material = said('heart'); purr.position.set(p.x + 0.1, (me?.todo[0]?.pose === 'pet' ? 1.45 : 0.75) + Math.sin(time * 4) * 0.04, p.z) }
     else
     if (first) { const to = { x: first.at.x + 0.5, z: first.at.z - 0.05 }; if (!near(cat.goal ?? p, to, 0.1)) { cat.goal = to; cat.way = [to] } } else if (now > cat.next) {
@@ -1197,7 +1198,8 @@ export function open(box, help) {
     change({ zoom, x: view.x + (at.x - view.x) * part, z: view.z + (at.z - view.z) * part })
   }
   let drag = null
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey }; canvas.setPointerCapture(e.pointerId) })
+  // What you press counts, also when it has walked on before you let go.
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey, on: under(e) ?? thingAt(e) }; canvas.setPointerCapture(e.pointerId) })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) { const f = under(e) ?? thingAt(e); canvas.style.cursor = f ? 'pointer' : ''; if ((f?.id ?? '') !== over) { over = f?.id ?? ''; settled = 0; wake() } return }
@@ -1210,10 +1212,9 @@ export function open(box, help) {
     change({ x: view.x - Math.cos(view.az) * dx * m - Math.sin(view.az) * down, z: view.z + Math.sin(view.az) * dx * m - Math.cos(view.az) * down })
   })
   canvas.addEventListener('pointerup', (e) => {
-    const click = drag && drag.far < 4 && !drag.pan
+    const click = drag && drag.far < 4 && !drag.pan, f = drag?.on
     drag = null
     if (!click || meeting) return
-    const f = under(e) ?? thingAt(e)
     if (f) return f.tag.click()
     const r = box.getBoundingClientRect(), p = floor(e.clientX - r.left, e.clientY - r.top, 0)
     if (me && !resting && p.x > map.left && p.x < place.w && p.z > place.back && p.z < LOBBY) goThere(p)
