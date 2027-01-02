@@ -19,24 +19,28 @@ const kept = () => { try { return JSON.parse(readFileSync(at('profile/extension-
 const look = (name) => office.getByRole('group', { name: 'How the office looks' }).getByRole('button', { name })
 const world = () => frame().evaluate(() => world?.state() ?? null)
 const you = async () => (await world())?.people.find((p) => p.kind === 'you')
-/** Writes down what you do in each picture, so that nothing happens unseen between two looks at it. */
+/** Writes down what happens in the office in 3D, picture by picture, so that nothing stays unseen between two looks at it. */
 const watchYou = () => frame().evaluate(() => {
+  const first = !window.did
   window.did = []
   const look = () => {
     const s = world?.state(), p = s?.people.find((x) => x.kind === 'you')
-    if (!p) return
-    const is = { pose: p.pose, busy: p.busy, happy: s.happy, act: s.act }
-    if (JSON.stringify(did.at(-1)?.is) !== JSON.stringify(is)) did.push({ at: Math.round(performance.now()), time: +s.time.toFixed(1), frames: s.frames, takes: s.takes, level: s.level, is })
+    if (p) {
+      const is = { pose: p.pose, busy: p.busy, happy: s.happy, act: s.act, size: `${document.getElementById('world').clientWidth} ${s.room.w}`, others: s.people.filter((x) => x.with || x.away).map((x) => `${x.name} ${x.with || 'here'} ${x.pose}`).join() }
+      if (JSON.stringify(did.at(-1)?.is) !== JSON.stringify(is)) did.push({ at: Math.round(performance.now()), time: +s.time.toFixed(1), frames: s.frames, takes: s.takes, level: s.level, x: p.x, z: p.z, is })
+    }
     requestAnimationFrame(look)
   }
-  look()
+  if (first) look()
 })
-const youPet = async (what) => {
-  try { await until(what, () => frame().evaluate(() => did.some((d) => d.is.pose === 'pet' && d.is.happy))) } catch (e) {
-    console.log((await frame().evaluate(() => did)).map((d) => `      ${JSON.stringify(d)}`).join('\n'))
+/** Says what happened when it fails. */
+const step3D = (name, run) => step(name, async () => {
+  try { await run() } catch (e) {
+    console.log((await frame().evaluate(() => window.did ?? [])).slice(-60).map((d) => `      ${JSON.stringify(d)}`).join('\n'))
     throw e
   }
-}
+})
+const youPet = (what) => until(what, () => frame().evaluate(() => did.some((d) => d.is.pose === 'pet' && d.is.happy)))
 const mine = () => frame().evaluate(() => ({ act: mine.act?.what ?? 'desk', crew: mine.crew.map((c) => c.name), walks: mine.walks }))
 
 await step('asks about the empty chair, and only once', async () => {
@@ -114,12 +118,21 @@ await step('does what you click, and takes the break with you', async () => {
 })
 // A computer without a graphics card has no 3D, for example those of GitHub.
 const can = await frame().evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
-if (can) await step('sits in the 3D office too, and walks where you click', async () => {
+if (can) await step3D('sits in the 3D office too, and walks where you click', async () => {
   await look('3D').click()
+  await watchYou()
   await until('you sit there', async () => { const p = await you(); return p?.name === 'Ada' && !p.busy })
   await page.getByRole('button', { name: 'Make the panel large' }).click()
   await until('it is large', async () => (await office.locator('#world').boundingBox()).width > 600)
-  await page.waitForTimeout(600)
+  // Everyone can get another place then, and the view moves there. Without a graphics card that takes a while.
+  let was = ''
+  await until('the view stands still', async () => {
+    await page.waitForTimeout(300)
+    const is = await frame().evaluate(() => { const s = world.state(), b = document.getElementById('world'); return { frames: s.frames, view: JSON.stringify([b.clientWidth, b.clientHeight, s.room, s.at(0, 0), s.at(1, 1)]) } })
+    const still = is.view === was.view && is.frames > was.frames + 2
+    if (is.view !== was.view) was = is
+    return still
+  })
   const box = await office.locator('#world').boundingBox()
   const click = (p) => page.mouse.click(box.x + p.x, box.y + p.y)
   const before = await you()
@@ -138,7 +151,8 @@ if (can) await step('sits in the 3D office too, and walks where you click', asyn
   await page.waitForTimeout(700)
   await shot('character-3d')
 })
-if (can) await step('has a coffee there with whoever brings an answer', async () => {
+if (can) await step3D('has a coffee there with whoever brings an answer', async () => {
+  await watchYou()
   await top.click()
   await frame().evaluate(() => perform('desk'))
   await office.getByRole('region', { name: 'You' }).getByRole('button', { name: 'Close' }).click()
@@ -149,7 +163,7 @@ if (can) await step('has a coffee there with whoever brings an answer', async ()
   await shot('character-3d-answer')
   await look('Flat').click()
 })
-if (can) await step('keeps the time of the clock where pictures are slow', async () => {
+if (can) await step3D('keeps the time of the clock where pictures are slow', async () => {
   // Without a graphics card, a picture is only there after a while.
   await frame().evaluate(() => {
     const gl = WebGL2RenderingContext.prototype, { fenceSync, getSyncParameter } = gl, at = new WeakMap()
