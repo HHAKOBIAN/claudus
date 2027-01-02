@@ -775,7 +775,10 @@ export function open(box, help) {
     } else if (s?.wait !== undefined) {
       pose = s.pose
       face = s.face
-      if ((s.wait -= dt) <= 0) f.todo.shift()
+      // What someone does is in at least one picture, also where the next one is only there after seconds.
+      if (s.seen || pose === 'stand') s.wait -= dt
+      s.seen = true
+      if (s.wait <= 0) f.todo.shift()
     } else if (s?.stay) {
       pose = s.pose
       face = s.face

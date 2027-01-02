@@ -19,6 +19,24 @@ const kept = () => { try { return JSON.parse(readFileSync(at('profile/extension-
 const look = (name) => office.getByRole('group', { name: 'How the office looks' }).getByRole('button', { name })
 const world = () => frame().evaluate(() => world?.state() ?? null)
 const you = async () => (await world())?.people.find((p) => p.kind === 'you')
+/** Writes down what you do in each picture, so that nothing happens unseen between two looks at it. */
+const watchYou = () => frame().evaluate(() => {
+  window.did = []
+  const look = () => {
+    const s = world?.state(), p = s?.people.find((x) => x.kind === 'you')
+    if (!p) return
+    const is = { pose: p.pose, busy: p.busy, happy: s.happy, act: s.act }
+    if (JSON.stringify(did.at(-1)?.is) !== JSON.stringify(is)) did.push({ at: Math.round(performance.now()), time: +s.time.toFixed(1), frames: s.frames, takes: s.takes, level: s.level, is })
+    requestAnimationFrame(look)
+  }
+  look()
+})
+const youPet = async (what) => {
+  try { await until(what, () => frame().evaluate(() => did.some((d) => d.is.pose === 'pet' && d.is.happy))) } catch (e) {
+    console.log((await frame().evaluate(() => did)).map((d) => `      ${JSON.stringify(d)}`).join('\n'))
+    throw e
+  }
+}
 const mine = () => frame().evaluate(() => ({ act: mine.act?.what ?? 'desk', crew: mine.crew.map((c) => c.name), walks: mine.walks }))
 
 await step('asks about the empty chair, and only once', async () => {
@@ -109,10 +127,11 @@ if (can) await step('sits in the 3D office too, and walks where you click', asyn
   await click(there)
   await until('you walk', async () => (await you()).busy > 0)
   await until('you are there', async () => { const p = await you(); return !p.busy && Math.hypot(p.x - before.x, p.z - before.z) > 0.8 })
+  await watchYou()
   const thing = async (id) => (await world()).things.find((t) => t.id === id)
   // The cat walks about, so it can be gone before the click. Once it noticed you, it waits.
   await until('the cat waits for you', async () => { await click((await thing('cat')).on); await page.waitForTimeout(300); return (await world()).happy })
-  await until('you pet the cat', async () => (await you()).pose === 'pet' && (await world()).happy)
+  await youPet('you pet the cat')
   await shot('character-cat')
   await click((await thing('coffee')).on)
   await until('the coffee', async () => { const s = await world(); return s.act === 'coffee' && s.people.filter((p) => p.pose === 'sip').length > 1 })
@@ -145,6 +164,15 @@ if (can) await step('keeps the time of the clock where pictures are slow', async
   await page.waitForTimeout(6000)
   const b = await now()
   assert.ok((b[0] - a[0]) / (b[1] - a[1]) > 0.5, `${b[0] - a[0]} of ${b[1] - a[1]} seconds`)
+  // Even slower, more than four seconds go by from one picture to the next. Each of them still shows what someone does.
+  await watchYou()
+  await frame().evaluate(() => {
+    const next = requestAnimationFrame
+    let ahead = 0
+    window.requestAnimationFrame = (draw) => next((now) => draw(now + (ahead += 4200)))
+    perform('cat')
+  })
+  await youPet('you pet the cat there too')
   await look('Flat').click()
 })
 await step('looks the same later, and can change', async () => {
