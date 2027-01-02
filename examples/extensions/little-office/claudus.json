@@ -1,7 +1,7 @@
 {
   "id": "little-office",
   "name": "Little office",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Every agent is a person at a desk. Who needs you turns around and raises a hand, subagents work next to them, and the cat keeps company. Create your own character, have a coffee with those who are done, and take a break in time. Flat, or in 3D.",
   "author": "Claudus",
   "permissions": ["agents", "activity", "breaks"],

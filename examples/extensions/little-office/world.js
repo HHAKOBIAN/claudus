@@ -757,6 +757,8 @@ export function open(box, help) {
   // ---- Moving ----
 
   function move(f, dt) {
+    // What takes no time has no picture of its own.
+    for (let n = 0; n < 5 && f.todo[0]?.run; n++) f.todo.shift().run()
     const s = f.todo[0], b = f.b
     let pose, face, speed = 0
     if (s?.to) { s.way = route(f.at, s.to()); s.to = undefined }
@@ -780,7 +782,7 @@ export function open(box, help) {
       // Whoever comes last still has time for a coffee.
       if (!s.came) { s.came = true; if (s.stay.ends !== Infinity) s.stay.ends = Math.max(s.stay.ends, time + 12) }
       if (time > s.stay.ends) f.todo.shift()
-    } else if (s?.run) { f.todo.shift(); s.run() } else if (s?.fade !== undefined) {
+    } else if (s?.fade !== undefined) {
       f.size += Math.sign(s.fade - f.size) * Math.min(dt * 4, Math.abs(s.fade - f.size))
       if (f.size === s.fade) f.todo.shift()
     }
@@ -1199,10 +1201,10 @@ export function open(box, help) {
   }
   let drag = null
   // What you press counts, also when it has walked on before you let go.
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey, on: under(e) ?? thingAt(e) }; canvas.setPointerCapture(e.pointerId) })
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey, on: pointed(e) }; canvas.setPointerCapture(e.pointerId) })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) { const f = under(e) ?? thingAt(e); canvas.style.cursor = f ? 'pointer' : ''; if ((f?.id ?? '') !== over) { over = f?.id ?? ''; settled = 0; wake() } return }
+    if (!drag) { const f = pointed(e); canvas.style.cursor = f ? 'pointer' : ''; if ((f?.id ?? '') !== over) { over = f?.id ?? ''; settled = 0; wake() } return }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     drag.far += Math.abs(dx) + Math.abs(dy)
     Object.assign(drag, { x: e.clientX, y: e.clientY })
@@ -1250,6 +1252,14 @@ export function open(box, help) {
       if (x >= left && x <= right && y >= top && y <= low && (right - left) * (low - top) < size) { best = t; size = (right - left) * (low - top) }
     }
     return best
+  }
+
+  /** The cat often sits right next to someone. Then the one whose middle is closer counts. */
+  function pointed(e) {
+    const f = under(e), t = thingAt(e)
+    if (!f || t?.id !== 'cat') return f ?? t
+    const r = box.getBoundingClientRect(), far = (at, y) => { const p = flatten(v(at.x, y, at.z)); return Math.hypot(e.clientX - r.left - p.x, e.clientY - r.top - p.y) }
+    return far(cat.at.position, 0.2) < far(f.at, 0.75) ? t : f
   }
 
   // ---- Names ----
@@ -1332,7 +1342,8 @@ export function open(box, help) {
     if (!shown() || !place) { last = 0; done(); return void setTimeout(wake, 500) }
     // Half of what a screen can show is enough for this, and a quarter while everyone only sits. It saves power.
     if (!ready(now)) return wake()
-    const dt = Math.min(0.5, last ? (now - last) / 1000 : 0.016)
+    // Without a graphics card a picture can take seconds. The time in the office goes on as on the clock.
+    const dt = Math.min(4, last ? (now - last) / 1000 : 0.016)
     last = now
     time += dt
     for (const f of [...folk.values()]) move(f, dt)
@@ -1399,6 +1410,6 @@ export function open(box, help) {
       box.replaceChildren()
     },
     /** For the tests. */
-    state: () => ({ people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named, with: f.act?.what ?? '', pose: f.todo[0]?.pose ?? '' })), things: things.map((t) => ({ id: t.id, on: flatten(t.id === 'cat' ? v(cat.at.position.x, 0.2, cat.at.position.z) : v((t.box[0] + t.box[3]) / 2, t.box[4] * 0.5, (t.box[2] + t.box[5]) / 2)) })), act: act?.what ?? '', happy: purr.visible, at: (x, z) => flatten(v(x, 0, z)), room: { w: place.w, deep: LOBBY, back: place.back, you: { ...place.you } }, rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, takes: Math.round(takes), level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
+    state: () => ({ time, people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named, with: f.act?.what ?? '', pose: f.todo[0]?.pose ?? '' })), things: things.map((t) => ({ id: t.id, on: flatten(t.id === 'cat' ? v(cat.at.position.x, 0.2, cat.at.position.z) : v((t.box[0] + t.box[3]) / 2, t.box[4] * 0.5, (t.box[2] + t.box[5]) / 2)) })), act: act?.what ?? '', happy: purr.visible, at: (x, z) => flatten(v(x, 0, z)), room: { w: place.w, deep: LOBBY, back: place.back, you: { ...place.you } }, rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, takes: Math.round(takes), level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
   }
 }

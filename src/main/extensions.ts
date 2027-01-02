@@ -247,8 +247,8 @@ async function contents(folder: string, at = ''): Promise<string[]> {
   return all.flat().sort()
 }
 const signOf = async (folder: string): Promise<string> => sha1((await contents(folder)).join('\n'))
-/** What they were in earlier versions: up to 0.1.23, in 0.1.24, and in 0.1.26. */
-const EARLIER = new Set(['94124aa3ac4a38edd4e43f138aff6236edce031a', 'f545c4a6721a2002ed7c1cd6d1c4727746be6495', '5c7c50ffafb5ef06f7dd64b82616ea4ea2bcc3c2'])
+/** What they were in earlier versions: up to 0.1.23, in 0.1.24, in 0.1.26, and in 0.1.27. */
+const EARLIER = new Set(['94124aa3ac4a38edd4e43f138aff6236edce031a', 'f545c4a6721a2002ed7c1cd6d1c4727746be6495', '5c7c50ffafb5ef06f7dd64b82616ea4ea2bcc3c2', 'f37a635c348ea4535fb083a09c10bfded3bff424'])
 /** It was added by hand before it became a part of Claudus. As long as nobody changed that copy, it is not needed, and would never be updated. */
 async function merge(): Promise<void> {
   for (const id of BUILT_IN) {

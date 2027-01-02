@@ -130,6 +130,23 @@ if (can) await step('has a coffee there with whoever brings an answer', async ()
   await shot('character-3d-answer')
   await look('Flat').click()
 })
+if (can) await step('keeps the time of the clock where pictures are slow', async () => {
+  // Without a graphics card, a picture is only there after a while.
+  await frame().evaluate(() => {
+    const gl = WebGL2RenderingContext.prototype, { fenceSync, getSyncParameter } = gl, at = new WeakMap()
+    gl.fenceSync = function (...a) { const s = fenceSync.apply(this, a); at.set(s, performance.now()); return s }
+    gl.getSyncParameter = function (s, what) { return performance.now() - at.get(s) < 600 ? this.UNSIGNALED : getSyncParameter.call(this, s, what) }
+  })
+  await look('3D').click()
+  await until('you are there', async () => !!(await you()))
+  const now = () => frame().evaluate(() => [world.state().time, performance.now() / 1000])
+  await until('it goes on', async () => (await now())[0] > 1)
+  const a = await now()
+  await page.waitForTimeout(6000)
+  const b = await now()
+  assert.ok((b[0] - a[0]) / (b[1] - a[1]) > 0.5, `${b[0] - a[0]} of ${b[1] - a[1]} seconds`)
+  await look('Flat').click()
+})
 await step('looks the same later, and can change', async () => {
   await page.reload()
   await tab.click()
