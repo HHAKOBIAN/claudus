@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { changeList } from '../fake-list.mjs'
 import { mac, open } from './world.mjs'
@@ -207,6 +207,13 @@ await step('can be turned off, and changed in a copy', async () => {
   await page.frameLocator('iframe[title^="Workshop"]').locator('.desk').first().waitFor()
   await page.getByRole('button', { name: 'Manage Little office' }).click()
   await detail.getByRole('button', { name: 'Remove' }).click()
+  // Windows moves no folder while a file in it is open. A panel that still loads has one, and so can a virus scanner.
+  const held = openSync(own('office.js'), 'r')
+  if (process.platform === 'win32') {
+    const folder = at(`profile/extensions/${ID}`)
+    assert.throws(() => { renameSync(folder, at('moved')); renameSync(at('moved'), folder) }, undefined, 'an open file does not hold the folder any more, so this tests nothing')
+  }
+  setTimeout(() => closeSync(held), 1000)
   await detail.getByRole('button', { name: 'Remove', exact: true }).click()
   await page.getByText('Little office was moved to the trash. The one of Claudus is back.').waitFor()
   await page.keyboard.press('Escape')

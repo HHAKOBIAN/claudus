@@ -113,10 +113,25 @@ export async function enable(id: string, on: boolean): Promise<void> {
   changed()
 }
 
+/**
+ * On Windows, a folder can't move while a file in it is open, such as for a panel that still loads or for a virus scanner.
+ * That is over in a moment, so it is tried again for up to three seconds.
+ */
+async function moved(move: () => Promise<void>): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await move()
+    } catch (e) {
+      if (process.platform !== 'win32' || tries > 7) throw e
+      await new Promise((r) => setTimeout(r, tries * 100))
+    }
+  }
+}
+
 export async function remove(id: string): Promise<void> {
   if ((await load(checkId(id))).builtIn) throw new Error('This is a part of Claudus. You can turn it off.')
   // The trash, because the user may have written this extension.
-  await shell.trashItem(join(dir(), id))
+  await moved(() => shell.trashItem(join(dir(), id)))
   setEntry(id, undefined)
   await rm(dataFile(id), { force: true })
   changed()
@@ -180,8 +195,8 @@ export async function install(token: string): Promise<string> {
   if (!p) throw new Error('Start the installation again.')
   const target = join(dir(), p.manifest.id)
   await mkdir(dir(), { recursive: true })
-  if (existsSync(target)) await shell.trashItem(target)
-  await rename(p.folder, target)
+  if (existsSync(target)) await moved(() => shell.trashItem(target))
+  await moved(() => rename(p.folder, target))
   prepared.delete(token)
   setEntry(p.manifest.id, { enabled: true, granted: p.manifest.permissions, source: p.source })
   changed()
@@ -231,7 +246,7 @@ export async function edit(id: string): Promise<string> {
   // Moved there once it is whole, because it counts from then on.
   const made = join(staging(), randomUUID())
   await copyTree(path, made)
-  await rename(made, join(dir(), id))
+  await moved(() => rename(made, join(dir(), id)))
   setEntry(id, { enabled: on, granted: manifest?.permissions ?? [] })
   changed()
   return join(dir(), id)
