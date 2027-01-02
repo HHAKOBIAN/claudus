@@ -6,6 +6,7 @@ import { bucketOf, displayName, keyOf, projectOf } from '../../../shared/session
 import type { Shortcut } from '../../../shared/shortcuts'
 import { accounts, current as who, several } from '../accounts'
 import { act } from '../actions'
+import { breaks } from '../breaks'
 import { newChat } from '../chat'
 import { canSend, runCommand } from '../commands'
 import { openFile } from '../docs'
@@ -31,7 +32,7 @@ const own = ref<Item[]>([])
 /** The ones that only mean something with the keyboard, or that are this window. */
 const KEYS_ONLY = new Set(['chat', 'commands', 'next-part', 'previous-part', 'next-tab', 'previous-tab', 'files'])
 const PAGES: [SettingsTab, string, string][] = [
-  ['general', 'General', 'Notifications, browser for links, windows and projects'], ['look', 'Look', 'Theme, text size, where files open'],
+  ['general', 'General', 'Notifications, breaks, browser for links, windows and projects'], ['look', 'Look', 'Theme, text size, where files open'],
   ['code', 'Code', 'Format, problems, brackets, who changed a line'],
   ['chat', 'Chat', 'What the chat shows, what Enter does'], ['accounts', 'Accounts', 'Add, rename and sign in to Claude accounts'], ['start', 'New chats', 'Model, effort, permissions, questions, subagents, remote control'],
   ['shortcuts', 'Shortcuts', 'Change the keys of anything'], ['video', 'Videos', 'What is said in your videos'], ['updates', 'Updates', `Claudus ${update.current}`]
@@ -54,6 +55,7 @@ const app = computed<Item[]>(() => {
     ['terminal', 'Terminal', 'Show or hide the terminal of this folder', !!root.value],
     ['extensions', 'Extensions', 'Tools and skills for Claude, themes, panels'],
     ['settings', 'Settings', 'Theme, text size, shortcuts, notifications'],
+    ['break', breaks.value.on ? 'End the break' : 'Take a break', breaks.value.on?.title ?? 'With something to do that fits the time of the day'],
     ['updates', 'Check for updates', `Claudus ${update.current}`],
     ['help', 'Help', 'How Claudus works']
   ]

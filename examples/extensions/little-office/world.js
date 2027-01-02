@@ -59,11 +59,17 @@ function body(p, paint) {
   head.position.y = 0.49
   chest.add(head)
   const h = new Heap().box(0.38, 0.36, 0.35, p.skin, 0, 0, 0, { r: 0.12 })
-  for (const x of [-0.085, 0.085]) h.box(0.045, 0.06, 0.02, '#1c1a1f', x, 0.15, 0.17, { r: 0.01 })
+  for (const x of [-0.085, 0.085]) {
+    if (p.glasses) h.box(0.13, 0.115, 0.02, '#23232b', x, 0.122, 0.172, { r: 0.02 }).box(0.1, 0.085, 0.02, '#dfeaf6', x, 0.137, 0.175, { r: 0.015 }).box(0.01, 0.02, 0.2, '#23232b', x * 2.28, 0.185, 0.08)
+    h.box(0.045, 0.06, 0.02, '#1c1a1f', x, 0.15, p.glasses ? 0.18 : 0.17, { r: 0.01 })
+  }
+  if (p.glasses) h.box(0.06, 0.018, 0.02, '#23232b', 0, 0.18, 0.172, { r: 0.005 })
+  if (p.beard && p.style !== 'scarf') h.box(0.34, 0.1, 0.12, p.hair, 0, -0.025, 0.115, { r: 0.04 }).box(0.04, 0.16, 0.1, p.hair, -0.172, 0, 0.09, { r: 0.015 }).box(0.04, 0.16, 0.1, p.hair, 0.172, 0, 0.09, { r: 0.015 }).box(0.16, 0.025, 0.03, p.hair, 0, 0.1, 0.168, { r: 0.01 })
   h.box(0.09, 0.02, 0.02, p.mouth, 0, 0.075, 0.17, { r: 0.005 })
   if (p.style === 'cap') h.box(0.41, 0.15, 0.38, p.cap, 0, 0.25, -0.005, { r: 0.07 }).box(0.3, 0.035, 0.2, p.cap, 0, 0.255, 0.24, { r: 0.015 }).box(0.4, 0.17, 0.12, p.hair, 0, 0.1, -0.135, { r: 0.05 })
   else if (p.style === 'curly') for (const [x, y, z, r] of [[-0.13, 0.31, 0.06, 0.1], [0, 0.35, 0.07, 0.11], [0.13, 0.31, 0.06, 0.1], [-0.16, 0.25, -0.07, 0.11], [0.16, 0.25, -0.07, 0.11], [0, 0.34, -0.08, 0.13], [-0.1, 0.15, -0.15, 0.11], [0.1, 0.15, -0.15, 0.11], [0, 0.22, -0.17, 0.11]]) h.ball(r, p.hair, x, y - r, z)
-  else {
+  else if (p.style === 'scarf') h.box(0.43, 0.15, 0.4, p.hair, 0, 0.27, -0.01, { r: 0.07 }).box(0.43, 0.34, 0.2, p.hair, 0, 0.02, -0.11, { r: 0.07 }).box(0.06, 0.3, 0.3, p.hair, -0.19, 0.02, 0.01, { r: 0.03 }).box(0.06, 0.3, 0.3, p.hair, 0.19, 0.02, 0.01, { r: 0.03 }).box(0.42, 0.12, 0.34, p.hair, 0, -0.09, 0.01, { r: 0.05 })
+  else if (p.style !== 'none') {
     h.box(0.42, 0.14, 0.39, p.hair, 0, 0.27, -0.01, { r: 0.07 }).box(0.42, 0.24, 0.14, p.hair, 0, 0.1, -0.14, { r: 0.06 })
     if (p.style === 'long') h.box(0.42, 0.34, 0.12, p.hair, 0, -0.12, -0.15, { r: 0.05 }).box(0.07, 0.34, 0.22, p.hair, -0.19, -0.03, -0.06, { r: 0.03 }).box(0.07, 0.34, 0.22, p.hair, 0.19, -0.03, -0.06, { r: 0.03 })
     if (p.style === 'bun') h.ball(0.1, p.hair, 0, 0.37, -0.05)
@@ -97,7 +103,16 @@ const POSES = {
   sleep: { y: 0.5, sits: 1, armL: -0.15, armR: -0.15, foreL: -0.35, foreR: -0.35, chest: 0.12, head: 0.5 },
   raise: { y: 0.5, armR: -2.95, foreR: -0.15, head: -0.06 },
   upset: { y: 0.5, armL: -2.2, armR: -2.2, foreL: -1.6, foreR: -1.6, head: 0.2 },
-  give: { y: 0.5, armL: -1.25, armR: -1.25, foreL: -0.2, foreR: -0.2 }
+  give: { y: 0.5, armL: -1.25, armR: -1.25, foreL: -0.2, foreR: -0.2 },
+  // With you: at the coffee, on the sofa, and what a break is for.
+  sip: { y: 0.5, armR: -0.75, foreR: -1.25, chest: -0.03 },
+  lounge: { y: 0.46, sits: 1, armL: -0.3, armR: -0.7, foreL: -0.5, foreR: -1.25, chest: -0.14 },
+  eat: { y: 0.46, sits: 1, armL: -0.75, armR: -0.7, foreL: -0.95, foreR: -1.1, chest: 0.06 },
+  stretch: { y: 0.5, armL: -2.95, armR: -2.95, foreL: -0.1, foreR: -0.1, head: -0.12 },
+  squats: { y: 0.5, armL: -1.45, armR: -1.45, foreL: -0.05, foreR: -0.05 },
+  eyes: { y: 0.5, armR: -1.9, foreR: -1.95, head: -0.1 },
+  tennis: { y: 0.49, armL: -0.3, armR: -0.95, foreL: -0.7, foreR: -0.7, chest: 0.1 },
+  pet: { y: 0.3, armL: -0.3, armR: -0.9, foreR: -0.3, chest: 0.5, legL: -1.5, legR: -1.5, shinL: 2.3, shinR: 2.3 }
 }
 const JOINTS = ['chest', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR']
 
@@ -120,7 +135,7 @@ function drawnByProcessor() {
 export function open(box, help) {
   const { person, screen, sky, bubble, stateOf, says, go, calm, colors } = help
   const canvas = Object.assign(document.createElement('canvas'), { tabIndex: 0 })
-  canvas.setAttribute('aria-label', 'The office in 3D. Drag to turn it, scroll to come closer. With the keyboard: arrow keys, plus, minus and 0.')
+  canvas.setAttribute('aria-label', 'The office in 3D. Drag to turn it, scroll to come closer, click what you want to do. With the keyboard: arrow keys, plus, minus and 0.')
   const weak = drawnByProcessor()
   const context = canvas.getContext('webgl2', { antialias: !weak, alpha: true, powerPreference: 'low-power' })
   if (!context) throw new Error('This computer has no WebGL')
@@ -181,7 +196,7 @@ export function open(box, help) {
   const signs = new Map()
   /** Speech bubbles, the same as in the flat office. */
   function said(kind) {
-    const [text, color] = { needs: ['?', colors().needs], permission: ['!', colors().needs], failed: ['!', colors().red], answer: ['ok', colors().green] }[kind]
+    const [text, color] = { needs: ['?', colors().needs], permission: ['!', colors().needs], failed: ['!', colors().red], answer: ['ok', colors().green], cup: ['cup', colors().needs], dots: ['dots', colors().blue], heart: ['heart', colors().magenta] }[kind]
     const key = kind + color
     if (!signs.has(key)) {
       const c = document.createElement('canvas')
@@ -195,6 +210,9 @@ export function open(box, help) {
   // ---- The building ----
 
   let rooms = [], place = null, still = new T.Group()
+  /** For whom it was built: an empty chair and a name are parts of it. */
+  let built = null
+  const sitter = () => (help.you() ? `+${help.you().name}` : '')
   /** By id, everyone who is here. A helper is under "agent/helper". */
   const folk = new Map()
   let seen = false
@@ -231,6 +249,10 @@ export function open(box, help) {
     still.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== paint.solid && o.material !== glow && o.material !== pane && o.material !== paint.glass && o.material !== paint.lamp) { o.material.map?.dispose(); o.material.dispose() } } })
     still = new T.Group()
     scene.add(still)
+    built = sitter()
+    blocks = []
+    for (const t of things) t.tag.remove()
+    things = []
     const h = new Heap(), flat = new Heap(), glass = new Heap(), lamps = new Heap()
     const { w, back, side } = place, left = side ? -HALL : 0
     day.intensity = dark ? 1.5 : 2.2
@@ -249,14 +271,18 @@ export function open(box, help) {
       flat.box(r.w - 0.1, 0.012, d - 0.1, help.mix(c.carpet, c[r.color] ?? c.blue, 0.16), x + r.w / 2, 0, z + d / 2, { r: 0.004 })
       h.box(r.w + 0.12, HIGH, 0.12, wallColor, x + r.w / 2, 0, z - 0.06)
       h.box(r.w + 0.12, 0.1, 0.03, c.skirt3, x + r.w / 2, 0, z + 0.015)
+      block(x + r.w / 2, z - 0.06, r.w + 0.12, 0.12)
       // Glass between the rooms, and in front with a door in it.
       const beside = place.rooms.some((o) => o.line === r.line && o.x > x)
       for (const gx of [x === 0 ? 0 : null, x + r.w + 0.06].filter((n) => n !== null)) {
         const tall = beside || gx === 0 ? 1.5 : 1.1
+        block(gx, z + d / 2, 0.05, d)
         glass.box(0.03, tall, d, '#ffffff', gx, 0.05, z + d / 2)
         h.box(0.05, 0.05, d, leg, gx, tall + 0.05, z + d / 2).box(0.05, 0.05, d, leg, gx, 0, z + d / 2)
       }
       const from = x + LANE - 0.1, long = x + r.w - from
+      block(from + long / 2, front, long, 0.05)
+      block(x + 0.06, front, 0.07, 0.07)
       glass.box(long, 1, 0.03, '#ffffff', from + long / 2, 0.05, front)
       h.box(long, 0.05, 0.05, leg, from + long / 2, 1.05, front).box(long, 0.05, 0.05, leg, from + long / 2, 0, front)
       for (const px of [from, x + 0.06]) h.box(0.07, 1.95, 0.07, leg, px, 0, front)
@@ -283,7 +309,13 @@ export function open(box, help) {
       // Where nobody has a desk, there is something else, also in front of a room that is deeper than it needs to be.
       for (let i = 0; i < r.cols * Math.floor(d / DEEP); i++) {
         const s = spot(r, i)
-        if (i >= n) { lounge(h, s.x + 0.6, s.z + 0.4, i, c, desk); continue }
+        if (i >= n) {
+          // The first free place is for table tennis, as long as there is no table in front.
+          if (i === n && w <= place.you.x + 9) games(h, s.x + 1.35, s.z + 1.75, c, leg); else lounge(h, s.x + 0.6, s.z + 0.4, i, c, desk)
+          continue
+        }
+        block(s.x, s.z + 0.55, 1.7, 0.74)
+        block(s.x + 2.15, s.z + 1.75, ROUND * 1.8, ROUND * 1.8)
         const who = r.agents[i], tint = who ? c[help.SHIRTS[person(who.id).shirt]] : c.blue
         // A desk: screen, keys, a mug, papers and a lamp.
         flat.add(pipe(1.42, 0.014, 1.42, 40), help.mix(c.carpet, tint, 0.42), s.x + 2.15, 0.012, s.z + 1.75)
@@ -309,19 +341,25 @@ export function open(box, help) {
     // Where you sit: agents come here when they need you, or bring an answer.
     const y = place.you
     flat.box(3.6, 0.016, 2.7, help.mix(c.carpet, c.needs, 0.22), y.x, 0, y.z - 0.1, { r: 0.004 })
+    block(y.x, y.z, 2.3, 0.86)
+    things.push({ id: 'desk', box: [y.x - 1.2, 0, y.z - 0.5, y.x + 1.2, 1.1, y.z + 1.3], tag: null })
     h.box(2.3, 0.07, 0.86, desk, y.x, 0.7, y.z, { r: 0.03 }).box(2.1, 0.62, 0.05, help.mix(desk, '#000000', 0.18), y.x, 0.08, y.z - 0.34)
     for (const dx of [-1.06, 1.06]) h.box(0.07, 0.7, 0.76, help.mix(desk, '#000000', 0.12), y.x + dx, 0, y.z)
     h.box(0.62, 0.02, 0.36, leg, y.x + 0.1, 0.77, y.z + 0.2).box(0.62, 0.38, 0.02, leg, y.x + 0.1, 0.78, y.z + 0.02, { rx: -0.2 })
     h.box(0.4, 0.03, 0.46, leg, y.x - 0.78, 0.77, y.z)
     h.pipe(0.05, 0.12, c.needs, y.x + 0.72, 0.77, y.z + 0.16)
-    const board = sign('You', 3.2, c.dark ? '#f3dfb8' : '#6d5527')
+    const board = sign(help.you()?.name ?? 'You', 3.2, c.dark ? '#f3dfb8' : '#6d5527')
     board.rotation.x = -Math.PI / 2
     board.position.set(y.x - 0.1, 0.022, y.z + 0.92)
     still.add(board)
-    chair(h, y.x, y.z + 0.95, Math.PI, c.needs, leg, 1.12)
-    if (w > 8) lounge(h, y.x + 3.4, y.z - 0.9, 0, c, desk); else plant(h, w - 0.6, 0, y.z + 0.9, 0.9)
+    if (!help.you()) chair(h, y.x, y.z + 0.95, Math.PI, c.needs, leg, 1.12)
+    // There is always a place for a coffee.
+    if (w > 8) { lounge(h, y.x + 3.4, y.z - 0.9, 0, c, desk); coffee(h, Math.max(0.8, y.x - 3.8), y.z - 0.1, c, leg) } else coffee(h, w - 0.8, y.z - 0.1, c, leg)
     if (w > y.x + 9) games(h, y.x + 7, y.z, c, leg)
-    if (w > 10) { plant(h, y.x - 2.5, 0, y.z + 0.5, 1); coffee(h, y.x - 3.8, y.z + 0.2, c, leg) }
+    if (w > 10) plant(h, y.x - 2.3, 0, y.z + 0.5, 1)
+    survey()
+    things.push({ id: 'cat' })
+    for (const t of things) label3(t)
     still.add(h.mesh(paint.solid), flat.mesh(paint.solid, false), glass.mesh(paint.glass, false), lamps.mesh(paint.lamp, false))
     const reach = Math.hypot(w - left, LOBBY - back) / 2 + 2
     sun.target.position.set((w + left) / 2, 0, (LOBBY + back) / 2)
@@ -330,6 +368,7 @@ export function open(box, help) {
     sun.shadow.camera.updateProjectionMatrix()
   }
   function plant(h, x, y, z, size) {
+    if (!y) block(x, z, 0.45 * size, 0.45 * size)
     h.pipe(0.17 * size, 0.3 * size, '#b5623c', x, y, z, { top: 0.21 * size })
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = (0.09 + (i % 3) * 0.09) * size; h.ball((0.13 + (i % 2) * 0.05) * size, i % 2 ? '#4caf6d' : '#3a8f58', x + Math.cos(a) * r, y + (0.3 + (i % 4) * 0.13) * size, z + Math.sin(a) * r) }
   }
@@ -343,6 +382,8 @@ export function open(box, help) {
   /** Table tennis. */
   function games(h, x, z, c, leg) {
     const top = help.mix(c.green, '#000000', 0.25)
+    block(x, z, 2.4, 1.3)
+    things.push({ id: 'tennis', x, z, box: [x - 1.2, 0, z - 0.7, x + 1.2, 0.95, z + 0.7] })
     h.box(2.4, 0.06, 1.3, top, x, 0.68, z, { r: 0.015 }).box(2.4, 0.004, 0.03, '#ffffff', x, 0.74, z, { r: 0.001 }).box(0.02, 0.16, 1.4, '#f2f3f6', x, 0.74, z, { r: 0.005 })
     for (const dx of [-1, 1]) for (const dz of [-0.5, 0.5]) h.box(0.07, 0.68, 0.07, leg, x + dx, 0, z + dz)
     for (const [dx, dz, color] of [[-0.85, 0.3, c.red], [0.8, -0.25, c.blue]]) h.pipe(0.12, 0.02, color, x + dx, 0.745, z + dz).box(0.14, 0.02, 0.04, '#c99762', x + dx + 0.17, 0.745, z + dz)
@@ -351,15 +392,94 @@ export function open(box, help) {
   function lounge(h, x, z, n, c, wood) {
     const kind = n % 2
     if (kind) { plant(h, x - 0.4, 0, z + 0.5, 1.15); return coffee(h, x + 0.8, z + 0.5, c, '#7d8391') }
+    block(x, z + 0.55, 1.9, 0.9)
+    block(x, z + 1.5, 0.55, 0.55, 0.1)
+    things.push({ id: 'sofa', x, z: z + 0.66, box: [x - 1.05, 0, z + 0.2, x + 1.05, 0.9, z + 1.1] })
     h.box(1.9, 0.36, 0.8, c.chair, x, 0.06, z + 0.6, { r: 0.08 }).box(1.9, 0.48, 0.24, c.chair, x, 0.34, z + 0.28, { r: 0.09 })
     for (const dx of [-0.92, 0.92]) h.box(0.22, 0.5, 0.82, help.mix(c.chair, '#000000', 0.16), x + dx, 0.06, z + 0.6, { r: 0.08 })
     h.box(0.4, 0.34, 0.14, c.yellow, x - 0.5, 0.44, z + 0.48, { rx: -0.3, r: 0.06 })
     h.pipe(0.36, 0.04, wood, x, 0.34, z + 1.5).pipe(0.03, 0.34, '#7d8391', x, 0, z + 1.5)
   }
   function coffee(h, x, z, c, leg) {
+    block(x, z, 1.1, 0.5)
+    things.push({ id: 'coffee', x, z, box: [x - 0.6, 0, z - 0.3, x + 0.6, 1.4, z + 0.3] })
     h.box(1.1, 0.86, 0.5, c.dark ? '#c9ced9' : '#ffffff', x, 0, z).box(1.16, 0.05, 0.56, leg, x, 0.86, z)
     h.box(0.32, 0.42, 0.34, '#30333b', x - 0.25, 0.91, z).box(0.18, 0.05, 0.1, c.red, x - 0.25, 1.2, z + 0.16)
     for (let i = 0; i < 3; i++) h.pipe(0.045, 0.1, c[help.SHIRTS[i * 2]], x + 0.12 + i * 0.13, 0.91, z + 0.06)
+  }
+
+  // ---- Ways around the furniture ----
+
+  /** blocks: where nobody can walk. things: what does something when you click it. */
+  let blocks = [], things = [], map = null
+  const CELL = 0.2
+  const block = (x, z, w, d, more = 0.2) => blocks.push([x - w / 2 - more, z - d / 2 - more, x + w / 2 + more, z + d / 2 + more])
+  /** The floor as small squares, each open or not. */
+  function survey() {
+    const left = place.side ? -HALL : 0, nx = Math.ceil((place.w - left) / CELL), nz = Math.ceil((LOBBY - place.back) / CELL)
+    map = { left, nx, nz, shut: new Uint8Array(nx * nz) }
+    for (const [x0, z0, x1, z1] of blocks) for (let j = Math.max(0, Math.ceil((z0 - place.back) / CELL - 0.5)); j < nz && place.back + (j + 0.5) * CELL <= z1; j++) for (let i = Math.max(0, Math.ceil((x0 - left) / CELL - 0.5)); i < nx && left + (i + 0.5) * CELL <= x1; i++) map.shut[j * nx + i] = 1
+  }
+  const middle = (n) => ({ x: map.left + (n % map.nx + 0.5) * CELL, z: place.back + (Math.floor(n / map.nx) + 0.5) * CELL })
+  const square = (p) => [Math.max(0, Math.min(map.nx - 1, Math.floor((p.x - map.left) / CELL))), Math.max(0, Math.min(map.nz - 1, Math.floor((p.z - place.back) / CELL)))]
+  const isOpen = (p) => { const [i, j] = square(p); return !map.shut[j * map.nx + i] }
+  /** The open square that is closest to this place. */
+  function closest(p) {
+    const [i, j] = square(p)
+    let best = -1, far = Infinity
+    for (let r = 0; r < 30 && (best < 0 || r <= Math.sqrt(far) / CELL + 1); r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a += Math.abs(b) === r ? 1 : Math.max(1, 2 * r)) {
+      const x = i + a, y = j + b
+      if (x < 0 || y < 0 || x >= map.nx || y >= map.nz || map.shut[y * map.nx + x]) continue
+      const m = middle(y * map.nx + x), d = (m.x - p.x) ** 2 + (m.z - p.z) ** 2
+      if (d < far) { far = d; best = y * map.nx + x }
+    }
+    return best
+  }
+  const straight = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1); for (let i = 1; i < n; i++) if (!isOpen({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n })) return false; return true }
+  /** The shortest way, with the corners that don't matter left out. */
+  function route(from, to) {
+    const start = closest(from), goal = closest(to)
+    if (start < 0 || goal < 0) return [to]
+    const { nx, nz, shut } = map, cost = new Float32Array(nx * nz).fill(Infinity), came = new Int32Array(nx * nz).fill(-1)
+    const gx = goal % nx, gz = Math.floor(goal / nx), heap = [[0, start]]
+    cost[start] = 0
+    while (heap.length) {
+      // The smallest one is always on top.
+      const [, n] = heap[0], last = heap.pop()
+      if (heap.length) { let i = 0; for (;;) { let k = i * 2 + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= last[0]) break; heap[i] = heap[k]; i = k } heap[i] = last }
+      if (n === goal) break
+      const x = n % nx, z = Math.floor(n / nx)
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const i = x + a, j = z + b, m = j * nx + i
+        if ((!a && !b) || i < 0 || j < 0 || i >= nx || j >= nz || shut[m] || (a && b && (shut[z * nx + i] || shut[j * nx + x]))) continue
+        const c = cost[n] + (a && b ? 1.414 : 1)
+        if (c >= cost[m] - 1e-4) continue
+        cost[m] = c
+        came[m] = n
+        const f = c + Math.hypot(i - gx, j - gz)
+        let k = heap.length
+        heap.push([f, m])
+        while (k) { const up = (k - 1) >> 1; if (heap[up][0] <= f) break; heap[k] = heap[up]; k = up }
+        heap[k] = [f, m]
+      }
+    }
+    // No way leads there.
+    if (goal !== start && came[goal] < 0) return [to]
+    const all = []
+    for (let n = goal; n >= 0; n = came[n]) all.unshift(middle(n))
+    const way = []
+    for (let i = 0; i < all.length - 1;) { let k = all.length - 1; while (k > i + 1 && !straight(all[i], all[k])) k--; way.push(all[k]); i = k }
+    return isOpen(to) ? [...way.slice(0, -1), to] : [...way, to]
+  }
+  /** Open places for several people next to each other, in front of the rooms. */
+  function spread(n, around) {
+    const open = []
+    for (let i = 0; i < map.nx * map.nz; i++) { const m = middle(i); if (!map.shut[i] && m.z > 0.5 && m.z < LOBBY - 0.3 && m.x > 0.35 && m.x < place.w - 0.35 && !(Math.abs(m.x - place.you.x) < 1.9 && m.z < place.you.z) && !(Math.abs(m.x - place.you.x) < 0.7 && m.z > place.you.z)) open.push({ ...m, d: Math.hypot(m.x - around.x, m.z - around.z) + (m.z < place.you.z ? 2 : 0) }) }
+    open.sort((a, b) => a.d - b.d)
+    const all = []
+    for (const p of open) { if (all.length === n) break; if (all.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 0.95)) all.push(p) }
+    while (all.length < n) all.push({ x: around.x, z: around.z })
+    return all
   }
 
   // ---- Places and ways ----
@@ -374,6 +494,7 @@ export function open(box, help) {
   }
   const deskOf = (id) => { for (const r of rooms) { const i = r.agents.findIndex((a) => a.id === id); if (i >= 0) return { r, i, ...spot(r, i) } } }
   function homeOf(f) {
+    if (f.you) return { x: place.you.x, z: place.you.z + 0.95, face: Math.PI }
     const s = deskOf(f.agent)
     if (!s) return { x: f.at.x, z: f.at.z, face: 0 }
     if (!f.helper) return { x: s.x, z: s.z + 1.2, face: Math.PI }
@@ -399,13 +520,13 @@ export function open(box, help) {
 
   // ---- Everyone ----
 
-  function enter(id, agent, helper) {
-    const p = person(id), c = colors(), look = { style: p.style, skin: p.skin, hair: p.hair, shirt: c[help.SHIRTS[p.shirt]], mouth: help.mix(p.skin, '#7a1f1f', 0.5), trousers: '#39435e' }
+  function enter(id, agent, helper, p = person(id)) {
+    const c = colors(), look = { ...p, shirt: c[help.SHIRTS[p.shirt]] ?? c[p.shirt] ?? p.shirt, mouth: help.mix(p.skin, '#7a1f1f', 0.5), trousers: p.trousers ?? '#39435e' }
     look.cap = help.mix(look.shirt, '#000000', 0.25)
     const b = body(look, paint)
     const f = { id: helper ? `${agent}/${id}` : id, who: id, agent, helper, b, at: b.at.position, face: Math.PI, todo: [], pose: 'stand', step: 0, size: 1, joints: Object.fromEntries(JOINTS.map((j) => [j, 0])), y: 0.5, beat: p.h % 100, seat: 0, kind: 'rest', chair: seat(helper, look.shirt, c), mug: null }
     // A mug for the breaks.
-    f.mug = new Heap().pipe(0.05, 0.1, '#f2f3f6', 0, 0, 0).mesh(paint.solid)
+    f.mug = new Heap().pipe(0.05, 0.1, '#f2f3f6', 0, 0, 0).pipe(0.042, 0.01, help.CUPS[p.drink ?? 'coffee'], 0, 0.094, 0).mesh(paint.solid)
     f.mug.position.set(0.02, -0.24, 0.06)
     f.mug.rotation.x = 2
     b.foreR.add(f.mug)
@@ -440,6 +561,7 @@ export function open(box, help) {
     return h.mesh(paint.solid)
   }
   function leave(f) {
+    if (f.act) f.act.crew = f.act.crew.filter((x) => x !== f)
     scene.remove(f.b.at, f.bubble, f.chair)
     if (f.laptop) scene.remove(f.laptop)
     for (const o of [f.b.at, f.chair, f.laptop]) o?.traverse((m) => m.geometry?.dispose())
@@ -451,6 +573,8 @@ export function open(box, help) {
   function put(f) {
     const h = f.away ? atYou(f.queue ?? 0, f.queues ?? 1) : homeOf(f)
     f.todo = []
+    f.act = null
+    f.homeward = false
     f.at.set(h.x, 0, h.z)
     f.face = h.face
     f.size = 1
@@ -478,6 +602,8 @@ export function open(box, help) {
   const drop = (f) => run(() => f.b.holds.clear())
   const towards = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
   const quiet = () => calm.matches || !seen || !shown()
+  /** Goes there around everything that stands in between. Where it starts is only known then. */
+  const to = (where) => ({ to: where })
 
   /** Hands something to several helpers. They all sit at the same table, so one walk is enough. */
   function visit(f, helpers, color) {
@@ -562,7 +688,7 @@ export function open(box, help) {
       f.told = told
       if (was && was.kind !== kind && !fresh.includes(f)) f.changed = was.kind
     }
-    for (const f of [...folk.values()]) if (!f.helper && !here.has(f.id)) {
+    for (const f of [...folk.values()]) if (!f.helper && !f.you && !here.has(f.id)) {
       for (const h of [...folk.values()]) if (h.helper && h.agent === f.id) leave(h)
       leave(f)
     }
@@ -582,24 +708,32 @@ export function open(box, help) {
       const from = f.changed
       f.changed = undefined
       if (moved || !from) continue
+      // They leave the coffee for it.
+      const far = f.act || f.homeward
+      if (far) { f.todo = []; f.act = null; f.homeward = false; f.b.holds.clear() }
       const s = deskOf(f.agent), home = homeOf(f), out = wayOut(s), went = from === 'needs' || from === 'failed'
       if (quiet()) { put(f); continue }
       if (f.away) {
         const at = atYou(f.queue, f.queues)
-        f.todo.push(walk(out, { x: at.x, z: 0.7 }, at))
+        f.todo.push(far ? to(() => at) : walk(out, { x: at.x, z: 0.7 }, at))
       } else {
         if (went) { fly(you(), hands(f), HAND.you, { then: () => {} }); f.todo.push(wait(0.45, 'give', 0), take(f, HAND.you), walk({ x: f.at.x, z: 0.7 }, [...out].reverse(), home), drop(f)) }
         // Someone who was at rest works again, so you have written something.
         else if (f.kind === 'work') fly(you(), desk(f), HAND.you, { plane: true })
-        if (f.kind === 'answer') {
+        if (far) f.todo.push(to(() => homeOf(f)))
+        else if (f.kind === 'answer') {
           const at = { x: place.you.x - 0.78, z: place.you.z - 0.8 }
-          f.todo.push(take(f, HAND.done), walk(out, { x: at.x, z: 0.7 }, at), wait(0.2, 'give', 0), run(() => fly(hands(f), you(), HAND.done, { then: () => pile(answers()) })), drop(f), wait(0.4, 'give', 0), walk({ x: at.x, z: 0.7 }, [...out].reverse(), home))
+          f.todo.push(take(f, HAND.done), walk(out, { x: at.x, z: 0.7 }, at), wait(0.2, 'give', 0), run(() => fly(hands(f), you(), HAND.done, { then: () => pile(answers()) })), drop(f), wait(0.4, 'give', 0), run(() => { if (!joins(f)) f.todo.push(walk({ x: at.x, z: 0.7 }, [...out].reverse(), home)) }))
         }
       }
       if (!f.away) f.queue = undefined
     }
     if (quiet() || moved) pile(answers()); else pile(stack.map((p) => p.id).filter((id) => answers().includes(id)))
     if (!seen) { seen = true; pile(answers()) }
+    if (help.you() && !me) youAre()
+    // Someone needs you, or brings you something.
+    if (me && !resting && !meeting && line.length > waits) sitDown()
+    waits = line.length
     settled = 0
     wake()
   }
@@ -612,7 +746,10 @@ export function open(box, help) {
     rooms = place.rooms
     for (const r of rooms) for (const a of r.agents) slotOf(a.id)
     build()
-    for (const f of [...folk.values()]) if (deskOf(f.agent)) put(f)
+    act = null
+    for (const f of [...folk.values()]) if (f.you || deskOf(f.agent)) put(f)
+    if (meeting) stage()
+    else if (resting) perform3(resting, Infinity)
     pile(stack.map((p) => p.id))
     if (force || !view.moved) aim(!seen || force)
   }
@@ -622,6 +759,7 @@ export function open(box, help) {
   function move(f, dt) {
     const s = f.todo[0], b = f.b
     let pose, face, speed = 0
+    if (s?.to) { s.way = route(f.at, s.to()); s.to = undefined }
     if (s?.way) {
       let left = SPEED * dt * (f.hurry || f.todo.length > 5 ? 1.6 : 1)
       while (left > 0 && s.way.length) {
@@ -636,12 +774,19 @@ export function open(box, help) {
       pose = s.pose
       face = s.face
       if ((s.wait -= dt) <= 0) f.todo.shift()
+    } else if (s?.stay) {
+      pose = s.pose
+      face = s.face
+      // Whoever comes last still has time for a coffee.
+      if (!s.came) { s.came = true; if (s.stay.ends !== Infinity) s.stay.ends = Math.max(s.stay.ends, time + 12) }
+      if (time > s.stay.ends) f.todo.shift()
     } else if (s?.run) { f.todo.shift(); s.run() } else if (s?.fade !== undefined) {
       f.size += Math.sign(s.fade - f.size) * Math.min(dt * 4, Math.abs(s.fade - f.size))
       if (f.size === s.fade) f.todo.shift()
     }
     const busy = f.todo.length > 0 || speed > 0, home = f.away ? atYou(f.queue ?? 0, f.queues ?? 1) : homeOf(f)
-    if (!busy) {
+    if (f.you && !busy) ({ pose, face } = mind(f, dt))
+    else if (!busy) {
       const to = f.helper || f.kind === 'work' ? home.face : 0.25
       face = f.away ? 0.1 : to
       pose = f.kind === 'needs' ? 'raise' : f.kind === 'failed' ? 'upset' : f.kind === 'work' ? (/^(Read|Open|View)/.test(f.data?.doing ?? '') ? 'read' : 'type') : f.kind === 'sleep' ? 'sleep' : 'coffee'
@@ -670,12 +815,26 @@ export function open(box, help) {
     b.foreL.rotation.x = j.foreL + tap[0] * 0.13
     b.foreR.rotation.x = j.foreR + tap[1] * 0.13
     b.chest.rotation.x = j.chest + (calm.matches ? 0 : Math.sin(t * 1.6) * 0.012)
+    b.chest.rotation.z = pose === 'stretch' && !calm.matches ? Math.sin(t * 1.3) * 0.28 : 0
+    let down = 0
+    if (!calm.matches && pose === 'squats') {
+      // The knees go as far as the hips go down, so that the feet stay where they are.
+      down = (1 - Math.cos((time + f.beat % 0.3) * 2.6)) * 0.1
+      const bend = Math.acos(1 - down / 0.46)
+      b.legL.rotation.x = b.legR.rotation.x = -bend
+      b.shinL.rotation.x = b.shinR.rotation.x = bend * 2
+    }
+    // To the mouth and back.
+    if (!calm.matches && (pose === 'sip' || pose === 'lounge' || pose === 'eat')) { const up = Math.max(0, Math.sin(t * (pose === 'eat' ? 1.9 : 0.8) + f.beat % 3) - 0.55) * 1.4; b.armR.rotation.x -= up * 0.75; b.foreR.rotation.x -= up * 0.75 }
+    if (pose === 'tennis' && f.hit) { f.hit = Math.max(0, f.hit - dt * 3.4); b.armR.rotation.x -= Math.sin(f.hit * Math.PI) * 0.8; b.armR.rotation.y = Math.sin(f.hit * Math.PI) * 0.7 } else b.armR.rotation.y = 0
     b.head.rotation.x = j.head
     b.head.rotation.y = calm.matches || busy ? 0 : Math.sin(t * 0.5) * 0.13
-    b.hips.position.y = f.y + (speed ? Math.abs(Math.cos(f.step)) * 0.035 : 0)
+    b.hips.position.y = f.y - down + (speed ? Math.abs(Math.cos(f.step)) * 0.035 : 0)
     b.at.rotation.y = f.face
     b.at.scale.setScalar(Math.max(0.001, f.size))
-    f.mug.visible = pose === 'coffee'
+    f.mug.visible = pose === 'coffee' || pose === 'sip' || pose === 'lounge'
+    if (f.meal) f.meal.visible = pose === 'eat'
+    if (f.bat) f.bat.visible = pose === 'tennis'
     // The chair turns with whoever sits on it.
     const h = homeOf(f), sits = want.sits && near(f.at, h, 0.3)
     f.chair.position.set(h.x, 0, h.z)
@@ -686,7 +845,7 @@ export function open(box, help) {
       f.laptop.visible = !f.gone
       f.chair.visible = true
     }
-    const kind = busy || f.helper ? '' : f.kind === 'needs' ? (/permission|approv/i.test(f.data?.waitingFor ?? '') ? 'permission' : 'needs') : ['failed', 'answer'].includes(f.kind) ? f.kind : ''
+    const kind = f.you ? (help.due() && !resting && !meeting && !f.todo.length && near(f.at, homeOf(f), 0.05) ? 'cup' : says3(f)) : f.act ? says3(f) : busy || f.helper ? '' : f.kind === 'needs' ? (/permission|approv/i.test(f.data?.waitingFor ?? '') ? 'permission' : 'needs') : ['failed', 'answer'].includes(f.kind) ? f.kind : ''
     f.bubble.visible = !!kind
     if (kind) { f.bubble.material = said(kind); f.bubble.position.set(f.at.x + 0.42, (want.sits ? 1.62 : 1.72) + (calm.matches ? 0 : Math.sin(t * 3) * 0.03), f.at.z) }
   }
@@ -704,6 +863,224 @@ export function open(box, help) {
     }
   }
 
+  // ---- You, and what you do ----
+
+  /** act: what is going on, with everyone in it. resting: a break, which only ends when you say so or its time is over. */
+  let me = null, act = null, resting = '', waits = 0, time = 0, stood = 0, ball = null, ring = null
+  /** You came, look different or left. */
+  function youAre() {
+    const look = help.you(), at = me && { x: me.at.x, z: me.at.z, face: me.face, todo: me.todo, act: me.act }
+    if (me) leave(me)
+    me = null
+    if (!place) return
+    if (look) {
+      me = enter('you', 'you', false, look)
+      Object.assign(me, { you: true, kind: 'you', data: { name: look.name } })
+      me.tag.onclick = () => help.card()
+      me.meal = new Heap().pipe(0.15, 0.02, '#f2f3f6', 0, 0, 0).add(pipe(0.1, 0.03), '#e8a33d', 0, 0.015, 0).ball(0.02, '#c2453a', 0.03, 0.035, 0.03).ball(0.02, '#c2453a', -0.04, 0.035, 0).mesh(paint.solid)
+      me.meal.position.set(0, 0.1, 0.36)
+      me.b.chest.add(me.meal)
+      me.face = Math.PI
+      const c = colors(), leg = c.dark ? '#4a4f5c' : '#8b919e', big = new Heap()
+      scene.remove(me.chair)
+      me.chair.geometry.dispose()
+      chair(big, 0, 0, 0, c.needs, leg, 1.12)
+      me.chair = big.mesh(paint.solid)
+      me.chair.rotation.y = Math.PI
+      scene.add(me.chair)
+      if (at) { me.at.set(at.x, 0, at.z); Object.assign(me, { face: at.face, todo: at.todo, act: at.act }); if (act) act.crew = act.crew.map((f) => (f.you ? me : f)); if (act && !act.crew.includes(me) && at.act) act.crew.unshift(me) } else put(me)
+    }
+    // The chair and the name on the floor belong to the room.
+    if (sitter() !== built) { build(); pile(stack.map((p) => p.id)) }
+    settled = 0
+    wake()
+  }
+  /** Who has time, the closest first. */
+  const free = () => [...folk.values()].filter((f) => !f.you && !f.helper && !f.away && !f.act && (!f.todo.length || f.homeward) && ['rest', 'sleep', 'answer'].includes(f.kind)).sort((a, b) => Math.hypot(a.at.x - me.at.x, a.at.z - me.at.z) - Math.hypot(b.at.x - me.at.x, b.at.z - me.at.z))
+  /** The one that was clicked, else the closest one. */
+  let chosen = null
+  const nearest = (id) => chosen?.id === id && things.includes(chosen) ? chosen : things.filter((t) => t.id === id).sort((a, b) => Math.hypot(a.x - place.you.x, a.z - place.you.z) - Math.hypot(b.x - place.you.x, b.z - place.you.z))[0]
+  /** Around the coffee, so that everyone sees everyone. */
+  const CIRCLE = [170, 10, 250, 300, 90]
+  const atCoffee = (t, n) => { const a = CIRCLE[n] * Math.PI / 180, mid = { x: Math.max(0.95, Math.min(place.w - 0.95, t.x)), z: t.z + 1.12 }; return { x: mid.x + Math.cos(a) * 0.62, z: mid.z + Math.sin(a) * 0.56, face: Math.atan2(-Math.cos(a), -Math.sin(a)) } }
+  const COFFEES = CIRCLE.length
+  /** They go there, do it until it is over, and go back. */
+  function takePart(f, where, pose) {
+    const mine = act
+    f.act = mine
+    if (f.homeward) f.todo = []
+    f.homeward = false
+    if (!mine.crew.includes(f)) mine.crew.push(f)
+    const stay = { stay: mine, pose, face: where.face }, end = run(() => { f.act = null; f.homeward = true })
+    if (calm.matches) { f.at.set(where.x, 0, where.z); f.face = where.face; f.todo = [stay, end, run(() => put(f))] } else f.todo.push(to(() => where), stay, end, ...back(f))
+  }
+  const back = (f) => [to(() => homeOf(f)), run(() => { f.homeward = false })]
+  function stopAll() {
+    if (!act) return
+    act.ends = -1
+    for (const f of act.crew) if (f.todo.some((t) => t.stay === act)) { f.todo = f.todo.filter((t) => t.stay !== act); f.act = null; if (f !== me) { f.todo = back(f); f.homeward = true } }
+    act = null
+  }
+  /** Back to the chair. */
+  function sitDown() {
+    stopAll()
+    if (!me || (!me.todo.length && near(me.at, homeOf(me), 0.05))) return
+    if (calm.matches) return put(me)
+    me.act = null
+    me.todo = [to(() => homeOf(me))]
+    wake()
+  }
+  /** Does one of these for so many seconds. What it gives back says why not. */
+  function perform3(what, seconds = 26) {
+    if (!me || !place) return
+    resting = seconds === Infinity ? what : ''
+    wake()
+    if (what === 'desk' || what === 'rest') return sitDown()
+    const t = { coffee: nearest('coffee'), sofa: nearest('sofa'), eat: nearest('sofa'), tennis: nearest('tennis') }[what]
+    if ((what === 'tennis' || what === 'sofa') && !t) return 'none'
+    if (what === 'tennis' && !free().length) return 'nobody'
+    sitDown()
+    me.todo = []
+    if (what === 'walk') return
+    if (what === 'eat' && !t) return
+    if (what === 'cat') return petCat()
+    act = { what, ends: seconds === Infinity ? Infinity : time + seconds, crew: [] }
+    const mates = free()
+    if (what === 'coffee') { act.at = t; takePart(me, atCoffee(t, 0), 'sip'); mates.slice(0, 3).forEach((f) => takePart(f, atCoffee(t, act.crew.length), 'sip')) }
+    else if (what === 'sofa' || what === 'eat') { takePart(me, { x: t.x - 0.42, z: t.z, face: 0.12 }, what === 'eat' ? 'eat' : 'lounge'); if (mates[0]) takePart(mates[0], { x: t.x + 0.42, z: t.z, face: -0.12 }, 'lounge') }
+    else if (what === 'tennis') { takePart(me, { x: t.x - 1.62, z: t.z + 0.1, face: Math.PI / 2 }, 'tennis'); takePart(mates[0], { x: t.x + 1.62, z: t.z - 0.1, face: -Math.PI / 2 }, 'tennis'); act.at = t; for (const f of act.crew) bat(f) }
+    else { const at = spread(what === 'eyes' ? 1 : 1 + Math.min(4, mates.length), { x: Math.min(place.w - 0.8, place.you.x + 1.9), z: LOBBY - 1 }); [me, ...mates.slice(0, at.length - 1)].forEach((f, i) => takePart(f, { ...at[i], face: 0.15 }, what)) }
+  }
+  function bat(f) {
+    if (f.bat) return
+    f.bat = new Heap().pipe(0.1, 0.02, colors().red, 0, 0, 0).box(0.03, 0.02, 0.12, '#c99762', 0, 0, -0.14).mesh(paint.solid)
+    f.bat.position.set(0, -0.27, 0.16)
+    f.bat.rotation.z = Math.PI / 2
+    f.b.foreR.add(f.bat)
+  }
+  /** Someone brought an answer. They have a coffee before they go back, and you come along unless someone needs you. */
+  function joins(f) {
+    if (!me || quiet() || resting || (act && act.what !== 'coffee')) return false
+    if (!act) {
+      const t = nearest('coffee')
+      if (!t || [...folk.values()].some((x) => x.away)) return false
+      act = { what: 'coffee', at: t, ends: time + 20, crew: [] }
+      me.todo = []
+      takePart(me, atCoffee(t, 0), 'sip')
+    }
+    const n = CIRCLE.findIndex((_, i) => i && !act.crew.some((x) => x.spot === i))
+    if (act.crew.length >= COFFEES || n < 0) return false
+    f.spot = n
+    takePart(f, atCoffee(act.at, n), 'sip')
+    return true
+  }
+  function goThere(p) {
+    stopAll()
+    const at = middle(closest(p)), there = isOpen(p) ? p : at
+    stood = 0
+    me.act = null
+    if (calm.matches) { me.at.set(there.x, 0, there.z); return wake() }
+    me.todo = [to(() => there)]
+    if (ring) scene.remove(ring.mesh)
+    ring = { mesh: new T.Mesh(pipe(0.24, 0.012, 0.24, 28), new T.MeshBasicMaterial({ color: colors().needs, transparent: true, opacity: 0.6, depthWrite: false })), t: 0 }
+    ring.mesh.position.set(there.x, 0.03, there.z)
+    scene.add(ring.mesh)
+    wake()
+  }
+  function petCat() {
+    const p = cat.at.position, there = { x: p.x + 0.42, z: p.z + 0.1 }
+    cat.happy = time + 8
+    stopAll()
+    me.act = null
+    const face = towards(there, p)
+    if (calm.matches) return
+    me.todo = [to(() => there), run(() => { cat.happy = time + 5 }), wait(4, 'pet', face), to(() => homeOf(me))]
+  }
+  /** What you do while nothing else is going on. */
+  function mind(f, dt) {
+    const home = homeOf(f)
+    if (resting === 'walk' && !calm.matches) {
+      // Anywhere that is open, and a short stop now and then.
+      const all = Array.from({ length: 12 }, () => Math.floor(Math.random() * map.shut.length)).filter((n) => !map.shut[n]).map(middle)
+      if (all.length) f.todo.push(to(() => all[0]), wait(0.6, 'stand'))
+      return { pose: 'stand', face: f.face }
+    }
+    if (!near(f.at, home, 0.05)) {
+      // You stand where you were sent, and go back after a while.
+      if ((stood += dt) > 25) sitDown()
+      return { pose: 'stand', face: stood > 0.6 ? 0.2 : f.face }
+    }
+    if (resting) return { pose: resting === 'rest' ? 'sleep' : 'eat', face: resting === 'eat' ? 0.3 : home.face }
+    return { pose: waits || f.beat % 50 > 32 ? 'coffee' : 'type', face: home.face }
+  }
+  /** At the coffee they talk, one after the other. */
+  function says3(f) {
+    const a = f.act
+    if (a?.what !== 'coffee' || a.crew.length < 2 || !a.crew.every((x) => x.todo[0]?.stay)) return ''
+    return a.crew[Math.floor(time / 2.4) % a.crew.length] === f ? 'dots' : ''
+  }
+  /** The ball of table tennis, and the mark where you go. */
+  function play(dt) {
+    if (act && time > act.ends) act = null
+    if (ring && (ring.t += dt) > 0.7) { scene.remove(ring.mesh); ring.mesh.material.dispose(); ring = null } else if (ring) { ring.mesh.scale.setScalar(1 + ring.t); ring.mesh.material.opacity = 0.6 * (1 - ring.t / 0.7) }
+    const on = act?.what === 'tennis' && act.crew.length === 2 && act.crew.every((f) => f.todo[0]?.stay)
+    if (!ball && on) { ball = { mesh: new Heap().ball(0.035, '#ffffff', 0, -0.035, 0).mesh(paint.solid), t: 0, from: 0.1, to: -0.2 }; scene.add(ball.mesh) }
+    if (!ball) return
+    ball.mesh.visible = on
+    if (!on) return
+    const before = Math.floor(ball.t)
+    ball.t += dt * 1.25
+    const n = Math.floor(ball.t), p = ball.t - n, dir = n % 2 ? -1 : 1
+    if (n !== before) { act.crew[n % 2].hit = 1; ball.from = ball.to; ball.to = Math.random() * 0.8 - 0.4 }
+    const q = p < 0.68 ? p / 0.68 : (p - 0.68) / 0.32
+    ball.mesh.position.set(act.at.x - dir * (1.3 - 2.6 * p), 0.78 + (p < 0.68 ? 0.2 * (1 - q) + Math.sin(q * Math.PI) * 0.22 : Math.sin(q * Math.PI * 0.62) * 0.24), act.at.z + ball.from + (ball.to - ball.from) * p)
+  }
+  /** What a thing is called, and what a click on it does. */
+  const nameOf = (t) => t.id === 'desk' ? (me ? 'Your desk' : 'Your chair is empty. Create your character') : t.id === 'cat' ? 'Pet the cat' : me ? help.doesOf(t.id) : { coffee: 'Coffee', sofa: 'Sofa', tennis: 'Table tennis' }[t.id]
+  function label3(t) {
+    t.tag = document.createElement('button')
+    t.tag.className = 'thing'
+    t.tag.append(document.createElement('b'))
+    t.tag.firstChild.textContent = nameOf(t)
+    t.tag.onfocus = () => { over = t.id; settled = 0; wake() }
+    t.tag.onblur = () => { if (over === t.id) over = '' }
+    t.tag.onclick = () => {
+      if (t.id === 'cat') { if (me) perform3('cat'); else cat.happy = time + 5; return wake() }
+      if (!me || t.id === 'desk') return help.card()
+      if (resting) return help.card()
+      chosen = t
+      help.perform(t.id)
+      chosen = null
+    }
+    tags.append(t.tag)
+  }
+  /** While you choose how you look, you stand in front of everyone and the view comes to you. */
+  function meet(on) {
+    if (on === !!meeting) return
+    if (on) {
+      meeting = { ...view }
+      if (!me) youAre()
+      stopAll()
+      stage()
+    } else {
+      Object.assign(view, meeting, { far: view.far })
+      meeting = null
+      if (me) { me.todo = []; if (help.you()) sitDown() }
+    }
+    fit.hidden = !view.moved || !!meeting
+    settled = 0
+    wake()
+  }
+  function stage() {
+    const [at] = spread(1, { x: Math.min(place.w - 1, place.you.x + 1.7), z: LOBBY - 0.9 })
+    me.act = null
+    me.todo = [{ wait: Infinity, pose: 'sip', face: 0.12 }]
+    me.at.set(at.x, 0, at.z)
+    me.face = 0.12
+    lookAtYou()
+  }
+  function lookAtYou() { if (me) Object.assign(view, { az: 0.16, el: 0.2, x: me.at.x, z: me.at.z, y: 0.72, zoom: view.far / 4.6 }) }
+
   // ---- The cat ----
 
   const cat = (() => {
@@ -717,12 +1094,19 @@ export function open(box, help) {
     for (const [x, z] of [[-0.055, 0.14], [0.055, 0.14], [-0.055, -0.14], [0.055, -0.14]]) { const l = new T.Group(); l.position.set(x, 0.14, z); l.add(new Heap().box(0.05, 0.15, 0.05, fur, 0, -0.14, 0, { r: 0.02 }).mesh(paint.solid)); legs.push(l); at.add(l) }
     at.add(trunk, head, tail)
     scene.add(at)
-    return { at, head, tail, legs, step: 0, face: 0, way: [], next: 0 }
+    return { at, head, tail, legs, step: 0, face: 0, way: [], next: 0, happy: 0 }
   })()
+  const purr = new T.Sprite()
+  purr.scale.set(0.3, 0.33, 1)
+  purr.visible = false
+  scene.add(purr)
   /** It stays in front of the rooms: with who needs you, or on its way. */
   function moveCat(dt, now) {
     if (!place) return
     const p = cat.at.position, first = [...folk.values()].find((f) => f.away && !f.todo.length)
+    purr.visible = time < cat.happy
+    if (purr.visible) { cat.way = []; cat.next = Math.max(cat.next, now + 2000); purr.material = said('heart'); purr.position.set(p.x + 0.1, (me?.todo[0]?.pose === 'pet' ? 1.45 : 0.75) + Math.sin(time * 4) * 0.04, p.z) }
+    else
     if (first) { const to = { x: first.at.x + 0.5, z: first.at.z - 0.05 }; if (!near(cat.goal ?? p, to, 0.1)) { cat.goal = to; cat.way = [to] } } else if (now > cat.next) {
       cat.next = now + 9000 + Math.random() * 14000
       cat.goal = { x: 0.7 + Math.random() * (place.w - 1.4), z: 0.55 + Math.random() * 0.35 }
@@ -744,8 +1128,10 @@ export function open(box, help) {
 
   // ---- The view ----
 
-  const view = { ...front(1), zoom: 1, x: 0, z: 0, moved: false }
-  const eye = { ...front(1), far: 20, x: 0, z: 0 }
+  const view = { ...front(1), zoom: 1, x: 0, z: 0, y: 0.4, moved: false }
+  const eye = { ...front(1), far: 20, x: 0, z: 0, y: 0.4 }
+  /** Where the view was before you looked at yourself. */
+  let meeting = null
   /** From how far everything is in sight. */
   function whole(place, { az, el }) {
     const left = place.side ? -HALL : 0, mid = v((place.w + left) / 2, 0.4, (LOBBY + place.back) / 2)
@@ -767,26 +1153,28 @@ export function open(box, help) {
     if (!place || !box.clientWidth) return
     if (!view.moved) { const at = front(camera.aspect), { x, z } = whole(place, at); Object.assign(view, at, { zoom: 1, x, z }) }
     view.far = whole(place, view).far
-    if (now) Object.assign(eye, { az: view.az, el: view.el, far: view.far / view.zoom, x: view.x, z: view.z })
-    fit.hidden = !view.moved
+    if (meeting) lookAtYou()
+    if (now) Object.assign(eye, { az: view.az, el: view.el, far: view.far / view.zoom, x: view.x, y: view.y, z: view.z })
+    fit.hidden = !view.moved || !!meeting
     settled = 0
     wake()
   }
   function look(dt) {
     const k = calm.matches ? 1 : Math.min(1, dt * 10)
-    const to = { az: view.az, el: view.el, far: view.far / view.zoom, x: view.x, z: view.z }
+    const to = { az: view.az, el: view.el, far: view.far / view.zoom, x: view.x, y: view.y, z: view.z }
     let moving = false
     for (const key in to) { const d = to[key] - eye[key]; if (Math.abs(d) > 0.0005) moving = true; eye[key] += d * k }
     camera.position.set(eye.x + Math.sin(eye.az) * Math.cos(eye.el) * eye.far, 0.4 + Math.sin(eye.el) * eye.far, eye.z + Math.cos(eye.az) * Math.cos(eye.el) * eye.far)
+    camera.position.y += eye.y - 0.4
     camera.near = Math.max(0.5, eye.far - 45)
     camera.far = eye.far + 60
-    camera.lookAt(eye.x, 0.4, eye.z)
+    camera.lookAt(eye.x, eye.y, eye.z)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     return moving
   }
   /** Not closer than one desk with its round table. */
-  const most = () => Math.max(1.5, view.far / 9)
+  const most = () => Math.max(1.5, view.far / (meeting ? 3 : 9))
   const change = (d) => {
     Object.assign(view, d)
     view.az = Math.max(-1.15, Math.min(1.15, view.az))
@@ -796,12 +1184,12 @@ export function open(box, help) {
     view.x = Math.max(left, Math.min(place.w, view.x))
     view.z = Math.max(place.back, Math.min(LOBBY, view.z))
     view.moved = true
-    fit.hidden = false
+    fit.hidden = !!meeting
     wake()
   }
   /** Where on the floor this point of the window is. */
-  function floor(px, py) {
-    const p = v(px / box.clientWidth * 2 - 1, 1 - py / box.clientHeight * 2, 0.5).unproject(camera).sub(camera.position), t = (0.4 - camera.position.y) / p.y
+  function floor(px, py, high = 0.4) {
+    const p = v(px / box.clientWidth * 2 - 1, 1 - py / box.clientHeight * 2, 0.5).unproject(camera).sub(camera.position), t = (high - camera.position.y) / p.y
     return { x: camera.position.x + p.x * t, z: camera.position.z + p.z * t }
   }
   function closer(by, px, py) {
@@ -812,7 +1200,7 @@ export function open(box, help) {
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey }; canvas.setPointerCapture(e.pointerId) })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) { const f = under(e); canvas.style.cursor = f ? 'pointer' : ''; if ((f?.id ?? '') !== over) { over = f?.id ?? ''; settled = 0; wake() } return }
+    if (!drag) { const f = under(e) ?? thingAt(e); canvas.style.cursor = f ? 'pointer' : ''; if ((f?.id ?? '') !== over) { over = f?.id ?? ''; settled = 0; wake() } return }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     drag.far += Math.abs(dx) + Math.abs(dy)
     Object.assign(drag, { x: e.clientX, y: e.clientY })
@@ -821,7 +1209,15 @@ export function open(box, help) {
     const m = eye.far * Math.tan(camera.fov * Math.PI / 360) * 2 / box.clientHeight, down = dy * m / Math.sin(view.el)
     change({ x: view.x - Math.cos(view.az) * dx * m - Math.sin(view.az) * down, z: view.z + Math.sin(view.az) * dx * m - Math.cos(view.az) * down })
   })
-  canvas.addEventListener('pointerup', (e) => { const f = drag && drag.far < 4 && !drag.pan && under(e); drag = null; if (f) f.tag.click() })
+  canvas.addEventListener('pointerup', (e) => {
+    const click = drag && drag.far < 4 && !drag.pan
+    drag = null
+    if (!click || meeting) return
+    const f = under(e) ?? thingAt(e)
+    if (f) return f.tag.click()
+    const r = box.getBoundingClientRect(), p = floor(e.clientX - r.left, e.clientY - r.top, 0)
+    if (me && !resting && p.x > map.left && p.x < place.w && p.z > place.back && p.z < LOBBY) goThere(p)
+  })
   canvas.addEventListener('pointerleave', () => { if (!drag && over) { over = ''; settled = 0 } })
   box.addEventListener('wheel', (e) => { e.preventDefault(); const r = box.getBoundingClientRect(); closer(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX - r.left, e.clientY - r.top) }, { passive: false })
   canvas.addEventListener('keydown', (e) => {
@@ -842,11 +1238,23 @@ export function open(box, help) {
     }
     return best
   }
+  /** What can be clicked and is no person: the coffee, the sofa, the table, your desk and the cat. */
+  function thingAt(e) {
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+    let best, size = Infinity
+    for (const t of things) {
+      const [x0, y0, z0, x1, y1, z1] = t.id === 'cat' ? [cat.at.position.x - 0.25, 0, cat.at.position.z - 0.3, cat.at.position.x + 0.25, 0.5, cat.at.position.z + 0.3] : t.box
+      const all = [x0, x1].flatMap((a) => [y0, y1].flatMap((b) => [z0, z1].map((c) => flatten(v(a, b, c)))))
+      const left = Math.min(...all.map((p) => p.x)), right = Math.max(...all.map((p) => p.x)), top = Math.min(...all.map((p) => p.y)), low = Math.max(...all.map((p) => p.y))
+      if (x >= left && x <= right && y >= top && y <= low && (right - left) * (low - top) < size) { best = t; size = (right - left) * (low - top) }
+    }
+    return best
+  }
 
   // ---- Names ----
 
   let over = '', settled = 0
-  const RANK = { needs: 0, failed: 0, answer: 1, work: 2, rest: 3, sleep: 3 }
+  const RANK = { needs: 0, failed: 0, answer: 1, work: 2, rest: 3, sleep: 3, you: 4 }
   /** Names never lie over each other. Who needs you comes first, and helpers have one when there is room for it. */
   function name(full) {
     const taken = [], w = box.clientWidth, high = box.clientHeight
@@ -855,9 +1263,9 @@ export function open(box, help) {
     const all = [...folk.values()].sort((a, b) => (b.id === over) - (a.id === over) || (!!a.helper - !!b.helper) || RANK[a.kind] - RANK[b.kind])
     for (const f of all) {
       // Under someone at a desk, where only floor is. Above their head it would hide the screen.
-      const low = !f.away && !f.helper, p = flatten(low ? v(f.at.x, 0.1, f.at.z + 0.4) : v(f.at.x, f.bubble.visible ? 2 : 1.6, f.at.z))
+      const low = !f.away && !f.helper && !f.you && !f.act, p = flatten(low ? v(f.at.x, 0.1, f.at.z + 0.4) : v(f.at.x, f.bubble.visible ? 2 : 1.6, f.at.z))
       if (full) {
-        const text = f.helper ? (f.gone ? 'Is done' : 'Subagent') : says(f.data, f.kind), title = f.data?.name ?? ''
+        const text = f.you ? 'Click to see what you can do' : f.helper ? (f.gone ? 'Is done' : 'Subagent') : says(f.data, f.kind), title = f.data?.name ?? ''
         const [b, s] = f.tag.children
         if (b.textContent !== title) b.textContent = title
         if (s.textContent !== text) s.textContent = text
@@ -876,12 +1284,21 @@ export function open(box, help) {
         while (f.away && f.lift < 4 * f.tall && hit(at(top - f.lift))) f.lift += f.tall + 3
         y = top - f.lift
         const r = at(y)
-        f.named = f.id === over || document.activeElement === f.tag || (p.x > -20 && p.x < w + 20 && y > -4 && y < high && (!f.helper || view.zoom > 1.9 || eye.far < 15) && !hit(r))
+        f.named = f.id === over || document.activeElement === f.tag || (p.x > -20 && p.x < w + 20 && y > -4 && y < high && !f.you && !meeting && (!f.helper || view.zoom > 1.9 || eye.far < 15) && !hit(r))
         if (f.named) taken.push(r)
         f.tag.style.opacity = f.named ? 1 : 0
         f.tag.style.pointerEvents = f.named ? 'auto' : 'none'
       }
       f.tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+    }
+    for (const t of things) {
+      const is = t.id === over && act?.what !== t.id && !(t.id === 'cat' && purr.visible), at = t.id === 'cat' ? v(cat.at.position.x, 0.6, cat.at.position.z) : v((t.box[0] + t.box[3]) / 2, t.box[4] + 0.1, (t.box[2] + t.box[5]) / 2)
+      if (t.tag.classList.contains('over') !== is) t.tag.classList.toggle('over', is)
+      if (!is && document.activeElement !== t.tag) continue
+      const text = nameOf(t), b = t.tag.firstChild
+      if (b.textContent !== text) b.textContent = text
+      const p = flatten(at)
+      t.tag.style.transform = `translate(${Math.round(Math.max(4, Math.min(w - t.tag.offsetWidth - 4, p.x - t.tag.offsetWidth / 2)))}px, ${Math.round(Math.max(2, p.y - t.tag.offsetHeight))}px)`
     }
   }
 
@@ -916,11 +1333,13 @@ export function open(box, help) {
     if (!ready(now)) return wake()
     const dt = Math.min(0.5, last ? (now - last) / 1000 : 0.016)
     last = now
+    time += dt
     for (const f of [...folk.values()]) move(f, dt)
+    play(dt)
     moveSheets(dt)
     moveCat(dt, now)
     const moving = look(dt)
-    frame.lively = moving || !!drag || flying.size > 0 || cat.way.length > 0 || [...folk.values()].some((f) => f.todo.length)
+    frame.lively = moving || !!drag || flying.size > 0 || cat.way.length > 0 || !!ring || [...folk.values()].some((f) => f.todo.length && (!f.todo[0].stay || /^(squats|stretch|tennis)$/.test(f.todo[0].pose)))
     if (now - (frame.screens ?? 0) > 125) {
       frame.screens = now
       ticks++
@@ -948,7 +1367,7 @@ export function open(box, help) {
     camera.aspect = box.clientWidth / box.clientHeight
     if (!place) return
     // Other rooms next to each other only when that shows much more.
-    if (arrange(rooms).size * whole(place, front(camera.aspect)).far > 1.12) settle()
+    if (!meeting && arrange(rooms).size * whole(place, front(camera.aspect)).far > 1.12) settle()
     aim(true)
   }
   const watch = new ResizeObserver(size)
@@ -958,12 +1377,16 @@ export function open(box, help) {
 
   return {
     update,
+    you: youAre, act: perform3, meet, due: () => { settled = 0; wake() },
+    /** What there is here. */
+    can: () => [...new Set(things.map((t) => t.id))],
     /** Other colors: everything is painted again. */
     theme() {
       signs.clear()
       for (const f of [...folk.values()]) leave(f)
       update.key = ''
       seen = false
+      me = act = null
       update(rooms.map(({ id, name, agents }) => ({ id, name, agents })))
     },
     close() {
@@ -975,6 +1398,6 @@ export function open(box, help) {
       box.replaceChildren()
     },
     /** For the tests. */
-    state: () => ({ people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named })), rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, takes: Math.round(takes), level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
+    state: () => ({ people: [...folk.values()].map((f) => ({ id: f.id, name: f.data?.name, helper: !!f.helper, kind: f.kind, on: flatten(v(f.at.x, 0.8, f.at.z)), x: +f.at.x.toFixed(2), z: +f.at.z.toFixed(2), busy: f.todo.length, away: !!f.away, gone: !!f.gone, named: !!f.named, with: f.act?.what ?? '', pose: f.todo[0]?.pose ?? '' })), things: things.map((t) => ({ id: t.id, on: flatten(t.id === 'cat' ? v(cat.at.position.x, 0.2, cat.at.position.z) : v((t.box[0] + t.box[3]) / 2, t.box[4] * 0.5, (t.box[2] + t.box[5]) / 2)) })), act: act?.what ?? '', happy: purr.visible, at: (x, z) => flatten(v(x, 0, z)), room: { w: place.w, deep: LOBBY, back: place.back, you: { ...place.you } }, rooms: rooms.map((r) => r.name), sheets: flying.size, papers: stack.length, view: { ...view }, frames: renderer.info.render.frame, takes: Math.round(takes), level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles })
   }
 }

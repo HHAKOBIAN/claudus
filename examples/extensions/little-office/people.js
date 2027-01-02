@@ -15,8 +15,26 @@ const BACKS = {
   curly: ['.hh.hh.hh.', 'hhhhhhhhhh', 'hhhhhhhhhh', 'hhhhhhhhhh', 'hhhhhhhhhh', 'hhhhhhhhhh', 'hhhhhhhhhh', '.hhhhhhhh.', '..hhhhhh..']
 }
 const STYLES = Object.keys(FACES)
+// Only for you: the others keep the ones they have.
+FACES.scarf = ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', 'hhhsssshhh', 'hhsesseshh', 'hhsssssshh', 'hhhsmmshhh', 'hhhhhhhhhh', 'hhhhhhhhhh', '.hhhhhhhh.']
+FACES.none = ['..ssssss..', '.ssssssss.', 'ssssssssss', 'ssssssssss', 'ssssssssss', '.ssessess.', '.ssssssss.', '.sssmmsss.', '..ssssss..']
+BACKS.scarf = ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', ...BACKS.long.slice(4)]
+BACKS.none = ['..ssssss..', '.ssssssss.', 'ssssssssss', 'ssssssssss', 'ssssssssss', 'ssssssssss', 'ssssssssss', '.ssssssss.', '..ssssss..']
+/** A face with what someone wears in it. g: the frame of glasses. */
+function faceOf(p) {
+  const rows = FACES[p.style]
+  if (!p.glasses && !p.beard) return rows
+  const eyes = rows.findIndex((r) => r.includes('e'))
+  const put = (row, at, c) => [...row].map((x, i) => (at.includes(i) ? c : x)).join('')
+  return rows.map((r, i) => {
+    if (p.glasses && i === eyes) return put(r, [2, 4, 5, 7], 'g')
+    if (p.beard && p.style !== 'scarf' && i === eyes + 2) return put(r, [1, 2, 3, 6, 7, 8].filter((n) => r[n] === 's'), 'b')
+    if (p.beard && p.style !== 'scarf' && i === eyes + 3) return [...r].map((x) => (x === 's' ? 'b' : x)).join('')
+    return r
+  })
+}
 /** How many rows of a head hang below the chin. */
-const BELOW = { long: 2 }
+const BELOW = { long: 2, scarf: 2 }
 const BODY = ['....ssss....', '..tttttttt..', '.tttttttttt.', '.tttttttttt.', '.tttttttttt.', '..tttttttt..', '..tttttttt..', '..pppppppp..', '..ppp..ppp..', '..pp....pp..', '..kk....kk..']
 const HELPER = ['..hhhh..', '.hhhhhh.', '.hhhhhh.', '.hhhhhh.', '..hhhh..', '...ss...', '.tttttt.', 'tttttttt', 'tttttttt', '.tttttt.', '..pppp..']
 // c fur, d darker fur, n nose, e eyes
@@ -29,4 +47,4 @@ const CATS = {
   walk2: ['.d.........c..c', 'd..........cccc', 'd..........cecc', '.dccccccccccccn', '..ccccccccccc..', '..cccccccccc...', '...cc....cc....', '...cc....cc....']
 }
 /** What a speech bubble says. */
-const SIGNS = { '?': ['###', '..#', '.##', '...', '.#.'], '!': ['.#.', '.#.', '.#.', '...', '.#.'], ok: ['....#', '...##', '#.##.', '###..', '.#...'] }
+const SIGNS = { '?': ['###', '..#', '.##', '...', '.#.'], '!': ['.#.', '.#.', '.#.', '...', '.#.'], ok: ['....#', '...##', '#.##.', '###..', '.#...'], cup: ['.#.#.', '.....', '####.', '#####', '####.'], dots: ['.....', '.....', '#.#.#', '.....', '.....'], heart: ['.#.#.', '#####', '#####', '.###.', '..#..'] }

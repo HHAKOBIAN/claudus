@@ -4,6 +4,7 @@ import { startAccount } from './account'
 import { act } from './actions'
 import AccountMenu from './components/AccountMenu.vue'
 import AgentList from './components/AgentList.vue'
+import BreakCard from './components/BreakCard.vue'
 import Conversation from './components/Conversation.vue'
 import Extensions from './components/Extensions.vue'
 import FilesPanel from './components/FilesPanel.vue'
@@ -145,6 +146,7 @@ function doToast(): void {
     <OpenFolder v-if="state.opening" />
     <RunPanel />
     <PathMenu />
+    <BreakCard v-if="inFront && settings.files === 'over'" over />
     <div v-if="state.toast" ref="toastEl" popover="manual" class="toast" :class="{ up: onScreen }" role="status">
       <span>{{ state.toast.text }}</span><button v-if="state.toast.action" class="btn" @click="doToast">{{ state.toast.action.label }}</button>
     </div>

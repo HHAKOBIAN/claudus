@@ -34,8 +34,11 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>Only what you add goes with a message. An open file is never sent by itself.</li>
       <li>Office, next to Files and Changes, shows every agent as a person at a desk: those of this project, or all of them, just like the list on the left. Click one to open its chat. You can turn it off with the button at its right.</li>
       <li>In its 3D view, a white sheet is a task for a subagent, a green one a result, a blue one a message, and a yellow one is from you.</li>
+      <li>Your chair in the office can have a character of your own. Click the floor, the coffee, the sofa or the cat, and it goes there.</li>
+      <li>Claudus can remind you to take a break, with something to do that fits the time of the day. Choose after how many minutes in the <button class="link" @click="openSettings('general')">settings</button>, or take one now with {{ keyText('break') || 'Take a break in the list of commands' }}.</li>
       <li>Many agents work in their own copy of the project, called a worktree. The file panel shows that copy.</li>
       <li>Click a path in an answer to copy it, show it in {{ FILE_MANAGER }} or open it here. Files that Claude made for you are under its answer, to save a copy where you want it.</li>
+      <li>Click a command to copy or run it, in an answer and also in a question that Claude asks you.</li>
       <li>For a big task, Claude can ask whether subagents should share the work. That is faster and uses more of your plan. You can turn this off in the settings.</li>
       <li>The eye button on a chat chooses what you see: only final answers, short steps or everything, with or without reasoning.</li>
       <li>If your project has ESLint, Prettier, Biome, Ruff, Black, rustfmt or gofmt, Claudus uses them once you allow it: problems are marked in the file and counted in Changes, and Format puts a file in shape. The <button class="link" @click="openSettings('code')">settings</button> say what was found.</li>

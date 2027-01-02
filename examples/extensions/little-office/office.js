@@ -63,8 +63,8 @@ function person(id) {
   return p
 }
 function looks(p, shut) {
-  const shirt = C[SHIRTS[p.shirt]]
-  return { h: p.hair, s: p.skin, e: shut ? mix(p.skin, '#000000', 0.35) : '#1c1a1f', m: mix(p.skin, '#7a1f1f', 0.5), t: shirt, p: mix('#39435e', C.panel, 0.15), k: '#23232b', c: mix(shirt, '#000000', 0.25) }
+  const shirt = C[SHIRTS[p.shirt]] ?? C[p.shirt] ?? p.shirt
+  return { g: '#7d8596', b: mix(p.hair, '#000000', 0.12), h: p.hair, s: p.skin, e: shut ? mix(p.skin, '#000000', 0.35) : '#1c1a1f', m: mix(p.skin, '#7a1f1f', 0.5), t: shirt, p: mix(p.trousers ?? '#39435e', C.panel, 0.15), k: '#23232b', c: mix(shirt, '#000000', 0.25) }
 }
 
 function sky(x, y, w, h, t) {
@@ -158,13 +158,13 @@ function drawDesk(cx, a, kind, t) {
   const away = kind === 'work'
   drawTable(cx)
   screen(cx - 11, 4, 22, 12, a, kind, t)
-  if (kind !== 'rest') { box(cx - 15, 18, 3, 3, C[SHIRTS[(p.shirt + 3) % 8]]); if (away && t % 16 < 10) box(cx - 14, 16 - (Math.floor(t / 4) % 2), 1, 1, mix(C.wall, C.strong, 0.3)) }
+  if (kind !== 'rest') { box(cx - 15, 18, 3, 3, C[SHIRTS[(p.shirt + 3) % 8]] ?? '#f2f3f6'); if (away && t % 16 < 10) box(cx - 14, 16 - (Math.floor(t / 4) % 2), 1, 1, mix(C.wall, C.strong, 0.3)) }
   if (p.h % 3 === 0) { box(cx + 12, 19, 3, 2, '#b5623c'); box(cx + 12, 17, 1, 2, '#57b873'); box(cx + 14, 16, 1, 3, '#57b873'); box(cx + 13, 17, 1, 2, '#3f9a5c') } else for (let i = 0; i < 2 + (p.h % 3); i++) box(cx + 11 + (i % 2), 20 - i, 4, 1, i % 2 ? '#d5d9e2' : '#ffffff')
   // The chair is behind the person, or in front when we see them from behind.
   const chair = () => drawChair(cx)
   if (!away) chair()
   const bob = kind === 'sleep' ? (t % 24 < 12 ? 1 : 0) : 0
-  const head = (away ? BACKS : FACES)[p.style], top = 26 - head.length + (BELOW[p.style] ?? 0) + bob + (away && t % 32 < 3 ? 1 : 0)
+  const head = away ? BACKS[p.style] : faceOf(p), top = 26 - head.length + (BELOW[p.style] ?? 0) + bob + (away && t % 32 < 3 ? 1 : 0)
   const sleeve = of.t, hand = of.s
   // Arms, as boxes: x, y, width, height, and what they are made of.
   const arms = []
@@ -187,9 +187,7 @@ function drawDesk(cx, a, kind, t) {
   stamp(head, cx - 5, top, of, { edge })
   if (kind === 'rest') {
     // A coffee, now that the work is done.
-    const sip = t % 48 < 8 ? 3 : 0
-    box(cx - 3, 28 - sip, 6, 5, edge); box(cx - 2, 29 - sip, 4, 3, '#f2f3f6'); box(cx - 2, 29 - sip, 4, 1, '#7a4a2a')
-    if (!sip) box(cx - 1 + (Math.floor(t / 5) % 2), 26 - (Math.floor(t / 3) % 2), 1, 1, mix(C.wall, '#ffffff', 0.6))
+    drawCup(cx, 28 - (t % 48 < 8 ? 3 : 0), p, t)
   }
   if (kind === 'needs') bubble(cx - 19, 4, a.waitingFor && /permission|approv/i.test(a.waitingFor) ? '!' : '?', C.needs, t)
   if (kind === 'failed') bubble(cx - 19, 4, '!', C.red, t)
@@ -292,7 +290,7 @@ function build() {
     })
     return { id, name, cells }
   })
-  const key = JSON.stringify(next.map((r) => [r.id, r.cells.map(signOf)]))
+  const key = JSON.stringify([!!me, next.map((r) => [r.id, r.cells.map(signOf)])])
   if (key === build.key) next.forEach((r, i) => r.cells.forEach((c, n) => Object.assign(rooms[i].cells[n], c)))
   else {
     build.key = key
@@ -303,7 +301,7 @@ function build() {
       fill(room.desks, room.cells.map((c) => c.view))
       return room
     })
-    fill($('office'), rooms.map((r) => r.section))
+    fill($('office'), [...rooms.map((r) => r.section), ...(me ? [mineView()] : [])])
     sizes()
   }
   label()
@@ -350,6 +348,7 @@ function label() {
     if (c.view.className !== name) c.view.className = name
     c.view.firstChild.title = `${c.agent.name}\n${text}`
   }
+  mineLabel()
   const line = JSON.stringify([count, first?.id])
   if (line === label.last) return
   label.last = line
@@ -373,6 +372,7 @@ function sizes() {
     r.view.style.height = `${high * DOT}px`
     Object.assign(r.desks.style, { width: `${r.dots * DOT}px`, gridTemplateColumns: `repeat(${r.cols}, minmax(0, 1fr))`, gridAutoRows: `${(SCENE + NAMES) * DOT}px` })
   }
+  mineSizes()
   draw()
 }
 
@@ -401,18 +401,23 @@ function draw() {
         const kinds = Object.keys(WALLS), wall = WALLS[kinds[(h + i) % kinds.length]]
         if (c.subs) { wall(cx - 4, tick, h); drawBench(cx, c.subs, tick) } else {
           if (cw >= 41) wall(cx + 13, tick, h)
-          drawDesk(cx, c.agent, stateOf(c.agent), tick)
+          // They are with you, at the coffee or at the sport.
+          if (awayFromDesk(c.agent.id)) { drawTable(cx); screen(cx - 11, 4, 22, 12, c.agent, 'rest', tick); drawChair(cx) } else drawDesk(cx, c.agent, stateOf(c.agent), tick)
         }
       }
       g.restore()
     }
     if (cat.goal && cat.room === r.id) drawCat(tick)
   }
+  drawMine(tick)
 }
 
 // ---- Flat, or in 3D ----
 
 let how = 'flat', world = null, lost = 0
+/** What this page keeps: how the office looks, and who you are. Null until it is known. */
+let kept = null
+const keep = (more) => { if (!kept) return; kept = { ...kept, ...more }; claudus.save(kept).catch(() => {}) }
 const onto = (canvas, fn) => { g = canvas; fn() }
 /** The office in 3D draws everyone the way they look here. */
 const help = {
@@ -420,6 +425,8 @@ const help = {
   screen: (on, x, y, w, h, a, kind, t) => onto(on, () => screen(x, y, w, h, a, kind, t)),
   sky: (on, w, h, t) => onto(on, () => sky(1, 1, w - 2, h - 2, t)),
   bubble: (on, sign, color) => onto(on, () => bubble(0, 0, sign, color, 0)),
+  // You: how you look, or null while your chair is empty.
+  you: () => shownMe() && { ...asPerson(shownMe()), name: shownMe().name || 'You' }, CUPS, card: () => openCard(), perform, doesOf, due: () => !!pause.due,
   // The graphics card was taken away, for example when the computer slept. When it happens again soon, it stays flat.
   lost: () => { const again = Date.now() - lost < 60_000; lost = Date.now(); void show('flat').then(() => again || show('3d')) }
 }
@@ -446,22 +453,40 @@ async function show(next) {
   }
   build.key = ''
   build()
+  if (pause.on) perform(pause.on.does, Infinity)
 }
 $('how').onclick = (e) => {
   const next = e.target.dataset.how
   if (!next) return
+  if (draft) { draft = null; closeMaker() }
+  closeCard()
   void show(next)
-  claudus.save({ how: next }).catch(() => {})
+  keep({ how: next })
 }
 for (const b of $('how').children) b.setAttribute('aria-pressed', b.dataset.how === how)
 
 colors()
-claudus.load().then((kept) => show(kept?.how === '3d' ? '3d' : 'flat')).catch(() => {})
+$('me').onclick = () => ($('card').hidden ? openCard() : closeCard())
+$('create').onclick = () => openMaker()
+$('later').onclick = () => { keep({ asked: true }); hello() }
+function known(value) {
+  kept = value && typeof value === 'object' ? value : {}
+  me = kept.you ? dress(kept.you) : null
+  if (me) people.set('you', asPerson(me))
+  hello()
+}
+claudus.load().then((value) => { known(value); refreshMe(); return show(kept.how === '3d' ? '3d' : 'flat') }).then(() => { if (how === 'flat' && pause.on) perform(pause.on.does, Infinity) }).catch(() => {})
+// From another window. How this one looks stays as it is.
+claudus.on('saved', (value) => { if (kept && !draft && JSON.stringify(value?.you) !== JSON.stringify(kept.you)) { known(value); refreshMe() } }).catch(() => {})
+claudus.on('breaks', breakIs).catch(() => {})
 claudus.on('agents', (all) => {
   agents = all.filter((a) => a.group !== 'ended')
   for (const a of agents) {
     const now = `${a.group} ${a.unread} ${a.failed}`
-    if (states.get(a.id) !== now) { states.set(a.id, now); since.set(a.id, Date.now()) }
+    if (states.get(a.id) === now) continue
+    if (how === 'flat' && /^working/.test(states.get(a.id) ?? '') && a.group === 'ready' && !a.failed) flatCoffee(a)
+    states.set(a.id, now)
+    since.set(a.id, Date.now())
   }
   build()
 }).catch((e) => { $('count').textContent = e.message })

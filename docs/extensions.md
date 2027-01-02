@@ -178,10 +178,13 @@ Every call returns a promise. It fails with a clear message if something is not 
 | `claudus.openFile(path, { diff })` | `files` | Opens it in the editor. `diff: true` shows its changes. |
 | `claudus.type(text)` | `type` | Adds text to the message of the conversation on screen, without sending it |
 | `claudus.newAgent({ prompt, name, model, effort, permissionMode })` | `type` | Opens a new chat, filled in |
+| `claudus.breaks()` | `breaks` | `{ every, since, due, on, until, ideas }`. `every` is the reminder in minutes, 0 for none. `due` is the break that is suggested now and `on` the one that is going on, each `{ id, title, text, minutes, does }` or null. `since` and `until` are times in milliseconds. `ideas` lists all breaks there are. |
+| `claudus.takeBreak(id)`, `claudus.endBreak()` | `breaks` | Starts one of these breaks, without `id` the one that fits best now, and ends it |
+| `claudus.remindBreaks(minutes)` | `breaks` | Sets the reminder: 0, 25, 45, 50, 60 or 90 |
 | `claudus.openLink(url)` | `network` | Opens an https link in the browser |
 | `claudus.load()`, `claudus.save(value)` | none | Reads and keeps one JSON value for this extension, at most 1 MB. `load` gives `null` the first time. |
 | `claudus.toast(text)` | none | Shows a short message at the bottom |
-| `claudus.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`, and `saved`, when another page of your extension saved something. With `theme`, `fn` runs only when the theme changes. |
+| `claudus.on(event, fn)` | same as the call | Runs `fn` now and after each change. Events: `agents`, `changes`, `breaks`, and `saved`, when another page of your extension saved something. With `theme`, `fn` runs only when the theme changes. |
 
 A panel can't send a message or start an agent. The person always does that, so no extension can spend someone's plan or give Claude orders by itself.
 
@@ -195,6 +198,7 @@ People see these before they install:
 | `activity` | See what each agent is doing right now, and its subagents |
 | `files` | Read the files and changes of the folder on screen |
 | `type` | Write text for Claude, which you still send yourself |
+| `breaks` | See when it is time for a break, start one, and set the reminder |
 | `network` | Connect to the internet |
 
 Ask only for what you use. If a new version asks for more, it stays off until the person agrees.

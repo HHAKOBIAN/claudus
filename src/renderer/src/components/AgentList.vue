@@ -12,6 +12,7 @@ import { pathMenu } from '../paths'
 import { extensions } from '../settings'
 import { closePane, elsewhere, endChat, forgetFolder, groupIn, inProject, joined, listed, listOrder, openFolder, openSubagent, project, select, state, subsOf } from '../store'
 import { openWindow } from '../windows'
+import BreakCard from './BreakCard.vue'
 import Icon from './Icon.vue'
 
 const TITLES: Record<Bucket, string> = { needs: 'Needs you', working: 'Working', ready: 'Ready', ended: 'Ended' }
@@ -150,7 +151,7 @@ const about = (s: Session, b: Bucket): string => [
                 <span v-if="tagOf(s.account)" class="holder">{{ tagOf(s.account) }}</span><kbd v-if="holding && digit(s)">{{ digit(s) }}</kbd><span v-else-if="s.unread" class="age late" :aria-label="`${s.unread.failed ? 'Failed' : 'New answer'}, ${ago(s.unread.at)}`">{{ age(s.unread.at) }}</span><span v-else class="age dim">{{ age(s.startedAt) }}</span>
               </button>
               <button v-if="g.bucket === 'ready'" class="icon-btn act high" title="Mark as ended. The conversation is kept." :aria-label="`Mark ${displayName(s)} as ended`" @click="endChat(s)"><Icon name="check" /></button>
-              <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" />{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}<span v-if="atWork(subsOf(s))">, {{ atWork(subsOf(s)) }} working</span></button>
+              <button v-if="subsOf(s).length" class="subs" :aria-expanded="treeOpen(s)" @click="shownBy[keyOf(s)] = !treeOpen(s)"><Icon name="chevron" class="chev" :class="{ down: treeOpen(s) }" /><span class="ellipsis">{{ subsOf(s).length === 1 ? '1 subagent' : `${subsOf(s).length} subagents` }}{{ atWork(subsOf(s)) ? `, ${atWork(subsOf(s))} working` : '' }}</span></button>
               <ul v-if="subsOf(s).length && treeOpen(s)" class="tree" :aria-label="`Subagents of ${displayName(s)}`">
                 <li v-for="{ sub, depth } in tree(s).rows" :key="sub.id" :style="{ paddingLeft: `${depth * 13}px` }">
                   <button :class="{ on: state.selected === keyOf(s) && state.subagent === sub.id, done: !sub.working }" :title="[sub.name, sub.type, sub.working ? 'Working' : 'Finished'].filter(Boolean).join('\n')" @click="openSubagent(keyOf(s), sub.id)"><span class="dot" :class="sub.working ? 'working' : 'ready'" /><span class="ellipsis">{{ sub.name }}</span></button>
@@ -172,6 +173,7 @@ const about = (s: Session, b: Bucket): string => [
         <button class="main one dim" :title="tip('Open a folder', 'open-folder')" @click="act('open-folder')"><Icon name="plus" /><span>Open folder…</span></button>
       </section>
     </div>
+    <BreakCard />
     <footer>
       <button :title="tip('Extensions', 'extensions')" @click="act('extensions')"><Icon name="puzzle" />Extensions<span v-if="asks" class="count">{{ asks }}</span></button>
       <button :title="tip('Settings', 'settings')" @click="act('settings')"><Icon name="settings" />Settings</button>
@@ -219,9 +221,8 @@ h3.needs { color: var(--needs); }
 .age { font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
 .late { font-weight: 600; color: var(--green); }
 .needs ~ .late { color: var(--needs); }
-.subs { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 3px 24px; font-size: 12px; color: var(--dim); }
+.subs { display: flex; align-items: center; gap: 5px; max-width: 100%; height: 22px; padding: 0 8px 3px 24px; font-size: 12px; color: var(--dim); }
 .subs:hover { color: var(--text); }
-.subs span { margin-left: -5px; }
 .tree { margin-left: 29px; padding: 0 4px 5px 0; border-left: 1px solid var(--line); }
 .tree button { display: flex; align-items: center; gap: 7px; width: 100%; height: 23px; padding: 0 7px; border-radius: 6px; font-size: 12px; }
 .tree button:hover, .tree .on { background: var(--hover); color: var(--strong); }

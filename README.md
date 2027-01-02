@@ -67,6 +67,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - Links open in the browser you chose. The list shows which of your browsers has the Claude extension.
 - **Web pages open in a tab next to the chat**, if you want: right-click a link and choose **Open in a tab here**, click the globe next to the tabs, or choose Claudus as the browser for links. Your own site on localhost works too. You have back, forward, reload, an address bar and a search in the page, you stay signed in, and the tabs are there again after a restart. Select text on a page and add it to your message with a right click. [How this stays safe](#web-pages-in-claudus)
 - Click a command in an answer to copy or run it. You see all of it first, and can change it.
+- Commands, paths and links in Claude's questions work the same way, so you can run what it asks about before you answer.
 - Scripts can be copied, downloaded or run.
 - If your SSH settings (`~/.ssh/config`) have servers, you choose where it runs: on this computer or on one of them.
 - Click a path to copy it, show it in Finder, Explorer or your file manager, or open it here. In the lists of files, folders and chats, a right click does the same.
@@ -126,6 +127,8 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Your VS Code theme** comes along with one click, also from Cursor, Windsurf and VSCodium. Claudus finds the themes that are on your computer.
 - **Little office**, next to Files and Changes: every agent is a person at a desk, with a room for each project. Who needs you turns around and raises a hand, and the cat keeps company. Click someone to open the chat. One switch turns it off.
 - **The office in 3D**: subagents come in and sit down at the round table of their agent. The agent brings them their task, and they bring back what they found. Who needs you stands in front of your desk, and new answers lie on it. Drag to turn it, scroll to come closer, and make the panel large with ⌥⇧⌘E.
+- **Your own character in the office**: choose how you look and take your chair. An agent that brings you an answer has a coffee with you, until someone needs you. Click the floor to walk there, or the coffee machine, the sofa, the table tennis or the cat.
+- **A reminder to take a break**, if you want one: after 50 minutes at the screen, or 25, 45, 60 or 90. It suggests something that fits the time of the day, such as a stretch, a short walk or lunch, and your character does it too. Five minutes away from the keyboard count as a break. Claudus only asks the system how long ago you last used the keyboard or the mouse, and that stays on your computer.
 - Text size, defaults for new chats, and [extensions](docs/extensions.md): commands, chat templates, themes and panels. Install them from a link, make your own, or let Claude build one. From a theme or a panel, one click leads to the page of its extension, with its settings.
 
 | Action | macOS | Linux and Windows |
@@ -159,6 +162,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Back, forward | ⌘[, ⌘] | Alt+←, Alt+→ |
 | Little office | ⌥⇧⌘D | Alt+Shift+D |
 | Make the panel of an extension large, or small again | ⌥⇧⌘E | Alt+Z |
+| Take a break, or end it | ⌥⌘B | Alt+Shift+K |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |
 | Next part of the window | F6 | F6 |
@@ -238,7 +242,7 @@ On Linux, `npm install` compiles the terminal module, so it also needs Python, m
 
 Electron, Vue, Monaco, xterm.js, node-pty and three.js.
 
-- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), and installs updates (`updates.ts`). Web pages in tabs are views of their own, with their own storage and no preload script (`web.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
+- `src/main`: runs `claude`, git and terminals, keeps the windows (`windows.ts`), knows the folder of each Claude account (`accounts.ts`), writes down speech (`speech.ts`), knows when it is time for a break (`breaks.ts`), and installs updates (`updates.ts`). Web pages in tabs are views of their own, with their own storage and no preload script (`web.ts`). All conversations are read for the search and the usage in a thread of its own (`archive.worker.ts`). How each kind of project is started is in `src/shared/stacks.ts`. File access is limited to folders of your agents and folders you open (`roots.ts`). Extension panels are served with rules that match their permissions (`extensions.ts`).
 - `src/preload`: the only calls the interface can make.
 - `src/renderer`: the interface. `chat.ts` sends messages, `actions.ts` does what a shortcut or a menu item asks for, `video.ts` and `sound.ts` read videos, `bridge.ts` answers extension panels.
 - `src/shared`: everything that needs no window, such as reading conversations, git status and extension files. `shortcuts.ts` has every shortcut with its usual keys.

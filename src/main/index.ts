@@ -13,6 +13,7 @@ import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
 import * as accounts from './accounts'
 import * as archive from './archive'
+import * as breaks from './breaks'
 import * as browsers from './browsers'
 import * as catalog from './catalog'
 import * as claude from './claude'
@@ -173,8 +174,14 @@ handleIn('settings:set', (w, change: Partial<Settings>) => {
   windows.sendOthers(w, 'settings', all)
   if (change.updates) void updates.check()
   if (change.keys) menu()
+  if (change.breaks !== undefined) breaks.restart()
   return all
 })
+handle('breaks:get', () => breaks.now())
+handle('breaks:take', (id: string) => breaks.take(id))
+handle('breaks:end', () => breaks.end())
+handle('breaks:later', () => breaks.later())
+handle('breaks:other', () => breaks.other())
 handle('updates:get', () => updates.get())
 handle('updates:check', () => updates.check())
 handle('updates:download', () => updates.download())
@@ -438,6 +445,8 @@ function menu(): void {
         item('Forward', 'web-forward'),
         item('Load the Web Page Again', 'web-reload'),
         line,
+        item('Take a Break', 'break'),
+        line,
         item('Light or Dark', 'theme'),
         item('Larger Text', 'text-larger'),
         item('Smaller Text', 'text-smaller'),
@@ -523,6 +532,13 @@ if (first) void app.whenReady().then(() => {
   claude.watchStats((all) => windows.sendAll('stats', all))
   extensions.start((all) => windows.sendAll('extensions', all))
   speech.start((s) => windows.sendAll('speech', s))
+  // In a window in front of you there is a card about it.
+  breaks.start((b) => windows.sendAll('breaks', b), (title, body) => {
+    if (!Notification.isSupported() || windows.all().some((w) => w.win.isFocused())) return
+    const n = new Notification({ title, body })
+    n.on('click', () => { const w = windows.last(); if (w) windows.show(w) })
+    n.show()
+  })
   void catalog.refresh().catch(() => {})
   updates.start((u) => {
     if (leaving && u.phase !== 'restarting') {
@@ -555,6 +571,7 @@ app.on('will-quit', (e) => {
   // Whoever starts it again now gets a new one, and not this one that ends.
   app.releaseSingleInstanceLock()
   speech.hush(() => true)
+  breaks.stop()
   code.close()
   if (hurry || !pty.anyOpen()) return
   e.preventDefault()

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Accounts } from '../shared/accounts'
 import type { Excerpt, Results } from '../shared/archive'
+import type { Breaks } from '../shared/breaks'
 import type { Browser, BrowserId } from '../shared/browsers'
 import type { Added, Found, Part } from '../shared/catalog'
 import type { ChatUpdate } from '../shared/chat'
@@ -75,6 +76,13 @@ const api = {
   forgetFolder: (path: string) => call<void>('folders:forget', path),
   settings: () => call<Settings>('settings:get'),
   setSettings: (change: Partial<Settings>) => call<Settings>('settings:set', change),
+  breaks: () => call<Breaks>('breaks:get'),
+  /** Starts a break, the suggested one if id is empty. */
+  breakTake: (id: string) => call<void>('breaks:take', id),
+  breakEnd: () => call<void>('breaks:end'),
+  breakLater: () => call<void>('breaks:later'),
+  /** Suggests something else. */
+  breakOther: () => call<void>('breaks:other'),
   extensions: () => call<ExtensionInfo[]>('ext:list'),
   extExamples: () => call<Manifest[]>('ext:examples'),
   extPrepare: (from: InstallFrom) => call<Preview | null>('ext:prepare', from),
@@ -190,6 +198,7 @@ const api = {
   /** One was added, renamed or taken off the list, or a project was used with another one. */
   onAccounts: (fn: (all: Accounts) => void) => on('accounts', fn),
   onSettings: (fn: (all: Settings) => void) => on('settings', fn),
+  onBreaks: (fn: (b: Breaks) => void) => on('breaks', fn),
   /** Another window said whether the tools of a project may run. */
   onAllowed: (fn: () => void) => on('code:allowed', fn),
   onFolders: (fn: (all: string[]) => void) => on('folders', fn),

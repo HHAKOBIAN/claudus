@@ -1,3 +1,4 @@
+import { EVERY } from './breaks'
 import { BROWSERS, type BrowserChoice } from './browsers'
 import { isModel } from './models'
 import { cleanKeys } from './shortcuts'
@@ -35,6 +36,8 @@ export interface Settings {
   notify: boolean
   /** The same when one has finished after a while, or failed. */
   finished: boolean
+  /** Minutes of work until a break is suggested. 0: never. */
+  breaks: number
   /** Window color of the last theme, so the next start doesn't flash another one. */
   background: string
   files: Place
@@ -98,7 +101,7 @@ export interface Settings {
 
 export const CODE_SIZES = { min: 10, max: 20 }
 export const DEFAULTS: Settings = {
-  theme: 'dark', codeSize: 13, notify: true, finished: true, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
+  theme: 'dark', codeSize: 13, notify: true, finished: true, breaks: 0, background: '#0c0d0f', files: 'tab', markdown: 'formatted', openIn: 'ask', only: false, browser: '',
   detail: 'steps', reasoning: false, edits: false, output: false, tasks: true, times: false, follow: true, enterSends: true,
   model: '', effort: '', permissionMode: '', remote: true, speech: 'ask', languages: [], speechModel: '', choices: true, subagents: true, updates: true,
   formatOnSave: false, problems: true, brackets: true, sticky: true, map: false, todos: true, blame: true, keys: {}, guided: false
@@ -127,6 +130,7 @@ export function cleanSettings(value: unknown): Settings {
     detail: one(v.detail, ['final', 'steps', 'all'], DEFAULTS.detail),
     // Who wants no notifications gets no new kind of them.
     finished: typeof v.finished === 'boolean' ? v.finished : yes('notify'),
+    breaks: EVERY.includes(v.breaks as number) ? (v.breaks as number) : DEFAULTS.breaks,
     only: yes('only'), notify: yes('notify'), reasoning: yes('reasoning'), edits: yes('edits'), output: yes('output'), tasks: yes('tasks'), times: yes('times'),
     follow: yes('follow'), enterSends: yes('enterSends'), remote: yes('remote'), choices: yes('choices'), subagents: yes('subagents'), updates: yes('updates'), guided: yes('guided'),
     formatOnSave: yes('formatOnSave'), problems: yes('problems'), brackets: yes('brackets'), sticky: yes('sticky'), map: yes('map'), todos: yes('todos'), blame: yes('blame'),

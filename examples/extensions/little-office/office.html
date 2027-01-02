@@ -51,12 +51,48 @@
       .helpers button { padding: 0; }
       .helpers button:hover { background: color-mix(in srgb, var(--strong) 10%, transparent); }
       .bench p { margin: 0; padding: 0 5px 5px; text-align: center; }
+      #me { min-height: 0; max-width: 90px; margin-top: 2px; padding: 1px 8px; font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #ask, #card, #maker { margin: 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--raised); }
+      #ask { position: sticky; bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; z-index: 3; }
+      #ask p { flex: 1 1 160px; margin: 0; }
+      #ask button { padding: 3px 9px; font-size: 12px; }
+      .in3d #ask { position: static; margin-bottom: 8px; }
+      #card { position: fixed; right: 0; top: 34px; z-index: 4; width: min(300px, calc(100% - 16px)); box-shadow: 0 8px 30px #0006; }
+      #card h2 { padding: 0 24px 6px 0; }
+      .x { position: absolute; right: 6px; top: 6px; min-height: 24px; padding: 0 7px; background: none; color: var(--dim); }
+      .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+      .acts button { padding: 4px 10px; }
+      .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--dim); }
+      .line select { width: auto; padding: 3px 6px; }
+      /* Under the office, so that you see yourself meanwhile. */
+      #maker { position: sticky; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 10px; max-height: min(66vh, 420px); overflow-y: auto; }
+      .in3d #maker { position: static; flex: none; margin-bottom: 8px; max-height: 56vh; }
+      .who { display: flex; align-items: center; gap: 12px; }
+      .who div { display: flex; flex-wrap: wrap; flex: 1; gap: 6px; }
+      .who input { flex: 0 1 220px; min-width: 110px; }
+      .who button { flex: none; }
+      #preview { position: static; flex: none; width: 72px; height: 90px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 70%, var(--raised)); }
+      .in3d #preview { display: none; }
+      .parts { display: flex; flex-wrap: wrap; gap: 9px 26px; }
+      .part > span { display: block; margin-bottom: 4px; font-size: 11px; color: var(--dim); }
+      .row { display: flex; flex-wrap: wrap; gap: 5px; }
+      .row button { min-height: 26px; padding: 2px 9px; font-size: 12px; }
+      .row .dot { width: 24px; min-height: 24px; padding: 0; border-radius: 50%; background: var(--c); border: 1px solid color-mix(in srgb, var(--strong) 25%, transparent); }
+      .row .pic { padding: 2px 3px; line-height: 0; }
+      .pic canvas { position: static; width: 36px; height: 39px; }
+      .row [aria-pressed='true'] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--accent); }
+      .foot { position: sticky; bottom: -10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -12px -10px; padding: 9px 12px 10px; border-top: 1px solid var(--line); background: var(--raised); }
+      .foot label { display: flex; align-items: center; gap: 7px; flex: 1 1 100%; font-size: 12px; }
+      .gap { flex: 1; }
+      .thing { opacity: 0; pointer-events: none !important; }
+      .tags .thing:focus-visible, .tags .thing.over { opacity: 1; }
       #empty { margin: 0; padding: 8px 16px; text-align: center; color: var(--dim); }
     </style>
   </head>
   <body>
     <header>
       <div id="count" aria-live="polite"></div>
+      <button id="me" hidden>You</button>
       <div id="how" role="group" aria-label="How the office looks">
         <button data-how="flat">Flat</button><button data-how="3d">3D</button>
       </div>
@@ -64,7 +100,14 @@
     <main id="office"></main>
     <main id="world" hidden></main>
     <p id="empty" hidden>Nobody is here yet. Start a chat, and someone sits down at this desk.</p>
+    <section id="card" hidden aria-label="You"></section>
+    <section id="ask" hidden aria-label="Your chair">
+      <p>Your chair is still empty.</p>
+      <button id="later">Not now</button><button id="create" class="primary">Create your character</button>
+    </section>
+    <section id="maker" hidden aria-label="Your character"></section>
     <script src="people.js"></script>
+    <script src="you.js"></script>
     <script src="office.js"></script>
   </body>
 </html>

@@ -115,6 +115,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['text-larger', 'Larger text', 'Alt+Cmd+=', 'Alt+='],
     ['text-smaller', 'Smaller text', 'Alt+Cmd+-', 'Alt+-'],
     ['theme', 'Light or dark', 'Alt+Cmd+L', 'Alt+Shift+T'],
+    ['break', 'Take a break, or end it', 'Alt+Cmd+B', 'Alt+Shift+K'],
     ['settings', 'Settings', 'Cmd+,', 'Ctrl+Shift+,'],
     ['shortcuts', 'Shortcuts', 'Alt+Cmd+,', 'Alt+,'],
     ['extensions', 'Extensions', 'Shift+Cmd+X', 'Ctrl+Shift+X'],

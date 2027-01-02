@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { CATALOG, PARTS, type CatalogItem, type PartId } from '../../../shared/catalog'
+import { USUAL } from '../../../shared/breaks'
 import { CODE_SIZES } from '../../../shared/settings'
 import { installCommand } from '../../../shared/setup'
 import { megabytes, speechModel } from '../../../shared/speech'
@@ -175,6 +176,7 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
             <h3 id="ask">When a new chat asks you first</h3>
             <div class="list" role="radiogroup" aria-labelledby="ask"><button v-for="m in MODES" :key="m.key" role="radio" :aria-checked="settings.permissionMode === m.key" @click="change({ permissionMode: m.key })"><i /><strong>{{ m.name }}</strong><span class="dim">{{ m.about }}.</span></button></div>
             <label class="row"><span class="grow"><strong>Notify me</strong><span class="dim">When an agent needs an answer, has finished or failed, and Claudus is in the background.</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.notify" @change="change({ notify: on($event), finished: on($event) })" /></label>
+            <label class="row"><span class="grow"><strong>Remind me to take a break</strong><span class="dim">After {{ settings.breaks || USUAL }} minutes at the screen, with something to do that fits the time of the day.</span></span><input type="checkbox" class="switch" role="switch" :checked="!!settings.breaks" @change="change({ breaks: on($event) ? USUAL : 0 })" /></label>
             <label class="row"><span class="grow"><strong>Remote control</strong><span class="dim">{{ REMOTE }}</span></span><input type="checkbox" class="switch" role="switch" :checked="settings.remote" @change="change({ remote: on($event) })" /></label>
           </template>
 

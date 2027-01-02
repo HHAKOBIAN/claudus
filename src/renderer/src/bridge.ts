@@ -1,11 +1,13 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { EVERY, IDEAS, ideaOf } from '../../shared/breaks'
 import type { ExtensionInfo, Permission } from '../../shared/extensions'
 import { displayName, keyOf } from '../../shared/sessions'
 import { cssVars } from '../../shared/theme'
 import { EFFORTS, MODELS, PERMISSION_MODES } from '../../shared/types'
+import { breaks } from './breaks'
 import { newChat } from './chat'
 import { openFile } from './docs'
-import { theme } from './settings'
+import { change, theme } from './settings'
 import { toConversation } from './mention'
 import { groupIn, listed, openSubagent, root, select, state, subsOf, toast } from './store'
 
@@ -80,6 +82,16 @@ function methodsFor(ext: ExtensionInfo, name: string, me: object): Map<string, M
         return window.api.openLink(link)
       }
     },
+    breaks: { needs: 'breaks', run: () => ({ ...breaks.value, ideas: IDEAS.map(({ hours: _, ...i }) => i) }) },
+    takeBreak: { needs: 'breaks', run: (id) => window.api.breakTake(typeof id === 'string' && ideaOf(id) ? id : '') },
+    endBreak: { needs: 'breaks', run: () => window.api.breakEnd() },
+    remindBreaks: {
+      needs: 'breaks',
+      run: async (minutes) => {
+        if (!EVERY.includes(minutes as number)) throw new Error(`The minutes must be one of ${EVERY.join(', ')}`)
+        await change({ breaks: minutes as number })
+      }
+    },
     load: { run: () => window.api.extLoad(ext.id) },
     /** The same, for a page that wants to know when it changes. */
     saved: { run: () => window.api.extLoad(ext.id) },
@@ -103,7 +115,7 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
   async function answer(method: string, args: unknown[]): Promise<unknown> {
     const event = method === 'watch' ? String(args[0]) : ''
     const m = methods.get(event || method)
-    if (!m || (event && !['agents', 'changes', 'saved'].includes(event))) throw new Error(`Claudus has no "${event || method}"`)
+    if (!m || (event && !['agents', 'changes', 'breaks', 'saved'].includes(event))) throw new Error(`Claudus has no "${event || method}"`)
     if (m.needs && !manifest.permissions.includes(m.needs)) throw new Error(`Add "${m.needs}" to "permissions" in claudus.json to use this`)
     if (!event) return m.run(...args)
     watched.add(event)
@@ -125,6 +137,7 @@ export function connect(frame: Ref<HTMLIFrameElement | undefined>, ext: Extensio
   const full = manifest.permissions.includes('activity')
   watch(() => JSON.stringify(agents(full)), () => { if (watched.has('agents')) post({ event: 'agents', data: agents(full) }) })
   watch([root, () => state.git], () => { if (watched.has('changes')) post({ event: 'changes', data: changes() }) })
+  watch(breaks, async () => { if (watched.has('breaks')) post({ event: 'breaks', data: await methods.get('breaks')!.run() }) })
   // It has to know before it is hidden, so that it doesn't take what happens to it then for the wish of the person.
   watch(shown, (data) => post({ event: 'shown', data }), { flush: 'sync' })
   watch(theme, (t) => post({ event: 'theme', data: { type: t.type, vars: cssVars(t) } }))

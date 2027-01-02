@@ -4,6 +4,7 @@ import { byValue, LEVELS, levelName, PLANNER } from '../../shared/models'
 import { bucketOf, canAttach } from '../../shared/sessions'
 import { account } from './account'
 import { several } from './accounts'
+import { toggleBreak } from './breaks'
 import { blank, canRemote, chatting, composer, interrupt, newChat, options, pick, running as runs, setRemote, showTerminal, tune, working, type Tune } from './chat'
 import { askToFix, fixProblems, flip, format, nextProblem, quickFix } from './code'
 import { canSend, runCommand } from './commands'
@@ -218,6 +219,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   'text-larger': () => resizeCode(1),
   'text-smaller': () => resizeCode(-1),
   theme: () => change({ theme: otherTheme() }),
+  break: toggleBreak,
   settings: () => openSettings(),
   shortcuts: () => openSettings('shortcuts'),
   extensions: show('extensions'),
@@ -226,7 +228,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   help: show('help')
 }
 /** They change nothing that a window on top is about. */
-const ANYWHERE = new Set(['new-window', 'close-window', 'text-larger', 'text-smaller', 'theme', 'save'])
+const ANYWHERE = new Set(['new-window', 'close-window', 'text-larger', 'text-smaller', 'theme', 'break', 'save'])
 
 /** The part behind the name of its kind: a model, a command, or something of an extension. */
 function other(id: string): unknown {

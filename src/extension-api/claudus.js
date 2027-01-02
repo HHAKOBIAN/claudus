@@ -55,10 +55,14 @@
     type: (text) => call('type', text),
     newAgent: (agent) => call('newAgent', agent),
     openLink: (url) => call('openLink', url),
+    breaks: () => call('breaks'),
+    takeBreak: (id) => call('takeBreak', ...(id === undefined ? [] : [id])),
+    endBreak: () => call('endBreak'),
+    remindBreaks: (minutes) => call('remindBreaks', minutes),
     load: () => call('load'),
     save: (value) => call('save', value),
     toast: (text) => call('toast', text),
-    /** Runs fn now and after every change. Events: 'agents', 'changes', 'saved' (by another page of this extension), 'theme'. */
+    /** Runs fn now and after every change. Events: 'agents', 'changes', 'breaks', 'saved' (by another page of this extension), 'theme'. */
     on(event, fn) {
       const first = !listeners.has(event)
       if (first) listeners.set(event, new Set())

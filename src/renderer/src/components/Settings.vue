@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AWAY, EVERY } from '../../../shared/breaks'
 import { CODE_SIZES, OPEN_IN, type OpenIn } from '../../../shared/settings'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { byValue, LEVELS, levelName, PLANNER } from '../../../shared/models'
@@ -84,6 +85,10 @@ const MODES = { '': 'Default', manual: 'Manual', acceptEdits: 'Accept edits', pl
           <label class="field">
             <span><strong>Notify me when an agent has finished</strong><span class="dim block">After more than a minute of work, or when it failed. Its window is in the background.</span></span>
             <input type="checkbox" class="switch" role="switch" :checked="settings.finished" @change="change({ finished: on($event) })" />
+          </label>
+          <label class="field">
+            <span><strong>Remind me to take a break</strong><span class="dim block">After this long at the screen, with something to do that fits the time of the day. {{ AWAY / 60000 }} minutes away count as a break. Health advice for work at a screen is 5 to 10 minutes after 50 to 60 minutes.</span></span>
+            <select :value="settings.breaks" @change="change({ breaks: +value($event) })"><option v-for="m in EVERY" :key="m" :value="m">{{ m ? `After ${m} minutes` : 'Never' }}</option></select>
           </label>
           <label class="field">
             <span><strong>Open a folder</strong><span class="dim block">When this window has a project already. Each project can have a window of its own, and Claudus opens them all again at the next start.</span></span>

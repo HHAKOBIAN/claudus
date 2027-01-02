@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   activity: 'See what each agent is doing right now, and its subagents',
   files: 'Read the files and changes of the folder on screen',
   type: 'Write text for Claude, which you still send yourself',
+  breaks: 'See when it is time for a break, start one, and set the reminder',
   network: 'Connect to the internet'
 } as const
 export type Permission = keyof typeof PERMISSIONS
