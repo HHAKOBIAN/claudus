@@ -3,9 +3,10 @@
  * The format is not a stable interface, so anything unknown is skipped, and the terminal view is always there.
  */
 import { withoutTag } from './ask'
-import { parseContext, type ContextReport } from './context'
+import { mcp, parseContext, type ContextReport } from './context'
 import { isPageTool, pageIn, type PageRef } from './pages'
 import { stepsIn, worked, type Todo } from './progress'
+import { serviceById } from './services'
 import { clipsIn, type Clip } from './video'
 
 export interface ToolUse {
@@ -111,9 +112,12 @@ function describe(name: string, input: Obj): Pick<ToolUse, 'verb' | 'target' | '
     case 'AskUserQuestion': return { verb: 'Asked', target: str(obj((input.questions as unknown[] | undefined)?.[0]).question) }
   }
   if (isPageTool(name)) return { verb: input.slug ? 'Updated page' : 'Made page', target: str(input.title) || 'without a name' }
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
+  const its = mcp(name)
   const detail = JSON.stringify(input, null, 2)
-  return { verb: 'Used', target: mcp ? `${mcp[2]} (${mcp[1].replaceAll('_', ' ')})` : name, detail: detail === '{}' ? undefined : detail }
+  const from = its?.from.replace(' (claude.ai)', '') ?? ''
+  const step = its?.tool.replace(/[_-]+/g, ' ')
+  // Some begin each step with their own name.
+  return { verb: 'Used', target: step ? `${serviceById(from)?.name ?? from}: ${step.toLowerCase().startsWith(`${from} `) ? step.slice(from.length + 1) : step}` : name, detail: detail === '{}' ? undefined : detail }
 }
 
 function resultText(content: unknown): string {

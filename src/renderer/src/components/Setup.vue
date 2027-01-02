@@ -188,7 +188,7 @@ const on = (e: Event): boolean => (e.target as HTMLInputElement).checked
 
           <template v-else-if="step === 'tools'">
             <h2 ref="title" tabindex="-1">Give Claude more to work with</h2>
-            <p class="dim">All of them were looked at before they got in this list. They work in every chat you start from now on, and you can remove them under Extensions.</p>
+            <p class="dim">All of them were looked at before they got in this list. They work in every chat you start from now on, and you can remove them under Extensions. Gmail, Stripe and other services connect there too, with one click.</p>
             <p v-if="!installed" class="bad">These need Claude Code. <button class="link" @click="go(0)">Install it first</button></p>
             <ul class="tools">
               <li v-for="c in tools" :key="c.id" class="row">

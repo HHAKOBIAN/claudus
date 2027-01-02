@@ -116,6 +116,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 - **Tune up** gathers the checks that make Claude Code cheaper and better, such as `/doctor prompt-audit`, `/context` and `/skill-doctor`.
 
 **More for Claude to work with**
+- **Connect your services with one click**: Gmail, Google Calendar, Google Drive, Slack, Stripe, Notion, Linear, Jira and Confluence, Sentry, Figma, Vercel, Supabase, Cloudflare, Airtable and Todoist. Press **Connect** under **Extensions**, **Services**, sign in on the page that opens, and Claude can use it in every new chat. You see what Claude can do there, with examples to start from. Others work with their address. [How your sign-in stays safe](docs/catalog.md#services)
 - **Extensions** offers tools and skills for Claude, each with examples to start from: a browser to try out your site (Playwright), speed and errors of a page (Chrome DevTools), current documentation (Context7), and skills by Anthropic. You see what each one runs and sends before you add it. What you have already is marked with where it comes from, such as your claude.ai account or another plugin. [How they are chosen](docs/catalog.md)
 - It also shows which programs are missing on your computer, such as Node.js, and lets Claude install them if you want.
 
@@ -162,6 +163,7 @@ Versions before 0.1.3 can't do this yet. Install the newest one over them, your 
 | Back, forward | ⌘[, ⌘] | Alt+←, Alt+→ |
 | Little office | ⌥⇧⌘D | Alt+Shift+D |
 | Make the panel of an extension large, or small again | ⌥⇧⌘E | Alt+Z |
+| Connect a service | ⌥⌘S | Alt+S |
 | Take a break, or end it | ⌥⌘B | Alt+Shift+K |
 | Terminal | Ctrl+` | Ctrl+` |
 | Run the project | ⌘R | Ctrl+Shift+R |

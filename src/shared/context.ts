@@ -35,7 +35,7 @@ const PARTS: Record<string, [ContextGroup, string]> = {
 const amount = (n: string, unit = ''): number => Math.round(Number(n) * ({ k: 1e3, m: 1e6 }[unit.toLowerCase()] ?? 1))
 
 /** "mcp__claude_ai_Figma__use_figma" is a tool of Figma that comes with the claude.ai account. */
-function mcp(name: string): { from: string; tool: string } | undefined {
+export function mcp(name: string): { from: string; tool: string } | undefined {
   const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? []
   if (!server) return undefined
   const [, account] = /^claude_ai_(.+)$/.exec(server) ?? []

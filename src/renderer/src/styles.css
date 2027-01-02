@@ -26,6 +26,8 @@ ul, blockquote, ol, dl, dd { list-style: none; margin: 0; padding: 0; }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--strong)); }
 .btn.quiet { background: none; color: var(--dim); padding: 0 9px; }
 .btn.quiet:hover:not(:disabled), .btn.quiet.on { background: var(--hover); color: var(--strong); }
+.btn.danger { background: var(--red); color: var(--panel); }
+.btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 88%, var(--strong)); }
 .btn:disabled { opacity: .5; }
 .icon-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--dim); flex: none; }
 .icon-btn:hover { background: var(--hover); color: var(--strong); }

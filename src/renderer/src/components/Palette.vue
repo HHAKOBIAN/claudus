@@ -54,6 +54,7 @@ const app = computed<Item[]>(() => {
     ['large', state.large ? 'Make the panel small again' : 'Make the panel large', 'Over the chat, until you open something there', state.showFiles && state.sideTab.startsWith('ext:')],
     ['terminal', 'Terminal', 'Show or hide the terminal of this folder', !!root.value],
     ['extensions', 'Extensions', 'Tools and skills for Claude, themes, panels'],
+    ['services', 'Connect a service', 'Gmail, Google Calendar, Stripe, Notion and others'],
     ['settings', 'Settings', 'Theme, text size, shortcuts, notifications'],
     ['break', breaks.value.on ? 'End the break' : 'Take a break', breaks.value.on?.title ?? 'With something to do that fits the time of the day'],
     ['updates', 'Check for updates', `Claudus ${update.current}`],

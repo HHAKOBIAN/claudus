@@ -358,6 +358,40 @@ else if (command === 'plugin') {
   } else if (what === 'uninstall') done(has.all.filter((p) => p.id !== id))
   else done(has.all.map((p) => (p.id === id ? { ...p, enabled: what === 'enable' } : p)))
 }
+else if (command === 'mcp') {
+  // Services on the internet: same words as the real one. A test says in mcp.json which there are, and in "browser" how a sign-in ends.
+  const [, what, ...rest] = args
+  const all = existsSync(at('mcp.json')) ? read('mcp.json') : []
+  const WORDS = { connected: '✔ Connected', 'sign-in': '! Needs authentication', failed: '✘ Failed to connect' }
+  const fail = (why) => { console.error(why); process.exit(1) }
+  log({ mcp: args.slice(1) })
+  if (existsSync(at('old'))) fail(`error: unknown command '${what}'`)
+  if (what === 'list') console.log(['Checking MCP server health…', '', ...all.map((s) => `${s.name}: ${s.url}${s.name.startsWith('claude.ai ') || !/^http/.test(s.url) ? '' : ' (HTTP)'} - ${WORDS[s.link] ?? s.link}`)].join('\n'))
+  else if (what === 'add') {
+    const [name, url] = rest.slice(-2)
+    if (all.some((s) => s.name === name)) fail(`MCP server ${name} already exists in user config`)
+    write('mcp.json', [...all, { name, url, link: url.includes('open') ? 'connected' : url.includes('gone') ? 'failed' : 'sign-in' }])
+    console.log(`Added HTTP MCP server ${name} with URL: ${url} to user config`)
+  } else {
+    const it = all.find((s) => s.name === rest[0])
+    if (!it) fail(`No MCP server found with name: "${rest[0]}".`)
+    const set = (link) => write('mcp.json', read('mcp.json').map((s) => (s === it || s.name === it.name ? { ...s, link } : s)))
+    if (what === 'get') console.log(`${it.name}:\n  Scope: User config (available in all your projects)\n  Status: ${WORDS[it.link]}\n  Type: http\n  URL: ${it.url}`)
+    else if (what === 'remove') write('mcp.json', all.filter((s) => s !== it))
+    else if (what === 'logout') set('sign-in')
+    else if (it.name.startsWith('claude.ai ')) console.log('Visit this URL to authorize:\n  https://claude.ai/api/organizations/me/mcp/start-auth/mcpsrv_1?product_surface=sdk-cli\n\nOnce authorized on claude.ai, the connector will be available the next time you start Claude Code.')
+    else if (!process.stdin.isTTY) fail(`Couldn't complete authentication for "${it.name}": this isn't an interactive terminal. Re-run in one`)
+    else {
+      const page = `https://${new URL(it.url).host}/authorize?response_type=code&client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-code-client-metadata&state=${'x'.repeat(300)}&redirect_uri=http%3A%2F%2Flocalhost%3A60886%2Fcallback`
+      process.stdout.write(`Starting authentication for "${it.name}"…\r\nVisit this URL to authorize:\r\n  \x1b]8;;${page}\x07\x1b[94m${page}\x1b[39m\x1b]8;;\x07\r\n\r\nWaiting for authorization… (^C to cancel)\r\n\x1b[1G\x1b[0JOr paste the redirect URL here: \x1b[33G`)
+      while (!existsSync(at('browser'))) await new Promise((r) => setTimeout(r, 50))
+      const yes = readFileSync(at('browser'), 'utf8') === 'yes'
+      if (yes) set('connected')
+      process.stdout.write(yes ? `\r\nAuthenticated with "${it.name}". Its tools are now available in Claude Code.\r\n` : `\x1b[0m\x1b[31m\x1b[31mCouldn't complete authentication for "${it.name}": OAuth error: access_denied\x1b[39m\x1b[0m\r\n\r\n`)
+      process.exit(yes ? 0 : 1)
+    }
+  }
+}
 else if (command === 'auth') {
   log({ auth: args.slice(1) })
   const base = { projectsDirectory: at('projects'), configDirectory: dir }

@@ -97,7 +97,5 @@ async function leave(close: () => void): Promise<void> {
 .leave { width: 290px; }
 .leave strong { color: var(--strong); font-weight: 600; }
 .row { display: flex; justify-content: flex-end; gap: 8px; padding: 8px; }
-.danger { background: var(--red); color: var(--panel); }
-.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 88%, var(--strong)); }
 @media (max-width: 1080px) { .chip :deep(.track) { display: none; } }
 </style>

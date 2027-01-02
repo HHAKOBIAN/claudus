@@ -11,15 +11,18 @@ import ExtensionPanel from './ExtensionPanel.vue'
 import Icon from './Icon.vue'
 import MakeExtension from './MakeExtension.vue'
 import Modal from './Modal.vue'
+import ServiceDetail from './ServiceDetail.vue'
+import Services from './Services.vue'
 import ToolDetail from './ToolDetail.vue'
 
-type Tab = 'find' | 'yours' | 'make'
+type Tab = 'find' | 'services' | 'yours' | 'make'
 /** The page of one thing, on top of the list it was opened from. */
-type Page = { kind: 'tool'; id: string } | { kind: 'ext'; id: string } | { kind: 'settings'; id: string } | { kind: 'preview'; preview: Preview }
-const tab = ref<Tab>(state.extension || extensions.value.some((e) => e.asks.length) ? 'yours' : 'find')
+type Page = { kind: 'tool'; id: string } | { kind: 'service'; id: string } | { kind: 'ext'; id: string } | { kind: 'settings'; id: string } | { kind: 'preview'; preview: Preview }
+const tab = ref<Tab>(state.toServices ? 'services' : state.extension || extensions.value.some((e) => e.asks.length) ? 'yours' : 'find')
 /** One can be asked for from elsewhere, such as from a theme or a panel it added. */
 const page = ref<Page | null>(extensions.value.some((e) => e.id === state.extension) ? { kind: 'ext', id: state.extension } : null)
 state.extension = ''
+state.toServices = false
 const pageEl = ref<HTMLElement>()
 const examples = ref<Manifest[]>([])
 void window.api.extExamples().then((m) => (examples.value = m), fail)
@@ -95,7 +98,7 @@ const prepare = (what: string, from: InstallFrom): Promise<boolean> => act(what,
 })
 async function install(): Promise<void> {
   const p = page.value
-  if (!p || p.kind === 'tool' || p.kind === 'settings') return
+  if (!p || p.kind === 'tool' || p.kind === 'service' || p.kind === 'settings') return
   let id = p.kind === 'ext' ? p.id : p.preview.manifest.id
   if (!(await act('install', async () => {
     const token = p.kind === 'ext' ? (await window.api.extPrepare({ kind: 'example', id: p.id }))!.token : p.preview.token
@@ -147,6 +150,7 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
         <div v-if="page" ref="pageEl" tabindex="-1" class="page">
           <button class="btn quiet back" @click="goBack"><Icon name="chevron" />{{ page.kind === 'settings' ? infoOf(page.id)?.manifest?.name : 'Back' }}</button>
           <ToolDetail v-if="page.kind === 'tool'" :id="page.id" :busy="busy" @add="addTool" @enable="turnTool" @remove="removeTool" @close="close" />
+          <ServiceDetail v-else-if="page.kind === 'service'" :id="page.id" @close="close" />
           <template v-else-if="page.kind === 'settings'">
             <div v-if="setUp" class="setup"><ExtensionPanel shown :key="setUp.rev" :ext="setUp" :panel="{ title: 'Settings', page: setUp.manifest.settings }" /></div>
             <p v-else class="dim">These settings are here while the extension is on.</p>
@@ -157,15 +161,16 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
         <template v-else>
           <div class="tabs" role="tablist">
             <button role="tab" :aria-selected="tab === 'find'" :class="{ on: tab === 'find' }" @click="go('find')">Discover</button>
+            <button role="tab" :aria-selected="tab === 'services'" :class="{ on: tab === 'services' }" @click="go('services')">Services</button>
             <button role="tab" :aria-selected="tab === 'yours'" :class="{ on: tab === 'yours' }" @click="go('yours')">Yours <span class="dim">{{ own.length + added.length }}</span></button>
             <button role="tab" :aria-selected="tab === 'make'" :class="{ on: tab === 'make' }" @click="go('make')">Make your own</button>
-            <AccountPick v-if="tab !== 'make'" :model-value="holder" class="whose" title="Tools and skills for Claude belong to one account" @update:model-value="loadTools" />
+            <AccountPick v-if="tab !== 'make'" :model-value="holder" class="whose" title="Tools, skills and services for Claude belong to one account" @update:model-value="loadTools" />
           </div>
 
           <div v-if="tab === 'find'" class="find">
             <p v-if="toolsError" class="error">{{ toolsError }}</p>
             <section v-for="g in groups" :key="g.title">
-              <h3>{{ g.title }}</h3><p class="dim">{{ g.about }}</p>
+              <h3>{{ g.title }}</h3><p class="dim">{{ g.about }}<template v-if="g.title.startsWith('Tools')"> For your mail, calendar or Stripe, see <button class="link" @click="go('services')">Services</button>.</template></p>
               <div class="cards"><button v-for="c in g.items" :key="c.id" class="card" @click="show({ kind: 'tool', id: c.id })"><span class="top"><strong>{{ c.name }}</strong><span v-if="got(c.id)" class="got"><Icon name="check" />{{ got(c.id)!.label }}</span></span><span>{{ c.about }}</span><small>{{ got(c.id)?.from || onlyHere(c.id) || c.maker }}</small></button></div>
             </section>
             <section>
@@ -183,6 +188,8 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
             <p class="dim more">Claude Code's own list has hundreds more, from many makers. Claudus has not looked at those. Send <span class="mono">/plugin</span> on Claude Code's own screen to see them.</p>
             <p class="dim">ESLint, Prettier and other tools for code belong to your project. The <button class="link" @click="close(), openSettings('code')">settings</button> show which ones it has.</p>
           </div>
+
+          <Services v-else-if="tab === 'services'" @open="(id) => show({ kind: 'service', id })" />
 
           <div v-else-if="tab === 'yours'">
             <p v-if="!own.length && !added.length" class="dim none">Nothing added yet. <button class="link" @click="go('find')">See what there is</button></p>
@@ -212,7 +219,6 @@ const create = (name: string, kind: StarterKind, wish: string, close: () => void
 .detail header { display: flex; align-items: center; gap: 8px; }
 .ext .detail h3 { font-size: 17px; }
 .detail h4 + *, .detail p + .dim { margin-top: 3px; }
-.btn.danger { background: var(--red); color: var(--panel); }
 .detail .can { list-style: disc; padding-left: 18px; }
 .lack { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 9px; background: var(--needs-soft); }
 .lack svg { flex: none; color: var(--needs); }

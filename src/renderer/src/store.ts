@@ -97,6 +97,8 @@ export const state = reactive({
   findKeys: '',
   /** The extension whose page opens with the extensions. */
   extension: '',
+  /** The extensions open with the services. */
+  toServices: false,
   /** 'terminal' for agents the person wants to see as Claude Code draws them. */
   view: {} as Record<string, 'chat' | 'terminal'>,
   toast: null as { text: string; action?: { label: string; run: () => void } } | null
@@ -274,6 +276,11 @@ export function openSettings(tab: SettingsTab = state.settingsTab, find = ''): v
 /** The page of one extension: what it added, its settings, and how to turn it off. */
 export function openExtension(id: string): void {
   Object.assign(state, { extension: id, overlay: 'extensions' })
+}
+
+/** Gmail, Stripe and others that Claude can use. */
+export function openServices(): void {
+  Object.assign(state, { toServices: true, overlay: 'extensions' })
 }
 
 export function openFolder(path: string): void {

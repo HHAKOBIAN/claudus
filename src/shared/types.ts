@@ -135,6 +135,8 @@ export type PtyRequest =
   | { kind: 'command'; root: string; runs: Snippet['runs']; text: string; server: string; account?: string }
   | { kind: 'claude'; root: string; what: 'session' | 'doctor'; account?: string }
   | { kind: 'login'; console: boolean; account?: string }
+  /** Signs in to a service on the internet (services.ts). name: what Claude Code calls it. */
+  | { kind: 'connect'; name: string; account?: string }
   /** Anthropic's own installer for Claude Code. */
   | { kind: 'install' }
   /** resume continues an earlier conversation. copy leaves the original alone, because it is open elsewhere. */

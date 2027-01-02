@@ -17,7 +17,7 @@ import { inSight, openMenu } from './menus'
 import { models } from './models'
 import { act as runTask, menu as runMenu, stopUsual } from './run'
 import { change, inBrowser, otherTheme, resizeCode, running, settings } from './settings'
-import { activePane, checkRepo, endChat, focusPane, listOrder, newShell, nextWaiting, openSettings, project, reviewChanges, select, selected, state, toast, toggleTerminal, type Overlay } from './store'
+import { activePane, checkRepo, endChat, focusPane, listOrder, newShell, nextWaiting, openServices, openSettings, project, reviewChanges, select, selected, state, toast, toggleTerminal, type Overlay } from './store'
 import { checkUpdates } from './updates'
 import { addAddress, bar, focusPage, isWeb, newTab, onPage, onScreen, step } from './web'
 import { openProject, openWindow } from './windows'
@@ -223,6 +223,7 @@ const ACTIONS: Record<string, (n: number) => unknown> = {
   settings: () => openSettings(),
   shortcuts: () => openSettings('shortcuts'),
   extensions: show('extensions'),
+  services: openServices,
   updates: checkUpdates,
   setup: show('setup'),
   help: show('help')

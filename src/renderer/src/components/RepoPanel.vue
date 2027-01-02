@@ -105,7 +105,6 @@ header { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px;
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 0 3px; }
 .acts small { width: 100%; }
 .acts .btn { height: 24px; padding: 0 9px; font-size: 12px; }
-.danger { background: var(--red); color: var(--panel); }
 .link { margin-left: 8px; color: var(--accent); }
 .link:disabled { color: var(--dim); }
 .row small { display: block; font-size: 12px; color: var(--dim); }

@@ -5,7 +5,7 @@ import { dispatchedId } from '../shared/sessions'
 import { installCommand } from '../shared/setup'
 import { homedir } from 'node:os'
 import { envOf } from './accounts'
-import { agentSettings } from './claude'
+import { agentSettings, ownDir } from './claude'
 import { claudePath, shellEnv } from './env'
 import { commandOf } from './project'
 import { checkRoot } from './roots'
@@ -114,6 +114,10 @@ async function commandFor(req: PtyRequest): Promise<{ file: string; args: string
       return { file: await claudePath(), args: ['--settings', await agentSettings(req, req.account), `--append-system-prompt=${told(settings(), req.ultracode)}`, ...dispatchArgs(req, req.resume)], cwd: checkRoot(req.root) }
     case 'login':
       return { file: await claudePath(), args: ['auth', 'login', ...(req.console ? ['--console'] : [])], cwd: homedir() }
+    case 'connect':
+      // Without a terminal, Claude Code refuses to wait for the browser.
+      if (!req.name || req.name.startsWith('-')) throw new Error('Unknown service')
+      return { file: await claudePath(), args: ['mcp', 'login', req.name, '--no-browser'], cwd: ownDir() }
     case 'install': {
       const command = process.env.CLAUDUS_INSTALL ?? installCommand(process.platform)
       return process.platform === 'win32'

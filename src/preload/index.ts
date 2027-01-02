@@ -11,6 +11,7 @@ import type { Changed, Check, Checked, Helpers, ProjectTool } from '../shared/li
 import type { Branch, GitAct, RepoCheck, RepoStatus } from '../shared/repo'
 import type { Models } from '../shared/models'
 import type { Found as Path } from '../shared/paths'
+import type { Connection, Ending, Wanted } from '../shared/services'
 import type { Settings } from '../shared/settings'
 import type { Heard, Speech, SpeechModelId } from '../shared/speech'
 import type { Spend } from '../shared/spend'
@@ -104,6 +105,15 @@ const api = {
   toolsCopy: (from: string, to: string) => call<number>('tools:copy', from, to),
   toolEnable: (id: string, on: boolean, account: string) => call<void>('tools:enable', id, on, account),
   toolRemove: (id: string, account: string) => call<void>('tools:remove', id, account),
+  /** Services on the internet that Claude Code is connected to, such as Gmail. */
+  services: (account: string) => call<{ all: Connection[]; off: boolean }>('services:list', account),
+  /** Adds one and waits for the person to sign in with the browser. */
+  serviceConnect: (wanted: Wanted, account: string) => call<Ending>('services:connect', wanted, account),
+  serviceSignIn: (name: string, account: string) => call<Ending>('services:sign-in', name, account),
+  serviceCancel: () => call<void>('services:cancel'),
+  /** Opens the page to sign in once more. */
+  serviceAgain: () => call<void>('services:again'),
+  serviceDisconnect: (name: string, account: string) => call<void>('services:disconnect', name, account),
   stacks: (root: string, fresh: boolean) => call<Stack[]>('project:stacks', root, fresh),
   list: (root: string, path: string) => call<DirEntry[]>('files:list', root, path),
   read: (root: string, path: string) => call<FileContent>('files:read', root, path),

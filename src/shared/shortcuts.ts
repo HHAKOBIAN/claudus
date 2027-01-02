@@ -119,6 +119,7 @@ export const SHORTCUTS: Shortcut[] = [
     ['settings', 'Settings', 'Cmd+,', 'Ctrl+Shift+,'],
     ['shortcuts', 'Shortcuts', 'Alt+Cmd+,', 'Alt+,'],
     ['extensions', 'Extensions', 'Shift+Cmd+X', 'Ctrl+Shift+X'],
+    ['services', 'Connect a service, such as Gmail or Stripe', 'Alt+Cmd+S', 'Alt+S'],
     ['updates', 'Check for updates', 'Shift+Cmd+,', 'Alt+Shift+,'],
     ['setup', 'Setup guide', 'Alt+Cmd+/', 'Alt+/'],
     ['help', 'How Claudus works', 'Cmd+/', 'Ctrl+Shift+/', true]

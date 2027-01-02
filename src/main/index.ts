@@ -8,6 +8,7 @@ import { displayName, keyOf, needText, projectOf } from '../shared/sessions'
 import type { InstallFrom, StarterKind } from '../shared/extensions'
 import type { Settings } from '../shared/settings'
 import type { GitAct } from '../shared/repo'
+import type { Wanted } from '../shared/services'
 import { accelerator, assigned, SHORTCUTS } from '../shared/shortcuts'
 import type { SpeechModelId } from '../shared/speech'
 import type { DiffMode, PtyRequest, Session, SessionsUpdate } from '../shared/types'
@@ -28,6 +29,7 @@ import * as paths from './paths'
 import * as project from './project'
 import * as pty from './pty'
 import { allowRoot, checkRoot, isInside } from './roots'
+import * as services from './services'
 import * as sessions from './sessions'
 import * as settings from './settings'
 import * as snippets from './snippets'
@@ -228,6 +230,12 @@ handle('tools:add', (id: string, account: string) => catalog.add(id, account))
 handle('tools:copy', (from: string, to: string) => catalog.copy(from, to))
 handle('tools:enable', (id: string, on: boolean, account: string) => catalog.enable(id, on, account))
 handle('tools:remove', (id: string, account: string) => catalog.remove(id, account))
+handle('services:list', (account: string) => services.list(account))
+handleIn('services:connect', (w, wanted: Wanted, account: string) => services.connect(w.id, wanted, account))
+handleIn('services:sign-in', (w, name: string, account: string) => services.signIn(w.id, name, account))
+handleIn('services:cancel', (w) => services.cancel(w.id))
+handleIn('services:again', (w) => services.again(w.id))
+handle('services:disconnect', (name: string, account: string) => services.disconnect(name, account))
 handle('project:stacks', (root: string, fresh: boolean) => project.stacks(root, fresh))
 handle('files:list', files.list)
 handle('files:read', files.read)

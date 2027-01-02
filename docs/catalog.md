@@ -1,4 +1,4 @@
-# Tools and skills for Claude
+# Tools, skills and services for Claude
 
 **Extensions** in Claudus offers a short list of tools and skills for Claude Code. This page says how something gets on it and what "checked" means.
 
@@ -27,6 +27,29 @@ For a skill: every file was read from start to end, also the programs in it. (Fo
 For a tool: who makes it, what it starts, what it sends and where, which options turn that off, and that it works with Claude Code. Not every line of its code was read.
 
 This is a careful look, not a guarantee. The reading was done with Claude. A tool such as a browser shows Claude pages from the internet, and a page can contain text that tries to give Claude orders. Keep an eye on what Claude does, and don't let it work on pages you don't trust with anything it may not touch.
+
+## Services
+
+**Services** in Extensions connects Claude with what you use on the internet, with your own sign-in. Claude Code does the work: it connects, keeps the sign-in and uses the service. Claudus tells it which one, opens the page to sign in, and shows how it stands. You can do the same with `claude mcp` in a terminal, and what you connected there is in the list too.
+
+There are two ways, because of what the makers allow:
+
+| How | Which | Where the sign-in is kept |
+| :- | :- | :- |
+| Right from Claudus | Stripe, Notion, Linear, Jira and Confluence, Sentry, Figma, Vercel, Supabase, Cloudflare, Airtable, Todoist | On your computer, by Claude Code: on a Mac in the keychain, otherwise in its own folder |
+| On claude.ai | Gmail, Google Calendar, Google Drive, Slack | In your claude.ai account |
+
+Google and Slack only let in apps they know. Claude is one of them, so these are connected on claude.ai, and need a sign-in with a Claude account. With an API key they are not available.
+
+- **Claudus never sees your sign-in.** The page always opens in your browser, never in a tab of Claudus.
+- **Nothing is asked before you open Services.** Then Claude Code knocks at each service you have, to see whether it answers.
+- **The window only gets the name, the state and the host of each one.** An address can contain a key, so the rest stays out.
+- **If you cancel or the service refuses, nothing stays behind.**
+- **Claude asks before it uses one**, unless you allowed that step or chose that it asks less. What a service sends, such as a mail, was often written by other people, and can contain text that tries to give Claude orders. Look at what Claude wants to do before you allow it.
+
+Each service was looked up in the documentation of its maker, and its page to sign in was reached with Claude Code. Claudus has no part in what a service does with your data: the rules of its maker apply.
+
+**Another one** takes the address of any other service ("MCP server"). It has to begin with `https://`. Nobody looked at those, so only connect what you trust. To let Claude only read in Supabase, for example, use `https://mcp.supabase.com/mcp?read_only=true`.
 
 ## Looked at and left out
 

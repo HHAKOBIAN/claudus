@@ -44,7 +44,7 @@ const keys = computed(() => shortcuts.value.filter((s) => FIRST.includes(s.id) &
       <li>If your project has ESLint, Prettier, Biome, Ruff, Black, rustfmt or gofmt, Claudus uses them once you allow it: problems are marked in the file and counted in Changes, and Format puts a file in shape. The <button class="link" @click="openSettings('code')">settings</button> say what was found.</li>
       <li>Behind the line with the cursor you see who changed it last, when and why. Each of the reading aids has a switch in the same place.</li>
       <li>Run starts the project on screen. The arrow next to it has build, test and the rest, and shows the command of each. If one fails, hand its output to Claude.</li>
-      <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages.</li>
+      <li>Extensions give Claude a browser, current documentation and new skills, and give this window new colors, panels and messages. Under Services you connect Gmail, Stripe, Notion and others.</li>
       <li>Search in all chats finds what you or Claude said, in any project, also in chats that ended long ago. It is next to New chat.</li>
       <li>What each chat used is in the menu of your account and in the Context menu of a chat. It shows which chats use up your plan, with their subagents.</li>
       <li>Opus + Sonnet, in the list of models, has Opus write the plan and Sonnet do the work. That costs less than Opus alone.</li>
