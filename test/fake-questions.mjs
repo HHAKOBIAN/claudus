@@ -18,6 +18,11 @@ export const ASKS = {
     { question: 'Which extras do you want?', header: 'Extras', multiSelect: true, options: [option('Tests', 'Automated tests for the app.'), option('Docs', 'Written documentation.'), option('Linting', 'Style and error checks.')] }
   ],
   subagents: [{ question: 'This splits into four parts that do not depend on each other: the API, the shop pages, the e-mails and the tests. Should subagents share the work?', header: 'Subagents', multiSelect: false, options: [option('Use subagents (Recommended)', 'Four of them work at the same time, one on each part. Clearly faster, and it uses more of your plan.'), option('Work alone', 'One part after the other. Takes longer and uses less.')] }],
+  /** With a command as Claude Code wants it from a person, and names of files and pages in the answers. */
+  hands: [
+    { question: 'The login on this computer has expired, so I could not check it. Can you run  ! node -p "6 * 7"  and look at `src/price.ts`?', header: 'Login', multiSelect: false, options: [option('Done, check it (Recommended)', 'I run `node -p "1 + 1"` and read src/price.ts again. The steps are on https://example.com/steps.'), option('Skip the check', 'I trust you.')] },
+    { question: 'Which file should I change?', header: 'File', multiSelect: false, options: [option('`src/price.ts`', 'The prices.'), option('None', 'Only run ! node missing.js and tell me.')] }
+  ],
   /** Something nobody has seen before. */
   strange: { odd: true }
 }

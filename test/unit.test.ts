@@ -19,7 +19,7 @@ import { beside, type Box } from '../src/shared/place'
 import { explain, parseStatus, remoteName, worst } from '../src/shared/repo'
 import { arrived, bucketOf, dispatchedId, inFolder, parseSessions, projectOf, waitingText } from '../src/shared/sessions'
 import { cleanSettings, DEFAULTS } from '../src/shared/settings'
-import { commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
+import { atCommands, commandLine, gap, hidden, isCommand, snippetOf, sshHosts } from '../src/shared/snippets'
 import { codeColors, contrast, DARK, fitting, LIGHT, luminance, sister, type Theme } from '../src/shared/theme'
 import type { Session } from '../src/shared/types'
 import { applied, byId, byValue, FALLBACK, families, isModel, parseModels, PLANNER } from '../src/shared/models'
@@ -494,6 +494,41 @@ describe('commands and scripts in an answer', () => {
     expect(snippetOf('npm i\nnpm test', '')?.runs).toBe('sh')
     expect(snippetOf('Get-ChildItem', 'powershell')?.runs).toBe('powershell')
     for (const [code, lang] of [['const a = 1', 'ts'], ['print(1)', 'python'], ['PASS 3 tests', ''], ['npm i\nadded 3 packages', ''], ['', 'bash'], ['# only a remark', 'bash'], ['dir', 'bat']]) expect(snippetOf(code, lang), code).toBeUndefined()
+  })
+  it('knows the "!" that Claude Code wants in front of a command', () => {
+    for (const yes of ['! aws login', '!npm test', '! hcloud context create shop', '! PORT=3000 npm start']) expect(isCommand(yes), yes).toBe(true)
+    for (const no of ['!', '! ', '!important', '!isReady && go', '! Done', '!!']) expect(isCommand(no), no).toBe(false)
+    expect(snippetOf('! aws login', 'sh')?.text).toBe('aws login')
+    expect(snippetOf('! npm i\n! npm test', '')?.text).toBe('npm i\nnpm test')
+    // Here it is a part of the script.
+    expect(snippetOf('cd app\n! grep -q x y.txt && npm i', 'sh')?.text).toBe('cd app\n! grep -q x y.txt && npm i')
+  })
+  it('finds such a command in a sentence, and where it ends', () => {
+    const found = (s: string, goesOn = false): string[] => atCommands(s, goesOn).filter((_, i) => i % 2)
+    // As Claude wrote it in a question, without marks for code.
+    expect(found('I could not check it. Can you run  ! aws login  and sign in?')).toEqual(['! aws login'])
+    for (const [s, command] of [
+      ['Can you run ! aws login and sign in?', '! aws login'],
+      ['Please type ! gcloud auth login --no-launch-browser, then tell me.', '! gcloud auth login --no-launch-browser'],
+      ['Run ! git commit -m "fix this and that" now', '! git commit -m "fix this and that"'],
+      ['! npm run build && npm test', '! npm run build && npm test'],
+      ['Run ! docker build . in the folder', '! docker build .'],
+      ['Run ! ls ..', '! ls ..'],
+      ['You can do it yourself (! npm login).', '! npm login'],
+      ['Type "! aws sso login" yourself', '! aws sso login'],
+      ['Pouvez-vous lancer ! aws login puis vous connecter ?', '! aws login'],
+      ['Sign in first: ! stripe login.', '! stripe login'],
+      ['Run ! npm install again?', '! npm install'],
+      ['Run ! npm i so I can go on', '! npm i'],
+      ['Run ! which node and tell me', '! which node'],
+      ['Run ! gh auth login --web (it opens your browser)', '! gh auth login --web']
+    ]) expect(found(s), s).toEqual([command])
+    for (const s of ['Super ! npm test est passé.', 'It works! npm test passed.', 'Great ! git is ready.', 'a != b', 'Run ! now', 'Use !important here', 'Run ! cd app and wait', 'What a day ! we did it']) expect(found(s), s).toEqual([])
+    expect(found('Run ! curl -fsSL ', true)).toEqual([])
+    expect(found('Run ! npm test and ', true)).toEqual(['! npm test'])
+    expect(found('Run ! npm i or ! pnpm i')).toEqual(['! npm i', '! pnpm i'])
+    const s = 'First  ! aws login  and then ! npm test, please.'
+    expect(atCommands(s).join('')).toBe(s)
   })
   it('leaves out what an example prints', () => {
     expect(snippetOf('$ git status\nnothing to commit\n$ docker run \\\n  -it alpine\n/ #', 'console')?.text).toBe('git status\ndocker run \\\n  -it alpine')

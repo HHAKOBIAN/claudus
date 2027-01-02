@@ -18,13 +18,17 @@ const ENDS = { sh: 'sh', bash: 'sh', zsh: 'zsh', powershell: 'ps1', python3: 'py
 /** Programs that people type into a terminal. Anything else in an answer is more likely a name. */
 const PROGRAMS = new Set(('git gh glab npm npx pnpm pnpx yarn bun bunx node deno corepack nvm fnm volta tsc vite python python3 pip pip3 pipx uv uvx poetry conda brew apt apt-get dnf yum pacman snap flatpak ' +
   'winget choco scoop docker docker-compose podman kubectl helm terraform ansible-playbook cargo rustc rustup go java javac mvn gradle make cmake ssh ssh-keygen ssh-copy-id scp rsync curl wget ls cat cp mv rm mkdir touch chmod chown ln ' +
-  'tar zip unzip grep rg sed awk find ps kill pkill killall lsof du df tail head less echo export source php composer ruby bundle gem rails rake dotnet swift xcodebuild xcrun xcode-select pod flutter dart adb aws gcloud az cf wrangler ' +
-  'vercel netlify claude ollama systemctl journalctl service nginx certbot psql pg_dump mysql sqlite3 redis-cli mongosh openssl ffmpeg xattr defaults launchctl sudo cd irm iwr setx').split(' '))
+  'tar zip unzip which grep rg sed awk find ps kill pkill killall lsof du df tail head less echo export source php composer ruby bundle gem rails rake dotnet swift xcodebuild xcrun xcode-select pod flutter dart adb aws gcloud az cf wrangler ' +
+  'vercel netlify claude ollama stripe firebase supabase heroku flyctl railway doctl hcloud tailscale fastlane playwright turbo nx systemctl journalctl service nginx certbot psql pg_dump mysql sqlite3 redis-cli mongosh openssl ffmpeg xattr defaults launchctl sudo cd irm iwr setx').split(' '))
 const PROMPT = /^\s*(?:[$%]|PS [^>\n]*>|❯)\s+/
+
+/** In Claude Code, "! aws login" is how a person runs a command, so Claude asks for one like that. */
+const BANG = /^\s*!\s*(?=[\w./~])/
 
 /** "git status" is one, "git" alone and "price.ts" are not. */
 export function isCommand(text: string): boolean {
-  const [first, ...rest] = text.trim().replace(PROMPT, '').split(/\s+/)
+  const line = text.trim().replace(PROMPT, '')
+  const [first, ...rest] = line.replace(BANG, '').split(/\s+/)
   if (text.includes('\n')) return false
   // A path alone is a file, unless it can only be a script.
   if (!rest.length) return /^\.{1,2}\/[\w./-]+\.(?:sh|bash|ps1)$/.test(first)
@@ -32,7 +36,59 @@ export function isCommand(text: string): boolean {
   const at = [first, ...rest].findIndex((w) => !/^[A-Z_][A-Z0-9_]*=/.test(w))
   const word = [first, ...rest][at] ?? ''
   if (word === 'cd' && !/&&|;/.test(text)) return false
-  return PROGRAMS.has(word) || /^(?:\.{1,2}|~)\/[\w./-]+$/.test(word)
+  // With the "!" and a space, it can be any program.
+  return PROGRAMS.has(word) || /^(?:\.{1,2}|~)\/[\w./-]+$/.test(word) || (/^! /.test(line) && word === first && /^[a-z][\w.+-]*$/.test(word))
+}
+
+const words = (s: string): Set<string> => new Set(s.split(' '))
+/** Right before a "!", these say that a command follows. In French, a "!" with a space before it can also end a sentence. */
+const LEADS = words('run running type typing enter execute executing try use using do paste start command with via or and then ' +
+  'exécuter exécutez exécute executer executez lancer lancez lance taper tapez tape faire faites fais utiliser utilisez commande avec et ou puis ' +
+  'ausführen führe tippe befehl mit ejecuta ejecutar ejecute escribe comando con')
+/** A command in a sentence ends before one of these. None of them is a usual part of one. */
+const ENDS_AT = words('and or then to so but in on at by for from with as if when once while until before after because since again now first here there please yourself manually locally ' +
+  'the this that it is which who you your we a an – — et ou puis pour dans sur avec afin avant après depuis si quand ensuite maintenant ici vous-même toi-même le la les ce cette qui ' +
+  'und oder dann um im auf mit damit bevor nachdem wenn bitte y o luego para en con antes después')
+
+/**
+ * Cuts a sentence at the commands in it that have a "!" but are not written as code: "Can you run ! aws login and sign in?"
+ * Every second part is one. goesOn: something else follows this text, so a command that reaches its end may miss a part.
+ */
+export function atCommands(text: string, goesOn = false): string[] {
+  const out = ['']
+  let from = 0
+  for (const m of text.matchAll(/(?<![^\s("'“«])!\s?(?=[\w./~])/g)) {
+    if (m.index < from) continue
+    const before = text.slice(from, m.index)
+    const lead = /([\p{L}-]+)[:,]?\s*$/u.exec(before)?.[1].toLowerCase() ?? ''
+    const apart = /\s{2}$/.test(before)
+    if (before.trim() && !apart && !/[("'“«:\n]\s*$/.test(before) && !LEADS.has(lead)) continue
+    const rest = text.slice(m.index + m[0].length)
+    // With more space on both sides, nobody has to guess where it ends.
+    const command = (apart && /^(?:\S+ )*\S+(?= {2})/.exec(rest)?.[0]) || upTo(rest)
+    const end = m.index + m[0].length + command.length
+    if ((goesOn && end === text.trimEnd().length) || !isCommand(`! ${command}`)) continue
+    out[out.length - 1] += text.slice(from, m.index)
+    out.push(text.slice(m.index, end), '')
+    from = end
+  }
+  out[out.length - 1] += text.slice(from)
+  return out
+}
+/** The words that belong to the command at the start of this text. */
+function upTo(text: string): string {
+  let end = 0
+  for (const m of text.matchAll(/(?:"[^"\n]*"|'[^'\n]*'|[^\s"'“”«»])+/g)) {
+    const word = m[0]
+    // Only single spaces are inside of a command.
+    if (end && (m.index !== end + 1 || text[end] !== ' ')) break
+    // "npm i" goes on, "I" does not.
+    if ((ENDS_AT.has(word.toLowerCase().replace(/[.,;:!?…]+$/, '')) && (end || !PROGRAMS.has(word))) || word === 'I' || word.startsWith('(')) break
+    const bare = word.replace(/[,;:!?…]+$/, '').replace(/(?<=[^.])\.+$/, '').replace(/^([^(]*)\).*$/, '$1')
+    if (bare) end = m.index + bare.length
+    if (bare !== word) break
+  }
+  return text.slice(0, end)
 }
 
 /** Letters that are not shown, or that turn the order of the others around. What is on screen would not be what runs. */
@@ -56,8 +112,10 @@ function typed(text: string): string {
 
 /** Reads a block of code. Undefined when it is not for a terminal. */
 export function snippetOf(code: string, lang: string): Snippet | undefined {
-  const all = code.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '')
-  if (!all) return undefined
+  const given = code.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '')
+  if (!given) return undefined
+  // In a script, a "!" turns the result of a line around. In front of each line, it is the one of Claude Code.
+  const all = given.split('\n').every((l) => !l.trim() || (BANG.test(l) && isCommand(l))) ? given.split('\n').map((l) => l.replace(BANG, '')).join('\n') : given
   const program = /^#!\s*(?:\S*\/env\s+(?:-S\s+)?|\S*\/)([a-z]+)[\d.]*\b/.exec(all)?.[1]
   const lines = all.split('\n').filter((l) => l.trim() && !/^\s*#(?!!)/.test(l))
   let runs: Snippet['runs'] | undefined

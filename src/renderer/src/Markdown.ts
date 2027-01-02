@@ -2,8 +2,9 @@ import { lexer, type Token, type Tokens } from 'marked'
 import { cloneVNode, computed, defineComponent, h, isVNode, ref, watch, type VNode, type VNodeChild } from 'vue'
 import { anchorOf, fileAt, partsOf, split } from '../../shared/markdown'
 import { atPaths, linked, target, unescaped, written } from '../../shared/paths'
-import { hidden, isCommand, snippetOf } from '../../shared/snippets'
+import { atCommands, hidden, isCommand, snippetOf } from '../../shared/snippets'
 import { pageAt } from './chat'
+import Icon from './components/Icon.vue'
 import { openPage } from './docs'
 import { monaco } from './monaco'
 import { linkMenu, openPath, pathMenu, pathOf } from './paths'
@@ -64,29 +65,35 @@ const press = (open: (e: Event) => void): Record<string, unknown> => ({
   onClick: (e: Event) => { if (getSelection()?.isCollapsed !== false) open(e) },
   onKeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') open(e) }
 })
-/** The name of something that is really there. Everything else stays the text it is. */
-function path(tag: 'code' | 'span', name: string): VNode | undefined {
+/** What can be done with a name, if it is that of something that is really there. */
+function pathDoes(name: string): ((e: Event) => void) | undefined {
   const at = written(name)
-  if (!at || !pathOf(at)) return undefined
-  const open = (e: Event): void => void pathMenu(e, at)
-  return h(tag, { class: 'path', title: `Copy it, or show it in ${FILE_MANAGER}`, ...press(open), onContextmenu: open }, name)
+  return at && pathOf(at) ? (e) => void pathMenu(e, at) : undefined
+}
+/** Copies or runs a command. */
+const commandDoes = (code: string) => (e: Event): void => {
+  const s = snippetOf(code, 'sh')
+  if (!s) return
+  e.preventDefault()
+  ask(s, e.currentTarget as Element, true)
+}
+const PATH = `Copy it, or show it in ${FILE_MANAGER}`
+const COMMAND = 'Copy or run'
+/** Everything that is no path stays the text it is. */
+function path(tag: 'code' | 'span', name: string): VNode | undefined {
+  const open = pathDoes(name)
+  return open && h(tag, { class: 'path', title: PATH, ...press(open), onContextmenu: open }, name)
 }
 const withPaths = (s: string): VNodeChild[] => file ? [s] : atPaths(s).map((part, i) => (i % 2 && path('span', part)) || part)
+/** goesOn: something else follows it in the same sentence. */
+const sentence = (s: string, goesOn: boolean): VNodeChild[] => file ? [s] : atCommands(s, goesOn).flatMap((part, i) => (i % 2 ? [span(part)] : withPaths(part)))
 
 /** Code in a sentence. A command can be copied and run, a path can be copied and shown. */
 function span(code: string): VNode {
   const href = address(code)
   if (href) return anchor(href, h('code', code))
   if (!isCommand(code)) return path('code', code) ?? h('code', code)
-  return h('code', {
-    class: 'cmd', title: 'Copy or run',
-    ...press((e) => {
-      const s = snippetOf(code, 'sh')
-      if (!s) return
-      e.preventDefault()
-      ask(s, e.currentTarget as Element, true)
-    })
-  }, code)
+  return h('code', { class: 'cmd', title: COMMAND, ...press(commandDoes(code)) }, code)
 }
 
 const Code = defineComponent({
@@ -132,17 +139,21 @@ function link(t: Tokens.Link): VNode {
     linking = false
   }
 }
-/** Text and the escaped letters in it as one, so that a path stays whole. */
+/** A command without the "`" around it, and its end is not there yet: "run ! curl " before an address. */
+const isOpen = (s: string): boolean => atCommands(`${s.trimEnd()} x`).length > atCommands(s, true).length
+/** Text and the escaped letters in it as one, so that a path stays whole. So does a command with an address in it. */
 function joined(tokens: Token[]): Token[] {
   const out: Token[] = []
-  for (const t of tokens) {
+  for (const [i, t] of tokens.entries()) {
     const last = out.at(-1)
     const before = last?.type === 'text' && !last.tokens ? last : undefined
-    if (t.type !== 'escape' && (t.type !== 'text' || t.tokens)) out.push(t)
+    const inCommand = !file && t.type === 'link' && t.raw === t.text && !!before && isOpen(text(before.text))
+    if (t.type !== 'escape' && (t.type !== 'text' || t.tokens) && !inCommand) out.push(t)
     else {
-      const add = t.type === 'text' ? t.text : unescaped(before?.text ?? '', t.raw).replace('&', '&amp;')
-      if (before) out[out.length - 1] = { ...before, text: before.text + add }
-      else out.push({ type: 'text', raw: t.raw, text: add })
+      const add = t.type === 'escape' ? unescaped(before?.text ?? '', t.raw).replace('&', '&amp;') : t.type === 'link' ? t.raw : t.text
+      const goesOn = i < tokens.length - 1 && tokens[i + 1].type !== 'br'
+      if (before) out[out.length - 1] = { ...before, text: before.text + add, goesOn }
+      else out.push({ type: 'text', raw: t.raw, text: add, goesOn })
     }
   }
   return out
@@ -278,16 +289,42 @@ function one(t: Token): VNodeChild {
     case 'checkbox': return h('span', (t as { checked?: boolean }).checked ? '☑ ' : '☐ ')
     case 'link': return link(t as Tokens.Link)
     case 'image': return file ? picture(t.href, t.text) : h('span', t.text || t.href)
-    case 'text': return t.tokens ? h('span', inline(t.tokens)) : linking ? text(t.text) : withPaths(text(t.text))
+    case 'text': return t.tokens ? h('span', inline(t.tokens)) : linking ? text(t.text) : sentence(text(t.text), !!(t as { goesOn?: boolean }).goesOn)
     // HTML in an answer is shown as written. It never becomes part of the page.
     default: return 'text' in t && typeof t.text === 'string' ? t.text : t.raw
   }
 }
 
+const atLinks = (s: string): string[] => s.split(/(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])/i)
 /** What a person wrote, or a program printed, stays as it is. Only the links and paths in it work. */
 export const Plain = defineComponent({
   props: { text: { type: String, required: true } },
-  setup: (props) => () => props.text.split(/(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])/i).flatMap((s, i) => (i % 2 ? [anchor(s, s)] : withPaths(s)))
+  setup: (props) => () => atLinks(props.text).flatMap((s, i) => (i % 2 ? [anchor(s, s)] : withPaths(s)))
+})
+
+/**
+ * A short text of Claude outside of its messages, such as an answer to choose. Of Markdown, it only has `code`.
+ * chooses: a click on the text already means something, so there is a small button behind each name instead.
+ */
+export const Line = defineComponent({
+  props: { text: { type: String, required: true }, chooses: Boolean },
+  setup(props) {
+    const named = (name: string, code: boolean): VNodeChild => {
+      const href = address(name)
+      const command = isCommand(name)
+      const open = href ? (e: Event) => void linkMenu(e, href) : command ? commandDoes(name) : pathDoes(name)
+      const shown = code ? h('code', name) : name
+      const title = href ? 'Open or copy' : command ? COMMAND : PATH
+      return open ? h('span', [shown, h('button', { type: 'button', class: 'tip', title, 'aria-label': `${title}: ${name}`, onClick: open }, h(Icon, { name: 'more' }))]) : shown
+    }
+    const plain = (s: string, goesOn: boolean): VNodeChild[] => atCommands(s, goesOn).flatMap((c, i) => i % 2 ? [props.chooses ? named(c, true) : span(c)]
+      : atLinks(c).flatMap((l, j) => j % 2 ? [props.chooses ? named(l, false) : anchor(l, l)]
+        : props.chooses ? atPaths(l).map((p, k) => (k % 2 ? named(p, false) : p)) : withPaths(l)))
+    return () => {
+      const parts = props.text.split(/`([^`\n]+)`/)
+      return parts.flatMap((s, i) => (i % 2 ? [props.chooses ? named(s, true) : span(s)] : plain(s, i < parts.length - 1)))
+    }
+  }
 })
 
 export default defineComponent({

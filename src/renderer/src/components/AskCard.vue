@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { flat, isOwn, isPlan, isRecommended, isReview, labelOf, withoutTag } from '../../../shared/ask'
+import { snippetOf } from '../../../shared/snippets'
 import { answer, answering, ask, choose, questions, refusal, reply, useScreen, type Answer } from '../ask'
 import { account, limits, refreshUsage } from '../account'
-import { items } from '../chat'
-import Markdown from '../Markdown'
+import { composer, items } from '../chat'
+import Markdown, { Line, Plain } from '../Markdown'
+import { ask as offer, copy } from '../snippets'
 import Icon from './Icon.vue'
 import Meter from './Meter.vue'
 
@@ -35,19 +37,20 @@ const rows = computed<Row[]>(() =>
 const aboutSubagents = computed(() => /^subagents?$/i.test(q.value?.header.trim() ?? ''))
 const left = computed(() => limits.value.filter((l) => l.key === 'session' || l.key === 'week' || l.key === 'spend'))
 watch(aboutSubagents, (yes) => { if (yes) void refreshUsage(60000) }, { immediate: true })
-/** `Names` from the code stand out. */
-const bits = (s: string): string[] => s.split(/`([^`\n]+)`/)
+/** What a row says, for those who listen. */
+const spoken = (r: Row): string => [r.label, r.best && 'Recommended', r.about].filter(Boolean).join(' ').replaceAll('`', '')
 const plan = computed(() => !!ask.value && isPlan(ask.value))
 const review = computed(() => !q.value && !!ask.value && isReview(ask.value))
 const question = computed(() => q.value?.question ?? (review.value ? 'Send these answers?' : ask.value?.question ?? ''))
 const title = computed(() => (q.value ? (list.value!.length > 1 ? 'Claude has some questions' : 'Claude asks') : plan.value ? 'Claude has a plan' : review.value ? 'Claude asks' : ask.value?.title ? `Claude asks for your permission: ${ask.value.title}` : 'Claude asks'))
+const shown = computed(() => (q.value || plan.value ? [] : ask.value?.about ?? []))
 /** The command is in the conversation in one piece. On the screen, long lines are broken. */
-const about = computed(() => {
-  if (q.value || plan.value) return ''
-  const shown = ask.value?.about ?? []
-  const command = items.value.findLast((i) => i.kind === 'tool' && i.tool.state === 'running' && i.tool.verb === 'Command' && flat(shown.join('')).includes(flat(i.tool.detail ?? i.tool.target)))
-  return command?.kind === 'tool' ? command.tool.detail ?? command.tool.target : shown.join('\n')
+const command = computed(() => {
+  const all = flat(shown.value.join(''))
+  const i = all && items.value.findLast((i) => i.kind === 'tool' && i.tool.state === 'running' && i.tool.verb === 'Command' && all.includes(flat(i.tool.detail ?? i.tool.target)))
+  return i && i.kind === 'tool' ? { text: i.tool.detail ?? i.tool.target, snippet: snippetOf(i.tool.detail ?? i.tool.target, i.tool.name === 'PowerShell' ? 'powershell' : 'sh') } : undefined
 })
+const about = computed(() => command.value?.text ?? shown.value.join('\n'))
 const canWrite = computed(() => !!q.value || !!ask.value?.choices.some((c) => isOwn(c.label)) || (!!ask.value && !!refusal(ask.value)))
 const hint = computed(() => (q.value ? (q.value.multi ? 'Add your own answer' : 'Or write your own answer') : plan.value ? 'Or say what to change in the plan' : 'Or say what Claude should do instead'))
 
@@ -106,7 +109,7 @@ watch(() => (q.value ? questions.value?.id : ask.value?.question), () => { since
 function key(e: KeyboardEvent): void {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
   const inText = (e.target as HTMLElement).tagName === 'TEXTAREA'
-  const buttons = [...(el.value?.querySelectorAll<HTMLElement>('.row') ?? [])]
+  const buttons = [...(el.value?.querySelectorAll<HTMLElement>('.pick') ?? [])]
   const here = buttons.indexOf(document.activeElement as HTMLElement)
   if (inText) {
     if (e.key === 'Enter' && !e.shiftKey) write()
@@ -115,7 +118,8 @@ function key(e: KeyboardEvent): void {
   } else if (/^[1-9]$/.test(e.key) && rows.value[Number(e.key) - 1]) take(rows.value[Number(e.key) - 1])
   else if (e.key === 'ArrowDown') (buttons[here + 1] ?? el.value?.querySelector('textarea'))?.focus()
   else if (e.key === 'ArrowUp') buttons[Math.max(0, here - 1)]?.focus()
-  else if (e.key === 'Enter' && here < 0 && needsSend.value && all.value && !early()) send()
+  // On a command, a link or another button, this key is for that.
+  else if (e.key === 'Enter' && e.target === el.value && needsSend.value && all.value && !early()) send()
   else return
   e.preventDefault()
 }
@@ -126,7 +130,16 @@ function grow(): void {
   box.value.style.height = `${Math.min(box.value.scrollHeight, 140)}px`
 }
 watch([text, at], () => nextTick(grow))
-onMounted(() => el.value?.focus({ preventScroll: true }))
+/** For example what a command printed that Claude asked for. */
+function add(more: string): boolean {
+  if (!canWrite.value || answering.value || (q.value && !mine.value)) return false
+  text.value = text.value.trim() ? `${text.value.trimEnd()}\n\n${more}` : more
+  void nextTick(() => { box.value?.scrollIntoView({ block: 'nearest' }); box.value?.focus({ preventScroll: true }) })
+  return true
+}
+onMounted(() => { composer.answer = add; el.value?.focus({ preventScroll: true }) })
+// The card of the next agent can be there before this one goes.
+onBeforeUnmount(() => { if (composer.answer === add) composer.answer = undefined })
 </script>
 
 <template>
@@ -142,14 +155,20 @@ onMounted(() => el.value?.focus({ preventScroll: true }))
 
     <p v-if="!rows.length" class="dim wait" role="status">Reading what Claude asks…</p>
     <template v-else>
-      <pre v-if="about" class="about mono">{{ about }}</pre>
+      <div v-if="about" class="what-for">
+        <pre class="about mono"><Plain :text="about" /></pre>
+        <button v-if="command" type="button" class="icon-btn" title="Copy this command" aria-label="Copy this command" @click="copy(command.text)"><Icon name="copy" /></button>
+        <button v-if="command?.snippet" type="button" class="icon-btn" title="Run it yourself in a terminal" aria-label="Run it yourself" @click="offer(command.snippet, $event.currentTarget as Element, false)"><Icon name="terminal" /></button>
+      </div>
       <div class="q"><Markdown :text="question" /><span v-if="q?.multi" class="dim">Choose one or more.</span></div>
       <p v-if="aboutSubagents" class="plan"><Icon name="warn" /><span>{{ account?.method === 'claude.ai' ? 'Subagents use more of your plan.' : 'Subagents use more tokens, so they cost more.' }}</span><template v-if="left.length"><span class="dim">Used so far:</span><Meter v-for="l in left" :key="l.key" :label="l.label" :used="l.used" /></template></p>
       <div class="rows" :role="q ? (q.multi ? 'group' : 'radiogroup') : 'group'" :aria-label="question">
-        <button v-for="(r, i) in rows" :key="r.n + r.label" type="button" class="row" :class="{ on: q && mine?.picks.includes(r.n) }" :role="q ? (q.multi ? 'checkbox' : 'radio') : undefined" :aria-checked="q ? !!mine?.picks.includes(r.n) : undefined" :disabled="answering" @click="take(r)">
+        <div v-for="(r, i) in rows" :key="r.n + r.label" class="row" :class="{ on: q && mine?.picks.includes(r.n), off: answering }">
+          <!-- It covers the whole row. What can be clicked in the text lies above it. -->
+          <button type="button" class="pick" :role="q ? (q.multi ? 'checkbox' : 'radio') : undefined" :aria-label="spoken(r)" :aria-checked="q ? !!mine?.picks.includes(r.n) : undefined" :disabled="answering" @click="take(r)" />
           <span class="mark" :class="{ box: q?.multi }"><Icon v-if="q?.multi && mine?.picks.includes(r.n)" name="check" /><template v-else-if="!q?.multi">{{ i + 1 }}</template></span>
-          <span class="what"><strong><template v-for="(b, x) in bits(r.label)" :key="x"><code v-if="x % 2">{{ b }}</code><template v-else>{{ b }}</template></template><span v-if="r.best" class="best">Recommended</span></strong><small v-if="r.about"><template v-for="(b, x) in bits(r.about)" :key="x"><code v-if="x % 2">{{ b }}</code><template v-else>{{ b }}</template></template></small></span>
-        </button>
+          <span class="what"><strong><Line v-if="q" :text="r.label" chooses /><template v-else>{{ r.label }}</template><span v-if="r.best" class="best">Recommended</span></strong><small v-if="r.about"><Line :text="r.about" /></small></span>
+        </div>
       </div>
       <div v-if="canWrite" class="own">
         <textarea ref="box" v-model="text" rows="1" spellcheck="false" aria-label="Your own answer" :placeholder="hint" :disabled="answering" />
@@ -176,15 +195,20 @@ header strong { flex: 1; font-weight: 600; color: var(--needs); }
 .parts .on { background: var(--control); color: var(--strong); }
 .parts svg { width: 13px; color: var(--green); }
 .wait { padding: 4px 6px 8px; }
-.about { max-height: 180px; margin: 0 4px; padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--panel); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.what-for { display: flex; align-items: flex-start; gap: 2px; margin: 0 4px; padding-right: 4px; border-radius: 8px; background: var(--panel); }
+.what-for .icon-btn { flex: none; margin-top: 4px; }
+.about { flex: 1; min-width: 0; max-height: 180px; margin: 0; padding: 8px 10px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .q { padding: 0 6px; color: var(--strong); user-select: text; }
 .plan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 0 6px; font-size: 12px; }
 .plan svg { width: 14px; margin-right: -6px; color: var(--needs); }
 .rows { display: grid; gap: 4px; }
-.row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; text-align: left; }
-.row:hover:not(:disabled) { background: var(--hover); }
-.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.row:disabled { opacity: .6; }
+.row { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.row:hover:not(.off) { background: var(--hover); }
+.row.off { opacity: .6; }
+.pick { position: absolute; inset: -1px; border-radius: inherit; }
+.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.mark, .what { pointer-events: none; }
+.what :deep(:is(a, .cmd, .path, .tip)) { position: relative; pointer-events: auto; }
 .row.on { border-color: var(--accent); background: var(--selected); }
 .mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 5px; background: var(--control); color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .mark.box { background: none; border: 1.5px solid var(--dim); }
@@ -193,7 +217,13 @@ header strong { flex: 1; font-weight: 600; color: var(--needs); }
 .what { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .what strong { font-weight: 500; color: var(--strong); }
 .what small { font-size: 12px; color: var(--dim); white-space: pre-line; }
-.what code { font-family: var(--mono); font-size: .92em; }
+.what :deep(code) { font-family: var(--mono); font-size: .92em; }
+.what :deep(.cmd) { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.what :deep(:is(.cmd, .path):is(:hover, :focus-visible)) { color: var(--text); text-decoration-color: currentColor; }
+.what :deep(a) { color: var(--accent); }
+.what :deep(.tip) { display: inline-grid; place-items: center; width: 20px; height: 16px; margin: 0 1px 0 3px; border-radius: 5px; vertical-align: -3px; color: var(--dim); }
+.what :deep(.tip:is(:hover, :focus-visible)) { background: var(--control); color: var(--strong); }
+.what :deep(.tip svg) { width: 14px; }
 .best { margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
 .own { display: flex; align-items: flex-end; gap: 4px; padding: 3px 3px 3px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 .own:focus-within { border-color: color-mix(in srgb, var(--line) 45%, var(--accent)); }

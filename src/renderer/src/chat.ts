@@ -92,7 +92,8 @@ const same = (a: string, b: string): boolean => {
   return flat(a) === flat(b) || flat(a).endsWith(flat(b))
 }
 
-export const composer = { focus: (): void => {} }
+/** answer: puts text into the own answer, while Claude asks something and there is no message box. */
+export const composer: { focus(): void; answer?: (text: string) => boolean } = { focus: () => {} }
 
 /** Puts text at the end of the message without sending it. */
 const add = (d: Draft, text: string): void => { d.text = d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text }

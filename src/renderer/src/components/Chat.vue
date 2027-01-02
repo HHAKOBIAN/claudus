@@ -8,7 +8,7 @@ import { chat, items, waitingHere, working } from '../chat'
 import { finder, noFinder, rangesIn } from '../find'
 import { settings } from '../settings'
 import { unsaved } from '../ask'
-import Markdown, { Plain } from '../Markdown'
+import Markdown, { Line, Plain } from '../Markdown'
 import type { PageRef } from '../../../shared/pages'
 import { isDocument, isForPerson, namesIn, type Found } from '../../../shared/paths'
 import { offered, pathOf } from '../paths'
@@ -287,7 +287,7 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
           </div>
         </template>
 
-        <p v-if="unsaved && !chat.subagent" class="claude unsaved">{{ unsaved }}</p>
+        <p v-if="unsaved && !chat.subagent" class="claude unsaved"><Line :text="unsaved" /></p>
         <div v-for="p in waitingHere" :key="p.at" class="user wait" title="Claude reads this when it is ready"><ClipTag v-for="(c, n) in p.clips" :key="n" :clip="c" />{{ p.text }}</div>
         <p v-if="working" class="busy" role="status"><span class="dot working" /><span class="ellipsis">Claude is working{{ doing && `: ${doing}` }}</span></p>
       </div>
@@ -306,6 +306,8 @@ const copy = (text: string): void => void navigator.clipboard.writeText(text)
 .wait { opacity: .6; }
 .claude { position: relative; user-select: text; }
 .unsaved { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.unsaved :deep(a) { color: var(--accent); }
+.unsaved :deep(.cmd) { cursor: pointer; font-family: var(--mono); font-size: .92em; text-decoration: underline dotted; text-underline-offset: 3px; }
 .copy { position: absolute; top: -4px; right: -8px; opacity: 0; background: var(--panel); }
 .claude:hover .copy, .copy:focus-visible { opacity: 1; }
 .thought { padding-left: 11px; border-left: 2px solid var(--line); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { usual, type Role, type Stack, type Task } from '../../shared/stacks'
-import { newChat } from './chat'
+import { composer, newChat } from './chat'
 import { propose } from './mention'
 import { inBrowser, madeWith } from './settings'
 import { addShell, outputs, project, root, showShell, state, toast, type Pane } from './store'
@@ -95,7 +95,8 @@ export function askClaude(p: Pane): void {
   const { command } = p.task!
   const place = p.req.kind === 'command' && p.req.server ? ` on ${p.req.server}` : ''
   const said = `${failed ? `This failed${place} with code ${p.exit}` : `This is what it printed${place}`}: \`${command.includes('\n') ? p.task!.name : command}\`\n\n${fence}\n${text}\n${fence}\n\n${failed ? 'Find out why and fix it.' : ''}`.trimEnd()
-  if (p.root === root.value) propose(`${said}\n`)
+  if (p.root === root.value && composer.answer?.(said)) state.front = 'chat'
+  else if (p.root === root.value) propose(`${said}\n`)
   else newChat({ prompt: said, root: p.root })
 }
 
