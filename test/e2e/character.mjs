@@ -19,7 +19,10 @@ const kept = () => { try { return JSON.parse(readFileSync(at('profile/extension-
 const look = (name) => office.getByRole('group', { name: 'How the office looks' }).getByRole('button', { name })
 const world = () => frame().evaluate(() => world?.state() ?? null)
 const you = async () => (await world())?.people.find((p) => p.kind === 'you')
-/** Writes down what happens in the office in 3D, picture by picture, so that nothing stays unseen between two looks at it. */
+/**
+ * Writes down what happens in the office in 3D, picture by picture. On a busy computer a click can take seconds until it
+ * is back here, and by then a walk or petting the cat is over. So the test reads this, and not only what is there when it looks.
+ */
 const watchYou = () => frame().evaluate(() => {
   const first = !window.did
   window.did = []
@@ -40,7 +43,10 @@ const step3D = (name, run) => step(name, async () => {
     throw e
   }
 })
-const youPet = (what) => until(what, () => frame().evaluate(() => did.some((d) => d.is.pose === 'pet' && d.is.happy)))
+const saw = (what, it) => until(what, async () => (await frame().evaluate(() => did)).some(it))
+const youPet = (what) => saw(what, (d) => d.is.pose === 'pet' && d.is.happy)
+/** How many have a coffee together. */
+const sips = (d) => d.is.act === 'coffee' ? d.is.others.split(',').filter((o) => o.endsWith(' coffee sip')).length : 0
 const mine = () => frame().evaluate(() => ({ act: mine.act?.what ?? 'desk', crew: mine.crew.map((c) => c.name), walks: mine.walks }))
 
 await step('asks about the empty chair, and only once', async () => {
@@ -137,29 +143,31 @@ if (can) await step3D('sits in the 3D office too, and walks where you click', as
   const click = (p) => page.mouse.click(box.x + p.x, box.y + p.y)
   const before = await you()
   const there = await frame().evaluate(() => { const r = world.state().room; return world.state().at(r.w - 1, 0.9) })
+  await watchYou()
   await click(there)
-  await until('you walk', async () => (await you()).busy > 0)
-  await until('you are there', async () => { const p = await you(); return !p.busy && Math.hypot(p.x - before.x, p.z - before.z) > 0.8 })
+  await saw('you walk', (d) => d.is.busy > 0)
+  await saw('you are there', (d) => !d.is.busy && Math.hypot(d.x - before.x, d.z - before.z) > 0.8)
   await watchYou()
   const thing = async (id) => (await world()).things.find((t) => t.id === id)
   // The cat walks about, so it can be gone before the click. Once it noticed you, it waits.
-  await until('the cat waits for you', async () => { await click((await thing('cat')).on); await page.waitForTimeout(300); return (await world()).happy })
+  await until('the cat waits for you', async () => { await click((await thing('cat')).on); await page.waitForTimeout(300); return (await frame().evaluate(() => did)).some((d) => d.is.happy) })
   await youPet('you pet the cat')
   await shot('character-cat')
   await click((await thing('coffee')).on)
-  await until('the coffee', async () => { const s = await world(); return s.act === 'coffee' && s.people.filter((p) => p.pose === 'sip').length > 1 })
+  await saw('the coffee', (d) => sips(d) > 1)
   await page.waitForTimeout(700)
   await shot('character-3d')
 })
 if (can) await step3D('has a coffee there with whoever brings an answer', async () => {
-  await watchYou()
   await top.click()
   await frame().evaluate(() => perform('desk'))
   await office.getByRole('region', { name: 'You' }).getByRole('button', { name: 'Close' }).click()
   await until('back at the desk', async () => { const p = await you(); return !p.busy && !p.with })
+  await watchYou()
   change('Fix flaky checkout test', { state: 'done', status: 'idle' })
-  await until('someone comes with it', async () => { await refresh(); const s = await world(); return s.act === 'coffee' && s.people.some((p) => p.name === 'Fix flaky checkout test' && p.with === 'coffee') })
-  await until('you come along', async () => (await you()).pose === 'sip')
+  const comes = (d) => d.is.act === 'coffee' && d.is.others.includes('Fix flaky checkout test coffee')
+  await until('someone comes with it', async () => { await refresh(); return (await frame().evaluate(() => did)).some(comes) })
+  await saw('you come along', (d) => comes(d) && d.is.pose === 'sip')
   await shot('character-3d-answer')
   await look('Flat').click()
 })
